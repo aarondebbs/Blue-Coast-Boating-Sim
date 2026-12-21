@@ -4,6 +4,8 @@
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SLeafWidget.h"
 #include "Styling/SlateBrush.h"
+#include "Engine/Texture2D.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "BlueCoastTypes.h"
 
@@ -216,6 +218,8 @@ private:
 	TWeakObjectPtr<ABlueCoastPlayerController> PC;
 	TSharedPtr<FSlateBrush> ChartBrush;
 	mutable FSlateBrush PaintBrush;
+	/** The chart as a real texture (a Slate file brush with a UV region drew plain white). */
+	TStrongObjectPtr<class UTexture2D> ChartTexture;
 	struct FPlace { FString Name; FString Type; FVector World; FVector2D Chart; };
 	TArray<FPlace> Places;
 	FVector2D Center = FVector2D(0.5, 0.5);

@@ -21,6 +21,9 @@
 #include "Misc/Paths.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/StyleDefaults.h"
+#include "ImageUtils.h"
+#include "Engine/Texture2D.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Images/SThrobber.h"
 #include "Widgets/Input/SButton.h"
@@ -1599,6 +1602,12 @@ void SBlueCoastMap::Construct(const FArguments& InArgs)
 	PC = InArgs._Controller;
 	ChartBrush = MakeShared<FSlateImageBrush>(FName(*BlueCoastMap::ChartFile()), FVector2D(2048.0f, 2048.0f));
 	PaintBrush = *ChartBrush;
+	if (UTexture2D* Tex = FImageUtils::ImportFileAsTexture2D(BlueCoastMap::ChartFile()))
+	{
+		ChartTexture.Reset(Tex);
+		PaintBrush.SetResourceObject(Tex);
+		PaintBrush.ImageSize = FVector2D(Tex->GetSizeX(), Tex->GetSizeY());
+	}
 	if (PC.IsValid() && PC->GetWorld())
 	{
 		for (TActorIterator<ABlueCoastLocations> It(PC->GetWorld()); It; ++It)
