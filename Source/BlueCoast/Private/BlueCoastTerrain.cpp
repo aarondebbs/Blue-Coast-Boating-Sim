@@ -272,12 +272,7 @@ bool ABlueCoastTerrain::GetHeightAt(double X, double Y, float& OutZ) const
 	{
 		return false;
 	}
-	const int32 I = FMath::Min((int32)Fx, N - 2);
-	const int32 J = FMath::Min((int32)Fy, N - 2);
-	const float Ax = (float)(Fx - I), Ay = (float)(Fy - J);
-	const float Z0 = FMath::Lerp(GridZ(I, J), GridZ(I + 1, J), Ax);
-	const float Z1 = FMath::Lerp(GridZ(I, J + 1), GridZ(I + 1, J + 1), Ax);
-	OutZ = FMath::Lerp(Z0, Z1, Ay);
+	OutZ = SmoothZ(Fx, Fy, true); // the same surface the full-detail mesh shows
 	return true;
 }
 
@@ -286,6 +281,10 @@ UMaterialInterface* ABlueCoastTerrain::ResolveMaterial()
 	if (!ResolvedMaterial)
 	{
 		ResolvedMaterial = TerrainMaterial;
+		if (!ResolvedMaterial)
+		{
+			ResolvedMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/M_TerrainV2.M_TerrainV2"));
+		}
 		if (!ResolvedMaterial)
 		{
 			ResolvedMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/M_Terrain.M_Terrain"));
@@ -331,10 +330,63 @@ namespace
 	}
 }
 
+namespace
+{
+	float Hash01(int32 X, int32 Y, int32 Seed)
+	{
+		uint32 H = (uint32)X * 374761393u + (uint32)Y * 668265263u + (uint32)Seed * 2246822519u;
+		H = (H ^ (H >> 13)) * 1274126177u;
+		return (float)((H ^ (H >> 16)) & 0xFFFFFF) / (float)0xFFFFFF;
+	}
+	float ValueNoise(double X, double Y, int32 Seed)
+	{
+		const int32 X0 = FMath::FloorToInt(X), Y0 = FMath::FloorToInt(Y);
+		const float Fx = (float)(X - X0), Fy = (float)(Y - Y0);
+		const float Sx = Fx * Fx * (3.0f - 2.0f * Fx), Sy = Fy * Fy * (3.0f - 2.0f * Fy);
+		const float A = FMath::Lerp(Hash01(X0, Y0, Seed), Hash01(X0 + 1, Y0, Seed), Sx);
+		const float B = FMath::Lerp(Hash01(X0, Y0 + 1, Seed), Hash01(X0 + 1, Y0 + 1, Seed), Sx);
+		return FMath::Lerp(A, B, Sy) * 2.0f - 1.0f;
+	}
+	float CatmullRom(float P0, float P1, float P2, float P3, float T)
+	{
+		return 0.5f * ((2.0f * P1) + (-P0 + P2) * T + (2.0f * P0 - 5.0f * P1 + 4.0f * P2 - P3) * T * T + (-P0 + 3.0f * P1 - 3.0f * P2 + P3) * T * T * T);
+	}
+}
+
+float ABlueCoastTerrain::SmoothZ(double Fi, double Fj, bool bDetail) const
+{
+	// bicubic (Catmull-Rom) through the height samples: no faceting between them
+	const int32 I = FMath::FloorToInt(Fi), J = FMath::FloorToInt(Fj);
+	const float Tx = (float)(Fi - I), Ty = (float)(Fj - J);
+	float Rows[4];
+	for (int32 r = 0; r < 4; ++r)
+	{
+		const int32 Jr = J - 1 + r;
+		Rows[r] = CatmullRom(GridZ(I - 1, Jr), GridZ(I, Jr), GridZ(I + 1, Jr), GridZ(I + 2, Jr), Tx);
+	}
+	float Z = CatmullRom(Rows[0], Rows[1], Rows[2], Rows[3], Ty);
+	if (bDetail)
+	{
+		// fine relief on land (dunes, hummocks, rock steps), fading out at the waterline so beaches stay clean
+		const double Xm = Fi * CellCm / 100.0, Ym = Fj * CellCm / 100.0; // metres
+		const float Land = FMath::Clamp((Z - 150.0f) / 800.0f, 0.0f, 1.0f);
+		if (Land > 0.0f)
+		{
+			const float N = 0.55f * ValueNoise(Xm / 28.0, Ym / 28.0, 11) + 0.3f * ValueNoise(Xm / 11.0, Ym / 11.0, 23) + 0.15f * ValueNoise(Xm / 4.5, Ym / 4.5, 37);
+			const float Amp = 60.0f + 120.0f * FMath::Clamp((Z - 2000.0f) / 20000.0f, 0.0f, 1.0f); // rougher up high (cm)
+			Z += N * Amp * Land;
+		}
+	}
+	return Z;
+}
+
 UStaticMesh* ABlueCoastTerrain::BuildChunkMesh(const FChunk& Ch, int32 Lod) const
 {
 	const int32 Stride = Lod == 0 ? 1 : (Lod == 1 ? 4 : 16);
-	const int32 Q = ChunkCells / Stride; // quads per side
+	// full detail: two vertices per height sample (7.4 m), smooth bicubic between samples plus fine dunes / rocks
+	const int32 Sub = Lod == 0 ? 2 : 1;
+	const double StepCells = (double)Stride / Sub;
+	const int32 Q = ChunkCells * Sub / Stride; // quads per side
 	const int32 I0 = Ch.CX * ChunkCells, J0 = Ch.CY * ChunkCells;
 	const float SkirtCm = 2500.0f;
 
@@ -358,15 +410,18 @@ UStaticMesh* ABlueCoastTerrain::BuildChunkMesh(const FChunk& Ch, int32 Lod) cons
 	TArray<FVertexInstanceID> Ids;
 	Ids.SetNum(NV);
 	const double Cell = CellCm;
+	const bool bDetail = Lod == 0;
+	const double Dn = StepCells * 0.5; // finite-difference step for the normal (grid cells)
 	auto AddVertex = [&](int32 a, int32 b, float ZOffset) -> FVertexInstanceID
 	{
-		const int32 I = I0 + a * Stride, J = J0 + b * Stride;
-		const float Z = GridZ(I, J);
-		const float Dzdx = (GridZ(I + Stride, J) - GridZ(I - Stride, J)) / (float)(2.0 * Stride * Cell);
-		const float Dzdy = (GridZ(I, J + Stride) - GridZ(I, J - Stride)) / (float)(2.0 * Stride * Cell);
+		const double Fi = I0 + a * StepCells, Fj = J0 + b * StepCells;
+		const int32 I = (int32)Fi, J = (int32)Fj;
+		const float Z = SmoothZ(Fi, Fj, bDetail);
+		const float Dzdx = (SmoothZ(Fi + Dn, Fj, bDetail) - SmoothZ(Fi - Dn, Fj, bDetail)) / (float)(2.0 * Dn * Cell);
+		const float Dzdy = (SmoothZ(Fi, Fj + Dn, bDetail) - SmoothZ(Fi, Fj - Dn, bDetail)) / (float)(2.0 * Dn * Cell);
 		const FVector3f Normal = FVector3f(-Dzdx, -Dzdy, 1.0f).GetSafeNormal();
 		const FVertexID V = MD.CreateVertex();
-		Pos[V] = FVector3f((float)(a * Stride * Cell), (float)(b * Stride * Cell), Z + ZOffset);
+		Pos[V] = FVector3f((float)(a * StepCells * Cell), (float)(b * StepCells * Cell), Z + ZOffset);
 		const FVertexInstanceID VI = MD.CreateVertexInstance(V);
 		Nrm[VI] = Normal;
 		Tan[VI] = FVector3f(1.0f, 0.0f, Dzdx).GetSafeNormal();
@@ -374,7 +429,7 @@ UStaticMesh* ABlueCoastTerrain::BuildChunkMesh(const FChunk& Ch, int32 Lod) cons
 		const float Wobble = 0.5f + 0.5f * FMath::Sin(I * 0.037f) * FMath::Cos(J * 0.041f);
 		const FLinearColor C = GroundColour(Z, Normal.Z, Wobble);
 		Col[VI] = FVector4f(C.R, C.G, C.B, 1.0f);
-		UVs.Set(VI, 0, FVector2f((float)(I * Cell / 1000.0), (float)(J * Cell / 1000.0)));
+		UVs.Set(VI, 0, FVector2f((float)(Fi * Cell / 1000.0), (float)(Fj * Cell / 1000.0)));
 		return VI;
 	};
 

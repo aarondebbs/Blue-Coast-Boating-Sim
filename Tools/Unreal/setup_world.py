@@ -218,6 +218,68 @@ def make_terrain_material():
 
 make_terrain_material()
 
+# V2: detailed ground. Vertex colour (sand / grass / forest / rock / snow) x three noise scales (patches of 200 m,
+# 20 m clumps, 2 m grain) so it never reads as flat colour; steeper faces get darker rock banding; wet sand is darker
+# and glossier near the waterline.
+def make_terrain_material_v2():
+    path = "/Game/World/M_TerrainV2"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        log.append("kept existing M_TerrainV2")
+        return
+    try:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_TerrainV2", "/Game/World", unreal.Material, unreal.MaterialFactoryNew())
+        mat.set_editor_property("two_sided", True)
+        def const(v, x, y):
+            e = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, x, y)
+            e.set_editor_property("r", v)
+            return e
+        def noise(scale, x, y, levels=3):
+            e = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, x, y)
+            try_set(e, "scale", scale)
+            try_set(e, "levels", levels)
+            try_set(e, "output_min", 0.0)
+            try_set(e, "output_max", 1.0)
+            return e
+        def lerp(a, b, alpha, x, y):
+            e = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, x, y)
+            mel.connect_material_expressions(a, "", e, "A")
+            mel.connect_material_expressions(b, "", e, "B")
+            mel.connect_material_expressions(alpha, "", e, "Alpha")
+            return e
+        def mul(a, b, x, y):
+            e = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, x, y)
+            mel.connect_material_expressions(a, "", e, "A")
+            mel.connect_material_expressions(b, "", e, "B")
+            return e
+        vc = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -1200, -300)
+        big = lerp(const(0.8, -1200, 0), const(1.15, -1200, 60), noise(0.0005, -1400, 0, 4), -1000, 0)
+        mid = lerp(const(0.85, -1200, 200), const(1.1, -1200, 260), noise(0.005, -1400, 200, 3), -1000, 200)
+        fine = lerp(const(0.9, -1200, 400), const(1.08, -1200, 460), noise(0.05, -1400, 400, 2), -1000, 400)
+        tone = mul(mul(big, mid, -800, 100), fine, -650, 200)
+        base = mul(vc, tone, -450, -150)
+        # wet band at the waterline: darker
+        wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1400, 650)
+        mask = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -1200, 650)
+        try_set(mask, "r", False); try_set(mask, "g", False); try_set(mask, "b", True)
+        mel.connect_material_expressions(wpos, "", mask, "")
+        wet = mel.create_material_expression(mat, unreal.MaterialExpressionSmoothStep, -1000, 650)
+        mel.connect_material_expressions(const(-20.0, -1200, 720), "", wet, "Min")
+        mel.connect_material_expressions(const(120.0, -1200, 780), "", wet, "Max")
+        mel.connect_material_expressions(mask, "", wet, "Value")
+        darken = lerp(const(0.65, -800, 650), const(1.0, -800, 710), wet, -650, 650)
+        col = mul(base, darken, -300, -50)
+        mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        rough = lerp(const(0.45, -500, 800), lerp(const(0.8, -700, 850), const(0.95, -700, 900), noise(0.02, -900, 870, 2), -550, 880), wet, -300, 820)
+        mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+        log.append("created M_TerrainV2 (detailed ground)")
+    except Exception as e:
+        log.append(f"could not create M_TerrainV2: {e}")
+
+make_terrain_material_v2()
+
 # Spray and foam materials for the boat splash effects (UBoatSprayComponent). Simple, unlit, translucent white:
 #  M_SprayDrop: soft-edged puff for spheres (edges fade with fresnel)
 #  M_SprayFoam: round soft patch for flat planes on the water (radial gradient from the UVs)

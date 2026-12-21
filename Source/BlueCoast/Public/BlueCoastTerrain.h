@@ -46,7 +46,7 @@ public:
 	/** Optional material (vertex colour = ground colour). Falls back to /Game/World/M_Terrain, then an engine material. */
 	UPROPERTY(EditAnywhere, Category = "Terrain") TObjectPtr<UMaterialInterface> TerrainMaterial;
 	/** Distance (cm) under which a chunk uses full detail / medium detail. */
-	UPROPERTY(EditAnywhere, Category = "Terrain") float Lod0Distance = 300000.0f;
+	UPROPERTY(EditAnywhere, Category = "Terrain") float Lod0Distance = 250000.0f;
 	UPROPERTY(EditAnywhere, Category = "Terrain") float Lod1Distance = 1100000.0f;
 	/** Mesh building budget per frame (ms). */
 	UPROPERTY(EditAnywhere, Category = "Terrain") float BuildBudgetMs = 5.0f;
@@ -70,6 +70,8 @@ private:
 	void BuildPorts();
 	FVector CameraLocation() const;
 	float GridZ(int32 I, int32 J) const; // cm
+	/** Height (cm) at fractional grid coordinates: bicubic, plus fine land relief when bDetail. */
+	float SmoothZ(double Fi, double Fj, bool bDetail) const;
 	UMaterialInterface* ResolveMaterial();
 
 	// height grid: N x N samples, CellCm apart, origin at (WorldMin, WorldMin); heights as 16-bit (Z_MIN..Z_MAX)
