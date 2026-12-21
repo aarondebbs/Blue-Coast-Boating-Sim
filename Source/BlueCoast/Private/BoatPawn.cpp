@@ -1253,16 +1253,30 @@ void ABoatPawn::ApplyHydrodynamics()
 
 	// Drive legs / skeg: a foil at the stern resisting sideslip (lift = 0.5 rho A a u^2, a ~ 2 pi per rad).
 	// Jets have nothing in the water there - that is why they slide.
-	const FVector Stern = T.TransformPosition(FVector(-HalfExtent.X, 0.0f, -HalfExtent.Z - 30.0f));
+	const FVector Stern = T.TransformPosition(FVector(-HalfExtent.X - 20.0f, 0.0f, -HalfExtent.Z - 30.0f));
 	if (!Spec.bJetDrive && Spec.Category != EBoatCategory::JetBoat && SampleWaterZ(Stern) > Stern.Z)
 	{
+		// The leg is the rudder: it turns with the steering, so its angle of attack is measured against the
+		// steered leg (a straight-running boat with the wheel over gets a strong side force at the stern = it turns).
+		const float SteerRad = FMath::DegreesToRadians(Steer * Spec.MaxSteerDeg);
+		const FVector LegFwd = (Fwd * FMath::Cos(SteerRad) - Right * FMath::Sin(SteerRad)).GetSafeNormal();
+		const FVector LegSide = (Right * FMath::Cos(SteerRad) + Fwd * FMath::Sin(SteerRad)).GetSafeNormal();
 		const FVector Vs = Body->GetPhysicsLinearVelocityAtPoint(Stern) / MetresToCm;
-		const float Us = FMath::Abs(FVector::DotProduct(Vs, Fwd));
-		const float Vy = FVector::DotProduct(Vs, Right);
-		const float Area = 0.05f * FMath::Max(Spec.EngineCount, 1) * FMath::Clamp(Spec.LengthM / 7.0f, 0.7f, 2.0f);
+		const float Us = FMath::Abs(FVector::DotProduct(Vs, LegFwd));
+		const float Vy = FVector::DotProduct(Vs, LegSide);
+		const float Area = 0.06f * FMath::Max(Spec.EngineCount, 1) * FMath::Clamp(Spec.LengthM / 7.0f, 0.7f, 2.0f);
 		const float C = 0.5f * WaterDensity * Area * (5.5f * Us + 1.2f * FMath::Abs(Vy));
 		const float CEff = FMath::Min(C, 0.3f * Spec.MassKg / Dt);
-		Body->AddForceAtLocation(-Right * CEff * Vy * MetresToCm, Stern);
+		Body->AddForceAtLocation(-LegSide * CEff * Vy * MetresToCm, Stern);
+
+		// Trim: the gearcase / anti-ventilation plate meet the flow at the trim angle. Trimmed out it presses the
+		// stern down and the bow rises; trimmed in it lifts the stern and the bow drops.
+		if (!Spec.bJetDrive)
+		{
+			const float Alpha = FMath::DegreesToRadians(FMath::Clamp(GetTrimAngleDeg(), -8.0f, 16.0f));
+			const float Lift = 0.5f * WaterDensity * Area * 2.0f * Alpha * Us * Us;
+			Body->AddForceAtLocation(-FVector::UpVector * FMath::Clamp(Lift, -0.25f * W, 0.25f * W) * MetresToCm, Stern);
+		}
 	}
 
 	// Prop walk: a single right-hand prop going astern kicks the stern to port.

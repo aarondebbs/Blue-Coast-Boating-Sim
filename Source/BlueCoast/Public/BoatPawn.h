@@ -178,9 +178,9 @@ protected:
 	/** Longitudinal centre of gravity, as a fraction of length aft of midships (0.2 = 30% of L from the transom). */
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float LCGAftFraction = 0.2f;
 	/** Impact (slam) pressure coefficient: p = 0.5 rho Cs vn^2. */
-	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float SlamCoeff = 1.0f;
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float SlamCoeff = 0.55f;
 	/** Heave damping ratio from wave radiation, at rest. */
-	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float HeaveDampingRatio = 0.22f;
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float HeaveDampingRatio = 0.35f;
 	/** Deadrise at the transom, degrees (0 = use the boat type's typical value). */
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float DeadriseOverrideDeg = 0.0f;
 
