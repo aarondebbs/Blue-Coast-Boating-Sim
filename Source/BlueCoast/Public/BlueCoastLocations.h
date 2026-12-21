@@ -21,6 +21,11 @@ struct FBlueCoastLocation
 	/** speed_run only */
 	UPROPERTY(BlueprintReadOnly) FVector End = FVector::ZeroVector;
 	UPROPERTY(BlueprintReadOnly) TArray<FString> Services;
+	/** Offshore spawn point in at least 2.5 m of water, clear of the piers (Tools/World/add_spawn_points.py). */
+	UPROPERTY(BlueprintReadOnly) FVector Spawn = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadOnly) bool bHasSpawn = false;
+	/** Heading out to sea, degrees (UE yaw). */
+	UPROPERTY(BlueprintReadOnly) float SeaYawDeg = 0.0f;
 };
 
 /**

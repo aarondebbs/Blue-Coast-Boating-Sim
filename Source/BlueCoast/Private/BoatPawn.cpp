@@ -1,4 +1,5 @@
 #include "BoatPawn.h"
+#include "BlueCoastTerrain.h"
 #include "EngineCatalog.h"
 #include "BoatCatalog.h"
 #include "Engine/Engine.h"
@@ -772,6 +773,7 @@ void ABoatPawn::Tick(float DeltaSeconds)
 	UpdateProps(DeltaSeconds);
 	ApplyBuoyancy();
 	ApplyHydrodynamics();
+	ApplyGrounding();
 	ApplyThrust();
 	ApplyWind();
 	UpdateCamera(DeltaSeconds);
@@ -1294,6 +1296,62 @@ void ABoatPawn::ApplyHydrodynamics()
 		const FVector BowPoint = T.TransformPosition(FVector(HalfExtent.X * 0.7f, 0.0f, -HalfExtent.Z));
 		PorpoisePhase = FMath::Fmod(PorpoisePhase + Dt * 2.0f * PI * 1.5f, 2.0f * PI);
 		Body->AddForceAtLocation(FVector::UpVector * W * 0.05f * Over * FMath::Sin(PorpoisePhase) * MetresToCm, BowPoint);
+	}
+}
+
+void ABoatPawn::ApplyGrounding()
+{
+	if (!TerrainRef.IsValid())
+	{
+		TerrainRef = ABlueCoastTerrain::Get(GetWorld());
+		if (!TerrainRef.IsValid())
+		{
+			return;
+		}
+	}
+	const ABlueCoastTerrain* Terrain = TerrainRef.Get();
+	if (!Terrain->IsReady())
+	{
+		return;
+	}
+	const float Dt = FMath::Clamp(GetWorld()->GetDeltaSeconds(), 1.0e-4f, 0.1f);
+	const FTransform T(Body->GetComponentQuat(), Body->GetComponentLocation());
+	const float G = FMath::Abs(GetWorld()->GetGravityZ()) / MetresToCm;
+	const FVector Points[] = {
+		FVector(-HalfExtent.X, 0.0f, -HalfExtent.Z),
+		FVector(0.0f, 0.0f, -HalfExtent.Z),
+		FVector(HalfExtent.X * 0.6f, 0.0f, -HalfExtent.Z * 0.6f),
+		FVector(HalfExtent.X * 0.95f, 0.0f, HalfExtent.Z * 0.2f),
+		FVector(0.0f, HalfExtent.Y * 0.85f, -HalfExtent.Z * 0.5f),
+		FVector(0.0f, -HalfExtent.Y * 0.85f, -HalfExtent.Z * 0.5f),
+	};
+	const float PerPoint = Spec.MassKg / UE_ARRAY_COUNT(Points);
+	for (const FVector& Local : Points)
+	{
+		const FVector P = T.TransformPosition(Local);
+		float GroundZ;
+		if (!Terrain->GetHeightAt(P.X, P.Y, GroundZ))
+		{
+			continue;
+		}
+		const float PenM = (GroundZ - P.Z) / MetresToCm;
+		if (PenM <= 0.0f)
+		{
+			continue;
+		}
+		// stiff spring (each point alone carries its share of the weight at 5 cm), critically damped, plus sliding friction
+		const FVector V = Body->GetPhysicsLinearVelocityAtPoint(P) / MetresToCm;
+		const float K = PerPoint * G / 0.05f;
+		const float C = 2.0f * FMath::Sqrt(K * PerPoint);
+		const float Fn = FMath::Clamp(K * FMath::Min(PenM, 0.5f) - C * V.Z, 0.0f, PerPoint * G * 20.0f);
+		FVector Force(0.0f, 0.0f, Fn);
+		const FVector Vh(V.X, V.Y, 0.0f);
+		const float Vhs = Vh.Size();
+		if (Vhs > 0.01f)
+		{
+			Force -= Vh / Vhs * FMath::Min(0.6f * Fn, PerPoint * Vhs / Dt);
+		}
+		Body->AddForceAtLocation(Force * MetresToCm, P);
 	}
 }
 

@@ -180,6 +180,44 @@ def make_boat_material(name, glass):
 make_boat_material("M_BlueCoastPBR", False)
 make_boat_material("M_BlueCoastGlass", True)
 
+# Runtime terrain (ABlueCoastTerrain builds the land from Data/World/tiles): ground colour comes from the vertex
+# colours (sand / grass / forest / rock / snow by height and slope); a subtle world-space noise breaks up flat areas.
+def make_terrain_material():
+    path = "/Game/World/M_Terrain"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        log.append("kept existing M_Terrain")
+        return
+    try:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Terrain", "/Game/World", unreal.Material, unreal.MaterialFactoryNew())
+        mat.set_editor_property("two_sided", True)
+        vc = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -700, -200)
+        noise = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -900, 0)
+        try_set(noise, "scale", 0.002)
+        try_set(noise, "levels", 4)
+        rng = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -500, 0)
+        lo = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -700, 80)
+        lo.set_editor_property("r", 0.82)
+        hi = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -700, 160)
+        hi.set_editor_property("r", 1.12)
+        mel.connect_material_expressions(lo, "", rng, "A")
+        mel.connect_material_expressions(hi, "", rng, "B")
+        mel.connect_material_expressions(noise, "", rng, "Alpha")
+        mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, -150)
+        mel.connect_material_expressions(vc, "", mul, "A")
+        mel.connect_material_expressions(rng, "", mul, "B")
+        mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 100)
+        rough.set_editor_property("r", 0.9)
+        mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+        log.append("created M_Terrain (runtime land)")
+    except Exception as e:
+        log.append(f"could not create M_Terrain: {e}")
+
+make_terrain_material()
+
 # Spray and foam materials for the boat splash effects (UBoatSprayComponent). Simple, unlit, translucent white:
 #  M_SprayDrop: soft-edged puff for spheres (edges fade with fresnel)
 #  M_SprayFoam: round soft patch for flat planes on the water (radial gradient from the UVs)
@@ -460,6 +498,6 @@ has_land = any(isinstance(a, unreal.LandscapeProxy) for a in existing)
 level.save_current_level()
 msg = "\n".join(log)
 msg += "\n\nOcean: " + ("found" if has_ocean else "MISSING - add Water Body Ocean (see SETUP.md step 6)")
-msg += "\nTerrain: " + ("found" if has_land else "MISSING - import the landscape tiles (see SETUP.md step 5)")
+msg += "\nTerrain: " + ("Landscape found (the game also builds its own land at runtime; delete the Landscape to avoid doubled land)" if has_land else "built automatically by the game at runtime from Data/World/tiles (no import needed)")
 unreal.log(msg)
 unreal.EditorDialog.show_message("Blue Coast setup", msg, unreal.AppMsgType.OK)

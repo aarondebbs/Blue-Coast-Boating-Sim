@@ -1,0 +1,739 @@
+#include "BlueCoastTerrain.h"
+
+#include "Async/Async.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "MeshDescription.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
+#include "StaticMeshAttributes.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogBlueCoastTerrain, Log, All);
+
+// Heightmap layout (Tools/World/generate_world.py): 4 x 4 tiles of 4033 px (shared edges) = 16129 px over 120 km,
+// heights 16-bit from -150 m to +900 m. Tile file x{tx}_y{Yf}: column = world X index; rows run towards -Y and
+// tile rows are numbered from the north (ty = 3 - Yf).
+namespace BlueCoastTerrainLayout
+{
+	constexpr int32 Tiles = 4;
+	constexpr int32 TilePx = 4033;
+	constexpr int32 FullPx = Tiles * (TilePx - 1) + 1; // 16129
+	constexpr int32 Step = 2;                          // grid keeps every 2nd pixel: 14.88 m
+	constexpr double WorldSizeCm = 12000000.0;
+}
+
+struct FBlueCoastTerrainLoad
+{
+	TArray<uint16> Grid;
+	int32 N = 0;
+	int32 ChunksPerSide = 0;
+	TArray<uint16> ChunkMin, ChunkMax;
+	FString Error;
+	TAtomic<bool> bDone { false };
+	TAtomic<bool> bCancel { false };
+};
+
+ABlueCoastTerrain::ABlueCoastTerrain()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.0f;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Static);
+	bReplicates = false;
+	CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+}
+
+ABlueCoastTerrain* ABlueCoastTerrain::Get(const UWorld* World)
+{
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<ABlueCoastTerrain> It(const_cast<UWorld*>(World)); It; ++It)
+	{
+		return *It;
+	}
+	return nullptr;
+}
+
+ABlueCoastTerrain* ABlueCoastTerrain::GetOrSpawn(UWorld* World)
+{
+	if (ABlueCoastTerrain* T = Get(World))
+	{
+		return T;
+	}
+	if (!World)
+	{
+		return nullptr;
+	}
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	return World->SpawnActor<ABlueCoastTerrain>(ABlueCoastTerrain::StaticClass(), FTransform::Identity, P);
+}
+
+void ABlueCoastTerrain::BeginPlay()
+{
+	Super::BeginPlay();
+	const double Cells = (BlueCoastTerrainLayout::FullPx - 1) / BlueCoastTerrainLayout::Step;
+	CellCm = BlueCoastTerrainLayout::WorldSizeCm / Cells;
+	StartLoading();
+}
+
+void ABlueCoastTerrain::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (LoadState.IsValid())
+	{
+		LoadState->bCancel = true;
+	}
+	Super::EndPlay(Reason);
+}
+
+void ABlueCoastTerrain::StartLoading()
+{
+	FString Folder = FPaths::ProjectDir() / TilesFolder;
+	if (!FPaths::DirectoryExists(Folder))
+	{
+		Folder = FPaths::ProjectContentDir() / TEXT("Data/World/tiles");
+	}
+	// The image module must be loaded on the game thread.
+	IImageWrapperModule* ImageModule = &FModuleManager::LoadModuleChecked<IImageWrapperModule>(FName(TEXT("ImageWrapper")));
+	LoadState = MakeShared<FBlueCoastTerrainLoad, ESPMode::ThreadSafe>();
+	TSharedPtr<FBlueCoastTerrainLoad, ESPMode::ThreadSafe> State = LoadState;
+	const int32 CellsPerChunk = ChunkCells;
+	UE_LOG(LogBlueCoastTerrain, Log, TEXT("Loading terrain tiles from %s"), *Folder);
+
+	Async(EAsyncExecution::Thread, [State, Folder, ImageModule, CellsPerChunk]()
+	{
+		using namespace BlueCoastTerrainLayout;
+		const int32 N = (FullPx - 1) / Step + 1; // 8065
+		State->N = N;
+		State->Grid.SetNumZeroed(N * N);
+		int32 Loaded = 0;
+		for (int32 Tx = 0; Tx < Tiles && !State->bCancel; ++Tx)
+		{
+			for (int32 Yf = 0; Yf < Tiles && !State->bCancel; ++Yf)
+			{
+				const FString File = Folder / FString::Printf(TEXT("height_x%d_y%d.png"), Tx, Yf);
+				TArray<uint8> Compressed;
+				if (!FFileHelper::LoadFileToArray(Compressed, *File))
+				{
+					State->Error = FString::Printf(TEXT("missing %s"), *File);
+					continue;
+				}
+				TSharedPtr<IImageWrapper> Wrapper = ImageModule->CreateImageWrapper(EImageFormat::PNG);
+				TArray64<uint8> Raw;
+				if (!Wrapper.IsValid() || !Wrapper->SetCompressed(Compressed.GetData(), Compressed.Num())
+					|| !Wrapper->GetRaw(ERGBFormat::Gray, 16, Raw) || Wrapper->GetWidth() != TilePx || Wrapper->GetHeight() != TilePx)
+				{
+					State->Error = FString::Printf(TEXT("could not decode %s (expects %dx%d 16-bit grey)"), *File, TilePx, TilePx);
+					continue;
+				}
+				const uint16* Px = reinterpret_cast<const uint16*>(Raw.GetData());
+				const int32 Ty = Tiles - 1 - Yf;
+				const int32 Gx0 = Tx * (TilePx - 1), Gy0 = Ty * (TilePx - 1);
+				// every grid sample inside this tile (global pixel = Step x grid index)
+				const int32 I0 = FMath::DivideAndRoundUp(Gx0, Step), I1 = (Gx0 + TilePx - 1) / Step;
+				const int32 J0 = FMath::DivideAndRoundUp(Gy0, Step), J1 = (Gy0 + TilePx - 1) / Step;
+				for (int32 J = J0; J <= J1; ++J)
+				{
+					const int32 Row = (TilePx - 1) - (J * Step - Gy0);
+					for (int32 I = I0; I <= I1; ++I)
+					{
+						const int32 Col = I * Step - Gx0;
+						State->Grid[J * N + I] = Px[(int64)Row * TilePx + Col];
+					}
+				}
+				++Loaded;
+			}
+		}
+		// per-chunk height range (to skip open sea and place chunks)
+		const int32 CPS = (N - 1) / CellsPerChunk;
+		State->ChunksPerSide = CPS;
+		State->ChunkMin.SetNumZeroed(CPS * CPS);
+		State->ChunkMax.SetNumZeroed(CPS * CPS);
+		for (int32 Cy = 0; Cy < CPS && !State->bCancel; ++Cy)
+		{
+			for (int32 Cx = 0; Cx < CPS; ++Cx)
+			{
+				uint16 Lo = 65535, Hi = 0;
+				for (int32 J = Cy * CellsPerChunk; J <= (Cy + 1) * CellsPerChunk; ++J)
+				{
+					for (int32 I = Cx * CellsPerChunk; I <= (Cx + 1) * CellsPerChunk; ++I)
+					{
+						const uint16 V = State->Grid[J * N + I];
+						Lo = FMath::Min(Lo, V);
+						Hi = FMath::Max(Hi, V);
+					}
+				}
+				State->ChunkMin[Cy * CPS + Cx] = Lo;
+				State->ChunkMax[Cy * CPS + Cx] = Hi;
+			}
+		}
+		if (Loaded == 0 && State->Error.IsEmpty())
+		{
+			State->Error = TEXT("no tiles loaded");
+		}
+		State->bDone = true;
+	});
+}
+
+void ABlueCoastTerrain::OnGridLoaded()
+{
+	FBlueCoastTerrainLoad& S = *LoadState;
+	if (!S.Error.IsEmpty())
+	{
+		UE_LOG(LogBlueCoastTerrain, Warning, TEXT("Terrain: %s"), *S.Error);
+	}
+	Grid = MoveTemp(S.Grid);
+	N = S.N;
+	bGridReady = N > 1 && Grid.Num() == N * N;
+	if (!bGridReady)
+	{
+		UE_LOG(LogBlueCoastTerrain, Error, TEXT("Terrain: no height data - the world will be open sea. Check %s."), *TilesFolder);
+		return;
+	}
+
+	uint16 GMin = 65535, GMax = 0;
+	for (int32 k = 0; k < Grid.Num(); k += 997)
+	{
+		GMin = FMath::Min(GMin, Grid[k]);
+		GMax = FMath::Max(GMax, Grid[k]);
+	}
+	UE_LOG(LogBlueCoastTerrain, Log, TEXT("Terrain loaded: %dx%d samples, %.0f m apart, heights %.0f .. %.0f m"),
+		N, N, CellCm / 100.0, (ZMinCm + GMin / 65535.0f * ZRangeCm) / 100.0f, (ZMinCm + GMax / 65535.0f * ZRangeCm) / 100.0f);
+
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		const int32 CPS = S.ChunksPerSide;
+		const uint16 Keep = (uint16)FMath::Clamp((-4000.0f - ZMinCm) / ZRangeCm * 65535.0f, 0.0f, 65535.0f); // land + shallows above -40 m
+		for (int32 Cy = 0; Cy < CPS; ++Cy)
+		{
+			for (int32 Cx = 0; Cx < CPS; ++Cx)
+			{
+				if (S.ChunkMax[Cy * CPS + Cx] < Keep)
+				{
+					continue; // open sea
+				}
+				FChunk C;
+				C.CX = Cx;
+				C.CY = Cy;
+				C.MinZ = ZMinCm + S.ChunkMin[Cy * CPS + Cx] / 65535.0f * ZRangeCm;
+				C.MaxZ = ZMinCm + S.ChunkMax[Cy * CPS + Cx] / 65535.0f * ZRangeCm;
+				Chunks.Add(C);
+			}
+		}
+		UE_LOG(LogBlueCoastTerrain, Log, TEXT("Terrain: %d land/shallow chunks of %.1f km"), Chunks.Num(), ChunkCells * CellCm / 100000.0);
+		LodTimer = 0.0f;
+		UpdateLods();
+	}
+	LoadState.Reset();
+}
+
+float ABlueCoastTerrain::GridZ(int32 I, int32 J) const
+{
+	I = FMath::Clamp(I, 0, N - 1);
+	J = FMath::Clamp(J, 0, N - 1);
+	return ZMinCm + Grid[J * N + I] / 65535.0f * ZRangeCm;
+}
+
+bool ABlueCoastTerrain::GetHeightAt(double X, double Y, float& OutZ) const
+{
+	if (!bGridReady)
+	{
+		return false;
+	}
+	const double Fx = (X - WorldMin) / CellCm;
+	const double Fy = (Y - WorldMin) / CellCm;
+	if (Fx < 0.0 || Fy < 0.0 || Fx > N - 1 || Fy > N - 1)
+	{
+		return false;
+	}
+	const int32 I = FMath::Min((int32)Fx, N - 2);
+	const int32 J = FMath::Min((int32)Fy, N - 2);
+	const float Ax = (float)(Fx - I), Ay = (float)(Fy - J);
+	const float Z0 = FMath::Lerp(GridZ(I, J), GridZ(I + 1, J), Ax);
+	const float Z1 = FMath::Lerp(GridZ(I, J + 1), GridZ(I + 1, J + 1), Ax);
+	OutZ = FMath::Lerp(Z0, Z1, Ay);
+	return true;
+}
+
+UMaterialInterface* ABlueCoastTerrain::ResolveMaterial()
+{
+	if (!ResolvedMaterial)
+	{
+		ResolvedMaterial = TerrainMaterial;
+		if (!ResolvedMaterial)
+		{
+			ResolvedMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/M_Terrain.M_Terrain"));
+		}
+		if (!ResolvedMaterial)
+		{
+			UE_LOG(LogBlueCoastTerrain, Warning, TEXT("Terrain: /Game/World/M_Terrain missing (run Tools/Unreal/setup_world.py); using an engine vertex-colour material."));
+			ResolvedMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
+		}
+	}
+	return ResolvedMaterial;
+}
+
+namespace
+{
+	FLinearColor GroundColour(float ZCm, float NormalZ, float Wobble)
+	{
+		const float H = ZCm / 100.0f; // m
+		auto C = [](uint8 R, uint8 G, uint8 B) { return FLinearColor::FromSRGBColor(FColor(R, G, B)); };
+		const FLinearColor SeaSand = C(150, 136, 100), Sand = C(214, 196, 150), Grass = C(78, 104, 46), DryGrass = C(128, 124, 70);
+		const FLinearColor Forest = C(44, 66, 32), Rock = C(104, 98, 90), Snow = C(236, 238, 242);
+		FLinearColor Col;
+		if (H < -1.5f)
+		{
+			Col = FLinearColor::LerpUsingHSV(Sand, SeaSand, FMath::Clamp((-H - 1.5f) / 12.0f, 0.0f, 1.0f));
+		}
+		else if (H < 2.5f + Wobble * 1.5f)
+		{
+			Col = Sand;
+		}
+		else
+		{
+			const float Up = FMath::Clamp((H - 2.5f) / 10.0f, 0.0f, 1.0f);
+			Col = FMath::Lerp(Sand, DryGrass, Up);
+			Col = FMath::Lerp(Col, Grass, FMath::Clamp((H - 10.0f) / 30.0f, 0.0f, 1.0f));
+			Col = FMath::Lerp(Col, Forest, FMath::Clamp((H - 60.0f) / 120.0f, 0.0f, 1.0f) * (0.6f + 0.4f * Wobble));
+			Col = FMath::Lerp(Col, Rock, FMath::Clamp((H - 450.0f) / 200.0f, 0.0f, 1.0f));
+			Col = FMath::Lerp(Col, Snow, FMath::Clamp((H - 760.0f) / 80.0f, 0.0f, 1.0f));
+		}
+		// steep ground is bare rock (cliffs), on land and under water
+		const float Steep = FMath::Clamp((0.86f - NormalZ) / 0.18f, 0.0f, 1.0f);
+		return FMath::Lerp(Col, Rock, Steep);
+	}
+}
+
+UStaticMesh* ABlueCoastTerrain::BuildChunkMesh(const FChunk& Ch, int32 Lod) const
+{
+	const int32 Stride = Lod == 0 ? 1 : (Lod == 1 ? 4 : 16);
+	const int32 Q = ChunkCells / Stride; // quads per side
+	const int32 I0 = Ch.CX * ChunkCells, J0 = Ch.CY * ChunkCells;
+	const float SkirtCm = 2500.0f;
+
+	FMeshDescription MD;
+	FStaticMeshAttributes Attr(MD);
+	Attr.Register();
+	TVertexAttributesRef<FVector3f> Pos = Attr.GetVertexPositions();
+	TVertexInstanceAttributesRef<FVector3f> Nrm = Attr.GetVertexInstanceNormals();
+	TVertexInstanceAttributesRef<FVector3f> Tan = Attr.GetVertexInstanceTangents();
+	TVertexInstanceAttributesRef<float> BSign = Attr.GetVertexInstanceBinormalSigns();
+	TVertexInstanceAttributesRef<FVector4f> Col = Attr.GetVertexInstanceColors();
+	TVertexInstanceAttributesRef<FVector2f> UVs = Attr.GetVertexInstanceUVs();
+	const FPolygonGroupID PG = MD.CreatePolygonGroup();
+	Attr.GetPolygonGroupMaterialSlotNames()[PG] = FName(TEXT("Terrain"));
+
+	const int32 NV = (Q + 1) * (Q + 1);
+	MD.ReserveNewVertices(NV + 4 * (Q + 1));
+	MD.ReserveNewVertexInstances(NV + 4 * (Q + 1));
+	MD.ReserveNewTriangles(2 * Q * Q + 8 * Q);
+
+	TArray<FVertexInstanceID> Ids;
+	Ids.SetNum(NV);
+	const double Cell = CellCm;
+	auto AddVertex = [&](int32 a, int32 b, float ZOffset) -> FVertexInstanceID
+	{
+		const int32 I = I0 + a * Stride, J = J0 + b * Stride;
+		const float Z = GridZ(I, J);
+		const float Dzdx = (GridZ(I + Stride, J) - GridZ(I - Stride, J)) / (float)(2.0 * Stride * Cell);
+		const float Dzdy = (GridZ(I, J + Stride) - GridZ(I, J - Stride)) / (float)(2.0 * Stride * Cell);
+		const FVector3f Normal = FVector3f(-Dzdx, -Dzdy, 1.0f).GetSafeNormal();
+		const FVertexID V = MD.CreateVertex();
+		Pos[V] = FVector3f((float)(a * Stride * Cell), (float)(b * Stride * Cell), Z + ZOffset);
+		const FVertexInstanceID VI = MD.CreateVertexInstance(V);
+		Nrm[VI] = Normal;
+		Tan[VI] = FVector3f(1.0f, 0.0f, Dzdx).GetSafeNormal();
+		BSign[VI] = 1.0f;
+		const float Wobble = 0.5f + 0.5f * FMath::Sin(I * 0.037f) * FMath::Cos(J * 0.041f);
+		const FLinearColor C = GroundColour(Z, Normal.Z, Wobble);
+		Col[VI] = FVector4f(C.R, C.G, C.B, 1.0f);
+		UVs.Set(VI, 0, FVector2f((float)(I * Cell / 1000.0), (float)(J * Cell / 1000.0)));
+		return VI;
+	};
+
+	for (int32 b = 0; b <= Q; ++b)
+	{
+		for (int32 a = 0; a <= Q; ++a)
+		{
+			Ids[b * (Q + 1) + a] = AddVertex(a, b, 0.0f);
+		}
+	}
+	auto Tri = [&](FVertexInstanceID A, FVertexInstanceID B, FVertexInstanceID C)
+	{
+		FVertexInstanceID T3[3] = { A, B, C };
+		MD.CreateTriangle(PG, MakeArrayView(T3, 3));
+	};
+	for (int32 b = 0; b < Q; ++b)
+	{
+		for (int32 a = 0; a < Q; ++a)
+		{
+			const FVertexInstanceID V00 = Ids[b * (Q + 1) + a], V10 = Ids[b * (Q + 1) + a + 1];
+			const FVertexInstanceID V01 = Ids[(b + 1) * (Q + 1) + a], V11 = Ids[(b + 1) * (Q + 1) + a + 1];
+			Tri(V00, V10, V11);
+			Tri(V00, V11, V01);
+		}
+	}
+	// skirts hanging under the four edges hide the cracks between neighbouring chunks at different detail
+	auto Skirt = [&](int32 a0, int32 b0, int32 da, int32 db)
+	{
+		FVertexInstanceID PrevTop = Ids[b0 * (Q + 1) + a0];
+		FVertexInstanceID PrevBot = AddVertex(a0, b0, -SkirtCm);
+		for (int32 k = 1; k <= Q; ++k)
+		{
+			const int32 a = a0 + da * k, b = b0 + db * k;
+			const FVertexInstanceID Top = Ids[b * (Q + 1) + a];
+			const FVertexInstanceID Bot = AddVertex(a, b, -SkirtCm);
+			Tri(PrevTop, PrevBot, Bot);
+			Tri(PrevTop, Bot, Top);
+			PrevTop = Top;
+			PrevBot = Bot;
+		}
+	};
+	Skirt(0, 0, 1, 0);
+	Skirt(0, Q, 1, 0);
+	Skirt(0, 0, 0, 1);
+	Skirt(Q, 0, 0, 1);
+
+	UStaticMesh* Mesh = NewObject<UStaticMesh>(const_cast<ABlueCoastTerrain*>(this));
+	Mesh->GetStaticMaterials().Add(FStaticMaterial(ResolvedMaterial, FName(TEXT("Terrain"))));
+	UStaticMesh::FBuildMeshDescriptionsParams Params;
+	Params.bBuildSimpleCollision = false;
+	Params.bFastBuild = true;
+	TArray<const FMeshDescription*> Descs;
+	Descs.Add(&MD);
+	if (!Mesh->BuildFromMeshDescriptions(Descs, Params))
+	{
+		return nullptr;
+	}
+	return Mesh;
+}
+
+FVector ABlueCoastTerrain::CameraLocation() const
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (APlayerController* PC = World->GetFirstPlayerController())
+		{
+			if (PC->PlayerCameraManager)
+			{
+				return PC->PlayerCameraManager->GetCameraLocation();
+			}
+			if (APawn* P = PC->GetPawn())
+			{
+				return P->GetActorLocation();
+			}
+		}
+	}
+	return FVector::ZeroVector;
+}
+
+void ABlueCoastTerrain::UpdateLods()
+{
+	const FVector Cam = CameraLocation();
+	const double ChunkCm = ChunkCells * CellCm;
+	BuildQueue.Reset();
+	for (int32 k = 0; k < Chunks.Num(); ++k)
+	{
+		FChunk& C = Chunks[k];
+		const FVector Center(WorldMin + (C.CX + 0.5) * ChunkCm, WorldMin + (C.CY + 0.5) * ChunkCm, 0.0);
+		// distance to the chunk's nearest edge, not its centre
+		const double Dx = FMath::Max(FMath::Abs(Cam.X - Center.X) - ChunkCm * 0.5, 0.0);
+		const double Dy = FMath::Max(FMath::Abs(Cam.Y - Center.Y) - ChunkCm * 0.5, 0.0);
+		const double D = FMath::Sqrt(Dx * Dx + Dy * Dy);
+		C.WantLod = D < Lod0Distance ? 0 : (D < Lod1Distance ? 1 : 2);
+
+		// free full-detail meshes far away (memory)
+		if (C.WantLod == 2 && C.Comps[0])
+		{
+			UStaticMesh* M = C.Comps[0]->GetStaticMesh();
+			C.Comps[0]->DestroyComponent();
+			C.Comps[0] = nullptr;
+			BuiltMeshes.Remove(M);
+			if (C.ShownLod == 0)
+			{
+				C.ShownLod = -1;
+			}
+		}
+
+		if (!C.Comps[C.WantLod])
+		{
+			BuildQueue.Add(k);
+		}
+		// show the wanted level if built, else the closest one that is
+		int32 Show = -1;
+		for (int32 Off = 0; Off < 3 && Show < 0; ++Off)
+		{
+			for (int32 L : { C.WantLod + Off, C.WantLod - Off })
+			{
+				if (L >= 0 && L < 3 && C.Comps[L])
+				{
+					Show = L;
+					break;
+				}
+			}
+		}
+		if (Show != C.ShownLod)
+		{
+			for (int32 L = 0; L < 3; ++L)
+			{
+				if (C.Comps[L])
+				{
+					C.Comps[L]->SetVisibility(L == Show);
+				}
+			}
+			C.ShownLod = Show;
+		}
+	}
+	// nearest first; far (cheap) chunks interleave naturally since they are quick to build
+	BuildQueue.Sort([this, Cam, ChunkCm](int32 A, int32 B)
+	{
+		auto Dist = [&](int32 k)
+		{
+			const FChunk& C = Chunks[k];
+			return FVector2D(WorldMin + (C.CX + 0.5) * ChunkCm - Cam.X, WorldMin + (C.CY + 0.5) * ChunkCm - Cam.Y).SizeSquared();
+		};
+		return Dist(A) < Dist(B);
+	});
+}
+
+void ABlueCoastTerrain::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (!bGridReady)
+	{
+		if (LoadState.IsValid() && LoadState->bDone)
+		{
+			OnGridLoaded();
+		}
+		return;
+	}
+	if (!bPortsBuilt && bHaveLocations && GetNetMode() != NM_DedicatedServer)
+	{
+		BuildPorts();
+	}
+	if (Chunks.Num() == 0)
+	{
+		return;
+	}
+
+	LodTimer -= DeltaSeconds;
+	if (LodTimer <= 0.0f)
+	{
+		LodTimer = 0.3f;
+		UpdateLods();
+	}
+
+	UMaterialInterface* Mat = ResolveMaterial();
+	const double Start = FPlatformTime::Seconds();
+	const double ChunkCm = ChunkCells * CellCm;
+	while (BuildQueue.Num() > 0 && (FPlatformTime::Seconds() - Start) * 1000.0 < BuildBudgetMs)
+	{
+		const int32 k = BuildQueue[0];
+		BuildQueue.RemoveAt(0, 1, EAllowShrinking::No);
+		FChunk& C = Chunks[k];
+		const int32 Lod = C.WantLod;
+		if (C.Comps[Lod])
+		{
+			continue;
+		}
+		UStaticMesh* Mesh = BuildChunkMesh(C, Lod);
+		if (!Mesh)
+		{
+			continue;
+		}
+		BuiltMeshes.Add(Mesh);
+		UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+		Comp->SetMobility(EComponentMobility::Static);
+		Comp->SetupAttachment(RootComponent);
+		Comp->SetRelativeLocation(FVector(WorldMin + C.CX * ChunkCm, WorldMin + C.CY * ChunkCm, 0.0));
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetStaticMesh(Mesh);
+		Comp->SetMaterial(0, Mat);
+		Comp->SetVisibility(false);
+		Comp->RegisterComponent();
+		AddInstanceComponent(Comp);
+		C.Comps[Lod] = Comp;
+
+		// swap to it now
+		for (int32 L = 0; L < 3; ++L)
+		{
+			if (C.Comps[L])
+			{
+				C.Comps[L]->SetVisibility(L == Lod);
+			}
+		}
+		C.ShownLod = Lod;
+	}
+}
+
+void ABlueCoastTerrain::SetLocations(const TArray<FBlueCoastLocation>& InLocations)
+{
+	PendingLocations = InLocations;
+	bHaveLocations = true;
+	bPortsBuilt = false;
+}
+
+UMaterialInterface* ABlueCoastTerrain::SurfaceMaterial(const FLinearColor& Color)
+{
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastPBR.M_BlueCoastPBR"));
+	if (!Base)
+	{
+		Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	}
+	if (!Base)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, this);
+	MID->SetVectorParameterValue(TEXT("Color"), Color);
+	MID->SetScalarParameterValue(TEXT("Roughness"), 0.85f);
+	MID->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+	MID->SetScalarParameterValue(TEXT("ClearCoat"), 0.0f);
+	MID->SetScalarParameterValue(TEXT("Opacity"), 1.0f);
+	PortMaterials.Add(MID);
+	return MID;
+}
+
+UStaticMeshComponent* ABlueCoastTerrain::AddBox(const FVector& Center, const FVector& SizeCm, const FRotator& Rot, UMaterialInterface* Mat)
+{
+	if (!CubeMesh)
+	{
+		return nullptr;
+	}
+	UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+	Comp->SetMobility(EComponentMobility::Static);
+	Comp->SetupAttachment(RootComponent);
+	Comp->SetRelativeLocationAndRotation(Center, Rot);
+	Comp->SetRelativeScale3D(SizeCm / 100.0); // engine cube is 100 cm
+	Comp->SetStaticMesh(CubeMesh);
+	if (Mat)
+	{
+		Comp->SetMaterial(0, Mat);
+	}
+	Comp->SetCollisionProfileName(TEXT("BlockAll"));
+	Comp->RegisterComponent();
+	AddInstanceComponent(Comp);
+	return Comp;
+}
+
+void ABlueCoastTerrain::BuildPorts()
+{
+	bPortsBuilt = true;
+	UMaterialInterface* Wood = SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(120, 88, 58)));
+	UMaterialInterface* Concrete = SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(168, 166, 160)));
+	UMaterialInterface* Piling = SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(70, 58, 46)));
+	int32 Built = 0;
+	for (const FBlueCoastLocation& L : PendingLocations)
+	{
+		const bool bPort = L.Type == TEXT("port");
+		const bool bMarina = L.Type == TEXT("marina");
+		const bool bFuel = L.Type == TEXT("fuel_dock");
+		const bool bDine = L.Type == TEXT("dock_and_dine");
+		const bool bSlip = L.Type == TEXT("slipway");
+		if (!(bPort || bMarina || bFuel || bDine || bSlip))
+		{
+			continue;
+		}
+		// seaward: the ray (of 32) with the lowest ground out to 1.5 km (same rule as Tools/World/add_spawn_points.py)
+		FVector Sea = FVector::ForwardVector;
+		float Lowest = TNumericLimits<float>::Max();
+		for (int32 a = 0; a < 32; ++a)
+		{
+			const FVector Dir(FMath::Cos(a * PI / 16.0f), FMath::Sin(a * PI / 16.0f), 0.0f);
+			float Sum = 0.0f;
+			for (const float R : { 15000.0f, 30000.0f, 60000.0f, 100000.0f, 150000.0f })
+			{
+				float Z = 0.0f;
+				GetHeightAt(L.Location.X + Dir.X * R, L.Location.Y + Dir.Y * R, Z);
+				Sum += FMath::Max(Z, -3000.0f);
+			}
+			if (Sum < Lowest)
+			{
+				Lowest = Sum;
+				Sea = Dir;
+			}
+		}
+		// the water's edge along that direction
+		FVector Edge = L.Location;
+		for (float D = -30000.0f; D <= 40000.0f; D += 500.0f)
+		{
+			float Z;
+			if (GetHeightAt(L.Location.X + Sea.X * D, L.Location.Y + Sea.Y * D, Z) && Z < -50.0f)
+			{
+				Edge = L.Location + Sea * D;
+				break;
+			}
+		}
+		Edge.Z = 0.0f;
+		const FRotator Rot = Sea.Rotation();
+		const FVector Side = FVector::CrossProduct(FVector::UpVector, Sea);
+		const float Deck = 120.0f;
+
+		if (bSlip)
+		{
+			// concrete ramp running down into the water
+			AddBox(Edge + Sea * 500.0f + FVector(0, 0, -80.0f), FVector(3200.0f, 600.0f, 40.0f), FRotator(-7.0f, Rot.Yaw, 0.0f), Concrete);
+			++Built;
+			continue;
+		}
+		if (bPort)
+		{
+			// quay wall along the shore
+			AddBox(Edge - Sea * 900.0f + FVector(0, 0, -250.0f + Deck * 0.5f), FVector(1800.0f, 9000.0f, 500.0f + Deck), Rot, Concrete);
+		}
+		const float Len = bPort ? 16000.0f : (bMarina ? 12000.0f : (bDine ? 7000.0f : 5000.0f));
+		const int32 Piers = bPort ? 3 : (bMarina ? 4 : 1);
+		for (int32 p = 0; p < Piers; ++p)
+		{
+			const float Off = (p - (Piers - 1) * 0.5f) * (bMarina ? 2600.0f : 3500.0f);
+			const FVector Root = Edge + Side * Off - Sea * 300.0f;
+			const FVector Mid = Root + Sea * (Len * 0.5f);
+			AddBox(Mid + FVector(0, 0, Deck), FVector(Len, bPort ? 600.0f : 300.0f, 30.0f), Rot, bPort ? Concrete : Wood);
+			// pilings every 6 m down to the sea floor
+			for (float s = 300.0f; s < Len; s += 600.0f)
+			{
+				for (int32 sd = -1; sd <= 1; sd += 2)
+				{
+					const FVector P = Root + Sea * s + Side * (sd * (bPort ? 280.0f : 140.0f));
+					float Floor = -400.0f;
+					GetHeightAt(P.X, P.Y, Floor);
+					Floor = FMath::Min(Floor, -100.0f);
+					const float Top = Deck + 60.0f;
+					AddBox(FVector(P.X, P.Y, (Top + Floor) * 0.5f), FVector(35.0f, 35.0f, Top - Floor), FRotator::ZeroRotator, Piling);
+				}
+			}
+			// marinas: finger pontoons for berths
+			if (bMarina)
+			{
+				for (float s = 1500.0f; s < Len - 600.0f; s += 1100.0f)
+				{
+					for (int32 sd = -1; sd <= 1; sd += 2)
+					{
+						AddBox(Root + Sea * s + Side * (sd * 600.0f) + FVector(0, 0, 40.0f), FVector(100.0f, 900.0f, 25.0f), Rot, Wood);
+					}
+				}
+			}
+		}
+		if (bFuel)
+		{
+			AddBox(Edge + Sea * (Len - 300.0f) + Side * 300.0f + FVector(0, 0, Deck + 110.0f), FVector(120.0f, 120.0f, 200.0f), Rot, SurfaceMaterial(FLinearColor(0.7f, 0.08f, 0.05f)));
+		}
+		++Built;
+	}
+	UE_LOG(LogBlueCoastTerrain, Log, TEXT("Terrain: built quays/piers at %d locations"), Built);
+}

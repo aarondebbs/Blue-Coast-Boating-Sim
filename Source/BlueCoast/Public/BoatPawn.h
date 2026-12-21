@@ -266,6 +266,9 @@ private:
 	void UpdateEngine(float Dt);
 	void ApplyBuoyancy();
 	void ApplyHydrodynamics();
+	/** Running aground: the hull meets the sea floor / beach (ABlueCoastTerrain heights): pushed up, with heavy friction. */
+	void ApplyGrounding();
+	TWeakObjectPtr<class ABlueCoastTerrain> TerrainRef;
 	void ApplyThrust();
 	void UpdateCamera(float Dt);
 	void UpdateAudio();

@@ -1,0 +1,100 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "BlueCoastLocations.h"
+#include "BlueCoastTerrain.generated.h"
+
+class UStaticMesh;
+class UStaticMeshComponent;
+class UMaterialInterface;
+
+/**
+ * The 120 km land, built at runtime from the heightmap tiles in Data/World/tiles (Tools/World/generate_world.py):
+ * no Landscape import needed. The tiles are decoded on a worker thread into one height grid; the land is cut into
+ * ~1.9 km chunks, each meshed at three levels of detail that swap with the distance to the camera (built a few per
+ * frame, nearest first). Also gives the sea-floor / land height anywhere (boats run aground on it) and builds simple
+ * quays and piers at the ports, marinas, slipways and fuel docks.
+ * Spawned automatically on every machine (not replicated).
+ */
+UCLASS()
+class BLUECOAST_API ABlueCoastTerrain : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ABlueCoastTerrain();
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** The terrain in this world (nullptr if none). */
+	static ABlueCoastTerrain* Get(const UWorld* World);
+	/** Spawns one if the world has none. */
+	static ABlueCoastTerrain* GetOrSpawn(UWorld* World);
+
+	bool IsReady() const { return bGridReady; }
+	/** Ground height (cm) at a world XY; false until loaded or outside the map. */
+	bool GetHeightAt(double X, double Y, float& OutZ) const;
+
+	/** Builds quays / piers for these locations once the heights are loaded. */
+	void SetLocations(const TArray<FBlueCoastLocation>& InLocations);
+
+	/** Heightmap tiles folder, relative to the project directory. */
+	UPROPERTY(EditAnywhere, Category = "Terrain") FString TilesFolder = TEXT("Data/World/tiles");
+	/** Optional material (vertex colour = ground colour). Falls back to /Game/World/M_Terrain, then an engine material. */
+	UPROPERTY(EditAnywhere, Category = "Terrain") TObjectPtr<UMaterialInterface> TerrainMaterial;
+	/** Distance (cm) under which a chunk uses full detail / medium detail. */
+	UPROPERTY(EditAnywhere, Category = "Terrain") float Lod0Distance = 300000.0f;
+	UPROPERTY(EditAnywhere, Category = "Terrain") float Lod1Distance = 1100000.0f;
+	/** Mesh building budget per frame (ms). */
+	UPROPERTY(EditAnywhere, Category = "Terrain") float BuildBudgetMs = 5.0f;
+
+private:
+	struct FChunk
+	{
+		int32 CX = 0, CY = 0;
+		float MinZ = 0.0f, MaxZ = 0.0f;
+		int32 WantLod = 2;
+		int32 ShownLod = -1;
+		UStaticMeshComponent* Comps[3] = { nullptr, nullptr, nullptr };
+	};
+
+	void StartLoading();
+	UMaterialInterface* SurfaceMaterial(const FLinearColor& Color);
+	UStaticMeshComponent* AddBox(const FVector& Center, const FVector& SizeCm, const FRotator& Rot, UMaterialInterface* Mat);
+	void OnGridLoaded();
+	UStaticMesh* BuildChunkMesh(const FChunk& C, int32 Lod) const;
+	void UpdateLods();
+	void BuildPorts();
+	FVector CameraLocation() const;
+	float GridZ(int32 I, int32 J) const; // cm
+	UMaterialInterface* ResolveMaterial();
+
+	// height grid: N x N samples, CellCm apart, origin at (WorldMin, WorldMin); heights as 16-bit (Z_MIN..Z_MAX)
+	TArray<uint16> Grid;
+	int32 N = 0;
+	double CellCm = 1488.096;
+	double WorldMin = -6000000.0;
+	float ZMinCm = -15000.0f;
+	float ZRangeCm = 105000.0f;
+
+	/** Worker-thread load state (decoded grid + per-chunk min/max), moved in on the game thread when done. */
+	TSharedPtr<struct FBlueCoastTerrainLoad, ESPMode::ThreadSafe> LoadState;
+	bool bGridReady = false;
+	bool bPortsBuilt = false;
+
+	TArray<FChunk> Chunks;
+	TArray<int32> BuildQueue;
+	float LodTimer = 0.0f;
+	int32 ChunkCells = 128;
+
+	TArray<FBlueCoastLocation> PendingLocations;
+	bool bHaveLocations = false;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> BuiltMeshes;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> ResolvedMaterial;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CubeMesh;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> PortMaterials;
+};

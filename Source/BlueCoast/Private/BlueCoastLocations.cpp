@@ -1,4 +1,5 @@
 #include "BlueCoastLocations.h"
+#include "BlueCoastTerrain.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -20,9 +21,19 @@ ABlueCoastLocations::ABlueCoastLocations()
 void ABlueCoastLocations::BeginPlay()
 {
 	Super::BeginPlay();
-	if (Load() && bShowMarkers && GetNetMode() != NM_DedicatedServer)
+	const bool bLoaded = Load();
+	if (bLoaded && bShowMarkers && GetNetMode() != NM_DedicatedServer)
 	{
 		SpawnMarkers();
+	}
+	// The land is built at runtime on every machine (heights for grounding everywhere, meshes on clients), with quays
+	// and piers at the ports.
+	if (ABlueCoastTerrain* Terrain = ABlueCoastTerrain::GetOrSpawn(GetWorld()))
+	{
+		if (bLoaded)
+		{
+			Terrain->SetLocations(Locations);
+		}
 	}
 }
 
@@ -77,6 +88,16 @@ bool ABlueCoastLocations::Load()
 		if (O->HasField(TEXT("end_cm")))
 		{
 			L.End = ReadVec2(O, TEXT("end_cm"), WorldOffset);
+		}
+		if (O->HasField(TEXT("spawn_cm")))
+		{
+			L.Spawn = ReadVec2(O, TEXT("spawn_cm"), WorldOffset);
+			L.bHasSpawn = true;
+		}
+		double Yaw = 0.0;
+		if (O->TryGetNumberField(TEXT("sea_yaw_deg"), Yaw))
+		{
+			L.SeaYawDeg = (float)Yaw;
 		}
 		const TArray<TSharedPtr<FJsonValue>>* Services = nullptr;
 		if (O->TryGetArrayField(TEXT("services"), Services) && Services)
@@ -152,9 +173,13 @@ bool ABlueCoastLocations::GetSpawnTransform(const FString& Id, int32 Slot, FTran
 	{
 		return false;
 	}
-	// Ports were placed on the water's edge: start a little offshore, in a row 12 m apart, facing away from the origin of the row.
-	const FVector Base = Pick->Location + FVector(0.0, 0.0, 50.0);
-	const FVector Row(0.0, 1200.0 * Slot, 0.0);
-	Out = FTransform(FRotator(0.0, 0.0, 0.0), Base + Row);
+	// Offshore in deep enough water, clear of the piers, facing out to sea; players side by side 15 m apart
+	// (alternating either side of the first).
+	const FRotator Heading(0.0, Pick->SeaYawDeg, 0.0);
+	const FVector Base = (Pick->bHasSpawn ? Pick->Spawn : Pick->Location) + FVector(0.0, 0.0, 50.0);
+	const FVector Side = Heading.RotateVector(FVector::RightVector);
+	const int32 Rank = (Slot + 1) / 2;
+	const double Offset = 1500.0 * Rank * ((Slot % 2) ? 1.0 : -1.0);
+	Out = FTransform(Heading, Base + Side * Offset);
 	return true;
 }
