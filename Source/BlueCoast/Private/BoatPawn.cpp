@@ -155,20 +155,194 @@ void ABoatPawn::ApplySpecToComponents()
 	BuildPontoons();
 }
 
-void ABoatPawn::BuildPontoons()
+namespace
 {
-	Pontoons.Reset();
-	const int32 NX = FMath::Max(PontoonsX, 2);
-	const int32 NY = FMath::Max(PontoonsY, 2);
-	for (int32 i = 0; i < NX; ++i)
+	constexpr float WaterDensity = 1025.0f; // kg/m^3, sea water
+
+	float TypicalDeadrise(EBoatCategory C)
 	{
-		const float TX = (float)i / (NX - 1) * 2.0f - 1.0f;
-		for (int32 j = 0; j < NY; ++j)
+		switch (C)
 		{
-			const float TY = (float)j / (NY - 1) * 2.0f - 1.0f;
-			Pontoons.Add(FVector(TX * HalfExtent.X * 0.85f, TY * HalfExtent.Y * 0.8f, -HalfExtent.Z));
+		case EBoatCategory::Offshore:      return 24.0f;
+		case EBoatCategory::CenterConsole: return 23.0f;
+		case EBoatCategory::RIB:           return 22.0f;
+		case EBoatCategory::DayCruiser:    return 21.0f;
+		case EBoatCategory::Bowrider:      return 19.0f;
+		case EBoatCategory::SportCruiser:  return 19.0f;
+		case EBoatCategory::Runabout:      return 17.0f;
+		case EBoatCategory::CabinCruiser:  return 15.0f;
+		case EBoatCategory::JetBoat:       return 12.0f;
+		default:                           return 20.0f;
 		}
 	}
+
+	/** Wet share (0..1) of a panel whose lower/upper edges sit at Za/Zb under a water surface at W, and the depth (m) of the wet part's centroid. */
+	void PanelWetness(float Za, float Zb, float W, float& OutFrac, float& OutDepthM)
+	{
+		const float Lo = FMath::Min(Za, Zb);
+		const float Hi = FMath::Max(Za, Zb);
+		if (W <= Lo)
+		{
+			OutFrac = 0.0f;
+			OutDepthM = 0.0f;
+			return;
+		}
+		if (W >= Hi || Hi - Lo < 1.0f)
+		{
+			OutFrac = 1.0f;
+			OutDepthM = (W - 0.5f * (Lo + Hi)) / 100.0f;
+			return;
+		}
+		OutFrac = (W - Lo) / (Hi - Lo);
+		OutDepthM = 0.5f * (W - Lo) / 100.0f;
+	}
+}
+
+void ABoatPawn::BuildPontoons()
+{
+	// Pressure-model hull: NX sections from transom to stem; each has a port and starboard bottom panel (V with the
+	// local deadrise, keel rising into the forefoot) and a topside panel from the chine to the sheer.
+	Pontoons.Reset();
+	HullPanels.Reset();
+	HullSamples.Reset();
+	const int32 NX = FMath::Clamp(HullSections, 6, 30);
+	const float HX = HalfExtent.X, HY = HalfExtent.Y, HZ = HalfExtent.Z;
+	const float L = 2.0f * HX;
+	const float Beta0 = DeadriseOverrideDeg > 0.0f ? DeadriseOverrideDeg : TypicalDeadrise(Spec.Category);
+	const bool bRIB = Spec.Category == EBoatCategory::RIB;
+
+	auto HalfBeam = [HY](float T)
+	{
+		const float U = FMath::Clamp((T - 0.5f) / 0.5f, 0.0f, 1.0f);
+		return HY * 0.92f * FMath::Max(FMath::Sqrt(FMath::Max(1.0f - U * U, 0.0f)), 0.05f);
+	};
+	auto KeelZ = [HZ](float T)
+	{
+		const float U = FMath::SmoothStep(0.45f, 1.0f, T);
+		return -HZ + HZ * 1.15f * U * U; // forefoot sweeps up to the stem
+	};
+	auto Deadrise = [Beta0](float T)
+	{
+		return FMath::DegreesToRadians(Beta0 + (52.0f - Beta0) * FMath::SmoothStep(0.4f, 1.0f, T));
+	};
+
+	SectionLengthCm = L / NX;
+	BottomAreaM2 = 0.0f;
+	WaterplaneAreaM2 = 0.0f;
+	for (int32 i = 0; i < NX; ++i)
+	{
+		const float T = (i + 0.5f) / NX;
+		const float X = -HX + (i + 0.5f) * SectionLengthCm;
+		const float B = HalfBeam(T);
+		const float Kz = KeelZ(T);
+		const float Beta = Deadrise(T);
+		const float Cz = FMath::Min(Kz + B * FMath::Tan(Beta), HZ * 0.85f);
+		const float Slope = (KeelZ(FMath::Min(T + 0.01f, 1.0f)) - KeelZ(FMath::Max(T - 0.01f, 0.0f))) / (0.02f * L);
+		const float TanB = FMath::Max((Cz - Kz) / FMath::Max(B, 1.0f), 0.0f);
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			const int32 SampleIdx = HullSamples.Add(FVector(X, Side * B * 0.6f, 0.0f));
+
+			FHullPanel Bottom;
+			Bottom.Normal = FVector(Slope, Side * TanB, -1.0f).GetSafeNormal();
+			Bottom.EdgeA = FVector(X, 0.0f, Kz);
+			Bottom.EdgeB = FVector(X, Side * B, Cz);
+			Bottom.Local = 0.5f * (Bottom.EdgeA + Bottom.EdgeB);
+			Bottom.AreaM2 = SectionLengthCm * B * FMath::Sqrt(1.0f + Slope * Slope + TanB * TanB) / 10000.0f;
+			Bottom.SectionT = T;
+			Bottom.HalfBeamCm = B;
+			Bottom.Sample = SampleIdx;
+			Bottom.TanBeta = FMath::Max(TanB, 0.05f);
+			HullPanels.Add(Bottom);
+			BottomAreaM2 += Bottom.AreaM2;
+			WaterplaneAreaM2 += SectionLengthCm * B / 10000.0f;
+
+			const float SideTop = HZ;
+			if (SideTop - Cz > 2.0f)
+			{
+				FHullPanel Top;
+				// slight flare: topsides lean out towards the sheer (more so at the bow); RIB tubes are round, ~vertical
+				const float Flare = bRIB ? 0.0f : FMath::Lerp(0.12f, 0.45f, FMath::SmoothStep(0.5f, 1.0f, T));
+				Top.Normal = FVector(Slope * 0.3f, Side * 1.0f, -Flare).GetSafeNormal();
+				Top.EdgeA = FVector(X, Side * B, Cz);
+				Top.EdgeB = FVector(X, Side * B, SideTop);
+				Top.Local = 0.5f * (Top.EdgeA + Top.EdgeB);
+				Top.AreaM2 = SectionLengthCm * (SideTop - Cz) / 10000.0f;
+				Top.SectionT = T;
+				Top.HalfBeamCm = B;
+				Top.Sample = SampleIdx;
+				Top.bSide = true;
+				HullPanels.Add(Top);
+			}
+		}
+	}
+	// link every bottom panel to the same-side bottom panel of the next section forward (the flow comes from the bow)
+	for (int32 k = 0; k < HullPanels.Num(); ++k)
+	{
+		if (HullPanels[k].bSide)
+		{
+			continue;
+		}
+		const float SideK = FMath::Sign(HullPanels[k].EdgeB.Y);
+		for (int32 m = k + 1; m < HullPanels.Num(); ++m)
+		{
+			const FHullPanel& O = HullPanels[m];
+			if (!O.bSide && FMath::Sign(O.EdgeB.Y) == SideK && O.SectionT > HullPanels[k].SectionT)
+			{
+				HullPanels[k].Upstream = m;
+				break;
+			}
+		}
+	}
+	PanelMomentum.SetNumZeroed(HullPanels.Num());
+	PanelFlowU.SetNumZeroed(HullPanels.Num());
+	SampleWaterZs.SetNumZeroed(HullSamples.Num());
+	PanelWetArea.SetNumZeroed(HullPanels.Num());
+	PanelDepth.SetNumZeroed(HullPanels.Num());
+
+	// Rest draft: the level at which the hull displaces its own weight (bisection on the panel volume).
+	const float TargetVol = Spec.MassKg / WaterDensity;
+	float Lo = -HZ, Hi = HZ;
+	for (int32 It = 0; It < 40; ++It)
+	{
+		const float Mid = 0.5f * (Lo + Hi);
+		(ComputeHullVolume(Mid) < TargetVol ? Lo : Hi) = Mid;
+	}
+	RestDraftCm = FMath::Clamp(0.5f * (Lo + Hi) + HZ, 5.0f, 2.0f * HZ * 0.9f);
+	if (ComputeHullVolume(HZ) < TargetVol)
+	{
+		UE_LOG(LogBoat, Warning, TEXT("Boat '%s': hull volume too small for %.0f kg; it will float with the deck awash."), *Spec.Id.ToString(), Spec.MassKg);
+	}
+
+	// Heave radiation damping (linear), as a fraction of critical: c = 2 zeta sqrt(k m), k = rho g Awp.
+	const float K = WaterDensity * 9.81f * FMath::Max(WaterplaneAreaM2, 0.5f);
+	HeaveDampPerArea = 2.0f * HeaveDampingRatio * FMath::Sqrt(K * Spec.MassKg) / (WaterDensity * FMath::Max(WaterplaneAreaM2, 0.5f));
+}
+
+float ABoatPawn::ComputeHullVolume(float WaterLocalZ) const
+{
+	// Displaced volume (m^3) with the hull level and the water at body-local height WaterLocalZ (cm):
+	// the vertical part of the hydrostatic pressure integrated over the panels.
+	float Vol = 0.0f;
+	for (const FHullPanel& P : HullPanels)
+	{
+		float Frac, DepthM;
+		PanelWetness(P.EdgeA.Z, P.EdgeB.Z, WaterLocalZ, Frac, DepthM);
+		Vol += DepthM * P.AreaM2 * Frac * FMath::Max(-P.Normal.Z, 0.0f);
+	}
+	return Vol;
+}
+
+float ABoatPawn::SectionAddedMass(const FHullPanel& P, float KeelDepthM) const
+{
+	// Wagner: the wetted half-beam of a V section is pi/2 x (immersion / tan deadrise) (water piles up the sides),
+	// limited by the chine; the 2D added mass of one side is rho pi c^2 / 4.
+	if (KeelDepthM <= 0.0f)
+	{
+		return 0.0f;
+	}
+	const float C = FMath::Min(0.5f * PI * KeelDepthM / P.TanBeta, P.HalfBeamCm / MetresToCm);
+	return WaterDensity * 0.25f * PI * C * C * PlaningLiftCoeff;
 }
 
 void ABoatPawn::BeginPlay()
@@ -319,12 +493,154 @@ void ABoatPawn::ApplyPhysicsSetup()
 {
 	Body->SetMassOverrideInKg(NAME_None, Spec.MassKg, true);
 	// Engines and ballast sit low: lower the centre of mass for realistic stability.
-	Body->SetCenterOfMass(FVector(0.0f, 0.0f, -HalfExtent.Z * 0.35f));
+	// and aft: planing hulls carry their weight ~30% of the length forward of the transom.
+	CoMOffsetCm = FVector(-LCGAftFraction * 2.0f * HalfExtent.X, 0.0f, -HalfExtent.Z * 0.35f);
+	Body->SetCenterOfMass(CoMOffsetCm);
 
 	const float TopSpeedMps = FMath::Max(Spec.TopSpeedKnots * KnotsToMps, 1.0f);
 	MaxThrustN = Spec.EnginePowerHP * WattsPerHP * PropEfficiency / TopSpeedMps;
 	// Quadratic drag sized so that drag equals thrust exactly at the rated top speed.
 	ForwardDragCoeff = MaxThrustN / (TopSpeedMps * TopSpeedMps);
+
+	CalibrateDrag(TopSpeedMps);
+}
+
+void ABoatPawn::CalibrateDrag(float TopSpeedMps)
+{
+	FrictionScale = 1.0f;
+	ExtraDragCoeff = 0.0f;
+	if (HullPanels.Num() == 0 || MaxThrustN <= 0.0f)
+	{
+		return;
+	}
+	const float M = Spec.MassKg;
+	const float G = 9.81f;
+	const float Iy = M * (Spec.LengthM * Spec.LengthM + Spec.HullHeightM * Spec.HullHeightM) / 12.0f;
+	const float CgX = CoMOffsetCm.X / MetresToCm;
+	const float CgZ = CoMOffsetCm.Z / MetresToCm;
+	const float Dt = 1.0f / 60.0f;
+	const int32 NP = HullPanels.Num();
+	TArray<float> Aw, Dep, Mom, Uf;
+	Aw.SetNumZeroed(NP);
+	Dep.SetNumZeroed(NP);
+	Mom.SetNumZeroed(NP);
+	Uf.SetNumZeroed(NP);
+
+	// Tow at the rated speed for 14 s (heave + pitch free, water at Z = 0), average the last 5 s.
+	auto Tow = [&](float Fs, float& OutR, float& OutRf)
+	{
+		float Z = (HalfExtent.Z - RestDraftCm) / MetresToCm; // body centre above the water, m
+		float W = 0.0f, Th = 0.0f, Q = 0.0f;
+		const float U = TopSpeedMps;
+		double SumR = 0.0, SumRf = 0.0;
+		int32 Count = 0;
+		const int32 Steps = 14 * 60;
+		for (int32 Step = 0; Step < Steps; ++Step)
+		{
+			const float C = FMath::Cos(Th), S = FMath::Sin(Th);
+			const float Gx = CgX * C - CgZ * S, Gz = CgX * S + CgZ * C;
+			auto WorldZ = [&](const FVector& L) { return Z * MetresToCm + L.X * S + L.Z * C; };
+			float TotalWet = 0.0f;
+			for (int32 k = 0; k < NP; ++k)
+			{
+				float Frac, D;
+				PanelWetness(WorldZ(HullPanels[k].EdgeA), WorldZ(HullPanels[k].EdgeB), 0.0f, Frac, D);
+				Aw[k] = HullPanels[k].AreaM2 * Frac;
+				Dep[k] = FMath::Max(D, 0.0f);
+				TotalWet += Aw[k];
+			}
+			float Fx = 0.0f, Fz = 0.0f, My = 0.0f, Ff = 0.0f, Vd = 0.0f;
+			for (int32 k = 0; k < NP; ++k)
+			{
+				const FHullPanel& P = HullPanels[k];
+				const float Lx = P.Local.X / MetresToCm, Lz = P.Local.Z / MetresToCm;
+				const float Px = Lx * C - Lz * S - Gx, Pz = Lx * S + Lz * C - Gz;
+				const float Nx = P.Normal.X * C - P.Normal.Z * S, Nz = P.Normal.X * S + P.Normal.Z * C;
+				const float Vx = U - Q * Pz, Vz = W + Q * Px;
+				const float Vn = Vx * Nx + Vz * Nz;
+				Mom[k] = 0.0f;
+				Uf[k] = FMath::Max(Vx * C + Vz * S, 0.0f);
+				if (!P.bSide)
+				{
+					const float KeelDepth = -WorldZ(P.EdgeA) / MetresToCm;
+					Mom[k] = SectionAddedMass(P, KeelDepth) * Vn;
+				}
+				if (Aw[k] <= 0.0f)
+				{
+					continue;
+				}
+				float Fxk = -Nx * WaterDensity * G * Dep[k] * Aw[k];
+				float Fzk = -Nz * WaterDensity * G * Dep[k] * Aw[k];
+				Vd += Dep[k] * Aw[k] * FMath::Max(-Nz, 0.0f);
+				const float Cpa = (Vn > 0.0f ? 0.5f * SlamCoeff * Vn : 0.0f) + HeaveDampPerArea;
+				const float Ce = FMath::Min(WaterDensity * Aw[k] * Cpa, 0.7f * M * Aw[k] / TotalWet / Dt);
+				Fxk -= Nx * Ce * Vn;
+				Fzk -= Nz * Ce * Vn;
+				const float Vtx = Vx - Vn * Nx, Vtz = Vz - Vn * Nz;
+				const float Ut = FMath::Sqrt(Vtx * Vtx + Vtz * Vtz);
+				if (Ut > 0.05f)
+				{
+					const float Re = FMath::Max(Ut * FMath::Max(Spec.LengthM * 0.5f, 1.0f) / 1.19e-6f, 1.0e5f);
+					const float Cf = 0.075f / FMath::Square(FMath::LogX(10.0f, Re) - 2.0f) + 0.0004f;
+					const float Fr = FMath::Min(0.5f * WaterDensity * Cf * Ut * Ut * Aw[k] * Fs, 0.7f * M * Aw[k] / TotalWet * Ut / Dt);
+					Fxk -= Vtx / Ut * Fr;
+					Fzk -= Vtz / Ut * Fr;
+					Ff += Vtx / Ut * Fr;
+				}
+				Fx += Fxk;
+				Fz += Fzk;
+				My += Px * Fzk - Pz * Fxk;
+			}
+			for (int32 k = 0; k < NP; ++k)
+			{
+				const FHullPanel& P = HullPanels[k];
+				if (P.bSide)
+				{
+					continue;
+				}
+				const float Up = P.Upstream >= 0 ? Mom[P.Upstream] : 0.0f;
+				float F = Uf[k] * (Mom[k] - Up);
+				F = FMath::Max(F, -0.12f * FMath::Abs(F));
+				const float Lx = P.Local.X / MetresToCm, Lz = P.Local.Z / MetresToCm;
+				const float Px = Lx * C - Lz * S - Gx, Pz = Lx * S + Lz * C - Gz;
+				const float Nx = P.Normal.X * C - P.Normal.Z * S, Nz = P.Normal.X * S + P.Normal.Z * C;
+				Fx -= Nx * F;
+				Fz -= Nz * F;
+				My += Px * (-Nz * F) - Pz * (-Nx * F);
+			}
+			const float Fn = U / FMath::Sqrt(G * FMath::Max(Spec.LengthM, 1.0f));
+			const float Cw = 0.05f * FMath::Exp(-FMath::Square((Fn - 0.45f) / 0.22f));
+			Fx -= M * G * Cw * FMath::Clamp(Vd / (M / WaterDensity), 0.0f, 1.5f);
+			if (Step >= Steps - 5 * 60)
+			{
+				SumR += -Fx;
+				SumRf += Ff;
+				++Count;
+			}
+			Fz -= M * G;
+			W += Fz / M * Dt;
+			Q += My / Iy * Dt;
+			Th += Q * Dt;
+			Z += W * Dt;
+		}
+		OutR = Count > 0 ? (float)(SumR / Count) : 0.0f;
+		OutRf = Count > 0 ? (float)(SumRf / Count) : 0.0f;
+	};
+
+	float R = 0.0f, Rf = 0.0f;
+	for (int32 It = 0; It < 2; ++It)
+	{
+		Tow(FrictionScale, R, Rf);
+		if (R <= 0.85f * MaxThrustN)
+		{
+			break;
+		}
+		FrictionScale = FMath::Clamp(FrictionScale * (0.85f * MaxThrustN - (R - Rf)) / FMath::Max(Rf, 1.0f), 0.2f, 1.0f);
+	}
+	Tow(FrictionScale, R, Rf);
+	ExtraDragCoeff = FMath::Max(MaxThrustN - R, 0.0f) / (TopSpeedMps * TopSpeedMps);
+	UE_LOG(LogBoat, Log, TEXT("Boat '%s': tow test at %.0f kn: hull drag %.0f N of %.0f N thrust, friction x%.2f, appendage %.1f N/(m/s)^2"),
+		*Spec.Id.ToString(), TopSpeedMps / KnotsToMps, R, MaxThrustN, FrictionScale, ExtraDragCoeff);
 }
 
 void ABoatPawn::FindWaterBody()
@@ -373,7 +689,7 @@ void ABoatPawn::SnapToWater()
 {
 	const FVector Loc = GetActorLocation();
 	const float WaterZ = SampleWaterZ(Loc);
-	const float DraftCm = Spec.HullHeightM * MetresToCm * DesignDraftFraction;
+	const float DraftCm = HullPanels.Num() > 0 ? RestDraftCm : Spec.HullHeightM * MetresToCm * DesignDraftFraction;
 	const FVector NewLoc(Loc.X, Loc.Y, WaterZ - DraftCm + HalfExtent.Z);
 	SetActorLocationAndRotation(NewLoc, FRotator(0.0f, GetActorRotation().Yaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
 	Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
@@ -768,37 +1084,141 @@ void ABoatPawn::UpdateHelmAudio(float Dt)
 
 void ABoatPawn::ApplyBuoyancy()
 {
-	const int32 N = Pontoons.Num();
-	if (N == 0)
+	// Hull pressure model. Every wet panel gets:
+	//   hydrostatic pressure  rho g depth                       (buoyancy, stability, waves lifting the hull)
+	//   planing lift          U d(m' vn)/dx per section         (momentum / 2D+t theory, Wagner added mass)
+	//   impact pressure       0.5 rho Cs vn^2                   (slamming, landing off a wave)
+	//   radiation damping     rho c vn                          (bobbing dies out at rest)
+	//   skin friction         0.5 rho Cf u^2                    (ITTC-57)
+	// Lift on the bottom's V panels leans the boat into turns, the forefoot buries in a wave, and the hull climbs
+	// onto the plane as the planing pressure takes over from buoyancy - none of it is scripted.
+	const int32 NP = HullPanels.Num();
+	if (NP == 0)
 	{
 		return;
 	}
-
-	const float G = FMath::Abs(GetWorld()->GetGravityZ()); // cm/s^2
-	const float DraftCm = FMath::Max(Spec.HullHeightM * MetresToCm * DesignDraftFraction, 5.0f);
-	const float MaxDepthCm = Spec.HullHeightM * MetresToCm;
-	const float MassPerPontoon = Spec.MassKg / N;
-	// Spring stiffness so all pontoons at design draft carry exactly the boat's weight.
-	const float K = Spec.MassKg * G / (N * DraftCm);
-	const float C = 2.0f * BuoyancyDampingRatio * FMath::Sqrt(K * MassPerPontoon);
-
+	const float Dt = FMath::Clamp(GetWorld()->GetDeltaSeconds(), 1.0e-4f, 0.1f);
+	const float G = FMath::Abs(GetWorld()->GetGravityZ()) / MetresToCm; // m/s^2
 	const FTransform T(Body->GetComponentQuat(), Body->GetComponentLocation());
-	int32 Wet = 0;
-	for (const FVector& Local : Pontoons)
+	const FVector Fwd = T.GetUnitAxis(EAxis::X);
+
+	for (int32 k = 0; k < HullSamples.Num(); ++k)
 	{
-		const FVector P = T.TransformPosition(Local);
-		const float Depth = SampleWaterZ(P) - P.Z;
-		if (Depth <= 0.0f)
+		SampleWaterZs[k] = SampleWaterZ(T.TransformPosition(HullSamples[k]));
+	}
+
+	// pass 1: wetness
+	float TotalWet = 0.0f;
+	int32 WetBottoms = 0, Bottoms = 0;
+	for (int32 k = 0; k < NP; ++k)
+	{
+		const FHullPanel& P = HullPanels[k];
+		float Frac, DepthM;
+		PanelWetness(T.TransformPosition(P.EdgeA).Z, T.TransformPosition(P.EdgeB).Z, SampleWaterZs[P.Sample], Frac, DepthM);
+		PanelWetArea[k] = P.AreaM2 * Frac;
+		PanelDepth[k] = DepthM;
+		TotalWet += PanelWetArea[k];
+		if (!P.bSide)
+		{
+			++Bottoms;
+			WetBottoms += Frac > 0.0f ? 1 : 0;
+		}
+	}
+	SubmergedFraction = Bottoms > 0 ? (float)WetBottoms / Bottoms : 0.0f;
+	DisplacedVolumeM3 = 0.0f;
+	if (TotalWet <= 0.0f)
+	{
+		return; // airborne
+	}
+
+	// planing: momentum (2D+t) force per bottom section, F = U d(m'vn) with the flow running bow -> stern
+	for (int32 k = 0; k < NP; ++k)
+	{
+		const FHullPanel& P = HullPanels[k];
+		PanelMomentum[k] = 0.0f;
+		PanelFlowU[k] = 0.0f;
+		if (P.bSide)
 		{
 			continue;
 		}
-		++Wet;
-		const float D = FMath::Min(Depth, MaxDepthCm);
-		const float Vz = Body->GetPhysicsLinearVelocityAtPoint(P).Z;
-		const float Force = FMath::Max(K * D - C * Vz, -K * D);
-		Body->AddForceAtLocation(FVector(0.0f, 0.0f, Force), P);
+		const float KeelDepth = (SampleWaterZs[P.Sample] - T.TransformPosition(P.EdgeA).Z) / MetresToCm;
+		if (KeelDepth <= 0.0f)
+		{
+			continue;
+		}
+		const FVector Pw = T.TransformPosition(P.Local);
+		const FVector V = Body->GetPhysicsLinearVelocityAtPoint(Pw) / MetresToCm;
+		PanelMomentum[k] = SectionAddedMass(P, KeelDepth) * FVector::DotProduct(V, T.TransformVectorNoScale(P.Normal));
+		PanelFlowU[k] = FMath::Max(FVector::DotProduct(V, Fwd), 0.0f);
 	}
-	SubmergedFraction = (float)Wet / N;
+	for (int32 k = 0; k < NP; ++k)
+	{
+		const FHullPanel& P = HullPanels[k];
+		if (P.bSide || PanelMomentum[k] == 0.0f)
+		{
+			continue;
+		}
+		const float Up = P.Upstream >= 0 ? PanelMomentum[P.Upstream] : 0.0f;
+		float F = PanelFlowU[k] * (PanelMomentum[k] - Up);
+		F = FMath::Max(F, -0.12f * FMath::Abs(F));
+		Body->AddForceAtLocation(-T.TransformVectorNoScale(P.Normal) * F * MetresToCm, T.TransformPosition(P.Local));
+	}
+
+	const float Mass = Spec.MassKg;
+	const float Nu = 1.19e-6f;
+	for (int32 k = 0; k < NP; ++k)
+	{
+		const float Aw = PanelWetArea[k];
+		if (Aw <= 0.0f)
+		{
+			continue;
+		}
+		const FHullPanel& P = HullPanels[k];
+		const FVector Pw = T.TransformPosition(P.Local);
+		const FVector Nw = T.TransformVectorNoScale(P.Normal);
+		const float DepthM = FMath::Max(PanelDepth[k], 0.0f);
+
+		// hydrostatic
+		FVector F = -Nw * (WaterDensity * G * DepthM * Aw);
+		DisplacedVolumeM3 += DepthM * Aw * FMath::Max(-Nw.Z, 0.0f);
+
+		// hydrodynamic normal pressure, as a damping-like force -c vn (bounded so it stays stable at low frame rates)
+		const FVector V = Body->GetPhysicsLinearVelocityAtPoint(Pw) / MetresToCm;
+		const float Vn = FVector::DotProduct(V, Nw);
+		const FVector Vt = V - Vn * Nw;
+		const float Ut = Vt.Size();
+		const bool bInto = Vn > 0.0f;
+		const float CPerRhoA = (bInto ? 0.5f * SlamCoeff * Vn : 0.0f) + HeaveDampPerArea;
+		const float C = WaterDensity * Aw * CPerRhoA;
+		const float MShare = Mass * Aw / TotalWet;
+		const float CEff = FMath::Min(C, 0.7f * MShare / Dt);
+		F -= Nw * (CEff * Vn);
+
+		// skin friction
+		if (Ut > 0.05f)
+		{
+			const float Re = FMath::Max(Ut * FMath::Max(Spec.LengthM * 0.5f, 1.0f) / Nu, 1.0e5f);
+			const float Cf = 0.075f / FMath::Square(FMath::LogX(10.0f, Re) - 2.0f) + 0.0004f;
+			const float Ff = FMath::Min(0.5f * WaterDensity * Cf * Ut * Ut * Aw * FrictionScale, 0.7f * MShare * Ut / Dt);
+			F -= Vt / Ut * Ff;
+		}
+
+		// green water: the bow driven under a wave - water over the deck weighs it down and drags it back
+		if (P.bSide && P.SectionT > 0.55f)
+		{
+			const float Over = (SampleWaterZs[P.Sample] - T.TransformPosition(P.EdgeB).Z) / MetresToCm;
+			if (Over > 0.0f)
+			{
+				const float Ux = FMath::Max(FVector::DotProduct(V, Fwd), 0.0f);
+				const float SecLenM = SectionLengthCm / MetresToCm;
+				const float BeamM = P.HalfBeamCm / MetresToCm;
+				F += FVector(0.0f, 0.0f, -WaterDensity * G * Over * SecLenM * BeamM * 0.5f);
+				F -= Fwd * FMath::Min(0.5f * WaterDensity * 1.2f * Ux * Ux * Over * BeamM, 0.7f * MShare * Ux / Dt);
+			}
+		}
+
+		Body->AddForceAtLocation(F * MetresToCm, Pw);
+	}
 }
 
 void ABoatPawn::ApplyHydrodynamics()
@@ -807,52 +1227,59 @@ void ABoatPawn::ApplyHydrodynamics()
 	{
 		return; // airborne off a wave
 	}
-
-	const float WetScale = FMath::Clamp(SubmergedFraction * 1.5f, 0.0f, 1.0f);
+	const float Dt = FMath::Clamp(GetWorld()->GetDeltaSeconds(), 1.0e-4f, 0.1f);
+	const float G = FMath::Abs(GetWorld()->GetGravityZ()) / MetresToCm;
 	const FQuat Q = Body->GetComponentQuat();
+	const FTransform T(Q, Body->GetComponentLocation());
 	const FVector Fwd = Q.GetForwardVector();
 	const FVector Right = Q.GetRightVector();
 	const FVector V = Body->GetPhysicsLinearVelocity();
-	const float Vx = FVector::DotProduct(V, Fwd) / MetresToCm;   // m/s
-	const float Vy = FVector::DotProduct(V, Right) / MetresToCm; // m/s
+	const float Vx = FVector::DotProduct(V, Fwd) / MetresToCm; // m/s
 	const FVector CoM = Body->GetCenterOfMass();
+	const float W = Spec.MassKg * G;
 
-	// Forward drag: quadratic, plus the planing "hump" the hull must climb over, much worse going astern.
-	const float PlaningMps = FMath::Max(Spec.PlaningSpeedKnots * KnotsToMps, 1.0f);
-	const float Hump = Vx > 0.0f ? FMath::Exp(-FMath::Square((Vx / PlaningMps - 0.75f) / 0.35f)) * FMath::Clamp(Vx / 0.5f, 0.0f, 1.0f) : 0.0f;
-	float Fx = -FMath::Sign(Vx) * ForwardDragCoeff * Vx * Vx - MaxThrustN * 0.45f * Hump;
+	// Wave-making resistance (displacement / hump region, Froude number on length), fading as the hull rises out.
+	const float Fn = FMath::Abs(Vx) / FMath::Sqrt(G * FMath::Max(Spec.LengthM, 1.0f));
+	const float Cw = 0.05f * FMath::Exp(-FMath::Square((Fn - 0.45f) / 0.22f));
+	const float Sub = FMath::Clamp(DisplacedVolumeM3 / FMath::Max(Spec.MassKg / WaterDensity, 0.01f), 0.0f, 1.5f);
+	// Appendages, spray and air (calibrated to the rated top speed); going astern the transom pushes water (x3).
+	float Fx = -FMath::Sign(Vx) * (ExtraDragCoeff * Vx * Vx + W * Cw * Sub);
 	if (Vx < 0.0f)
 	{
 		Fx *= 3.0f;
 	}
-	// Trim on the plane: trimmed out to ~0.6 lifts the bow and cuts wetted surface (less drag); jammed in, the bow
-	// ploughs; far out the hull starts to porpoise.
-	const float PlaneFrac = FMath::SmoothStep(0.5f, 1.2f, Vx / PlaningMps);
-	const float TrimDev = FMath::Clamp(TrimPos, 0.0f, 1.0f) - 0.6f;
-	Fx *= 1.0f + PlaneFrac * (-0.08f + 0.28f * TrimDev * TrimDev);
-	Body->AddForceAtLocation(Fwd * Fx * MetresToCm * WetScale, CoM);
+	Fx = FMath::Sign(Fx) * FMath::Min(FMath::Abs(Fx), 0.7f * Spec.MassKg * FMath::Abs(Vx) / Dt);
+	Body->AddForceAtLocation(Fwd * Fx * MetresToCm, CoM);
 
-	// Lateral resistance from the keel/chines, applied aft of centre so the hull tracks like a real boat.
-	const float Cy = ForwardDragCoeff * LateralDragMultiplier;
-	const float Fy = -FMath::Sign(Vy) * Cy * Vy * Vy - Spec.MassKg * 0.6f * Vy;
-	const FVector LateralPoint = CoM - Fwd * (HalfExtent.X * 0.2f);
-	Body->AddForceAtLocation(Right * Fy * MetresToCm * WetScale, LateralPoint);
+	// Drive legs / skeg: a foil at the stern resisting sideslip (lift = 0.5 rho A a u^2, a ~ 2 pi per rad).
+	// Jets have nothing in the water there - that is why they slide.
+	const FVector Stern = T.TransformPosition(FVector(-HalfExtent.X, 0.0f, -HalfExtent.Z - 30.0f));
+	if (!Spec.bJetDrive && Spec.Category != EBoatCategory::JetBoat && SampleWaterZ(Stern) > Stern.Z)
+	{
+		const FVector Vs = Body->GetPhysicsLinearVelocityAtPoint(Stern) / MetresToCm;
+		const float Us = FMath::Abs(FVector::DotProduct(Vs, Fwd));
+		const float Vy = FVector::DotProduct(Vs, Right);
+		const float Area = 0.05f * FMath::Max(Spec.EngineCount, 1) * FMath::Clamp(Spec.LengthM / 7.0f, 0.7f, 2.0f);
+		const float C = 0.5f * WaterDensity * Area * (5.5f * Us + 1.2f * FMath::Abs(Vy));
+		const float CEff = FMath::Min(C, 0.3f * Spec.MassKg / Dt);
+		Body->AddForceAtLocation(-Right * CEff * Vy * MetresToCm, Stern);
+	}
 
-	// Planing: dynamic lift raises the hull, and the bow rises through the hump then settles.
-	const float G = FMath::Abs(GetWorld()->GetGravityZ());
-	const float PlaneFactor = FMath::SmoothStep(0.5f, 1.2f, Vx / PlaningMps);
-	Body->AddForceAtLocation(FVector::UpVector * Spec.MassKg * G * 0.2f * PlaneFactor * WetScale, CoM);
-
-	const FTransform T(Q, Body->GetComponentLocation());
-	const FVector BowPoint = T.TransformPosition(FVector(HalfExtent.X * 0.7f, 0.0f, -HalfExtent.Z));
-	Body->AddForceAtLocation(FVector::UpVector * Spec.MassKg * G * 0.06f * Hump * WetScale, BowPoint);
+	// Prop walk: a single right-hand prop going astern kicks the stern to port.
+	if (EngagedGear < 0 && Spec.EngineCount == 1 && !Spec.bJetDrive && EngineState == EEngineState::Running)
+	{
+		Body->AddForceAtLocation(-Right * MaxThrustN * 0.08f * EngineLoad * MetresToCm, Stern);
+	}
 
 	// Porpoising: trimmed too far out at speed, the bow bounces at ~1.5 Hz.
+	const float PlaningMps = FMath::Max(Spec.PlaningSpeedKnots * KnotsToMps, 1.0f);
+	const float PlaneFactor = FMath::SmoothStep(0.5f, 1.2f, Vx / PlaningMps);
 	const float Over = FMath::Clamp((TrimPos - 0.8f) / 0.2f, 0.0f, 1.5f) * PlaneFactor;
 	if (Over > 0.0f)
 	{
-		PorpoisePhase = FMath::Fmod(PorpoisePhase + GetWorld()->GetDeltaSeconds() * 2.0f * PI * 1.5f, 2.0f * PI);
-		Body->AddForceAtLocation(FVector::UpVector * Spec.MassKg * G * 0.07f * Over * FMath::Sin(PorpoisePhase) * WetScale, BowPoint);
+		const FVector BowPoint = T.TransformPosition(FVector(HalfExtent.X * 0.7f, 0.0f, -HalfExtent.Z));
+		PorpoisePhase = FMath::Fmod(PorpoisePhase + Dt * 2.0f * PI * 1.5f, 2.0f * PI);
+		Body->AddForceAtLocation(FVector::UpVector * W * 0.05f * Over * FMath::Sin(PorpoisePhase) * MetresToCm, BowPoint);
 	}
 }
 

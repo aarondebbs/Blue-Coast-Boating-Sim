@@ -47,6 +47,22 @@ enum class EBoatCameraMode : uint8
  *  - planing lift and bow rise,
  *  - propeller (or jet) thrust at the stern, vectored by the steering angle.
  */
+/** One flat piece of the hull surface used by the pressure model (body-local, cm / m^2). */
+struct FBoatHullPanel
+{
+	FVector Local = FVector::ZeroVector;  // centroid
+	FVector Normal = FVector::ZeroVector; // outward (into the water)
+	FVector EdgeA = FVector::ZeroVector;  // lower edge mid-point
+	FVector EdgeB = FVector::ZeroVector;  // upper edge mid-point
+	float AreaM2 = 0.0f;
+	float SectionT = 0.0f;                // 0 = transom .. 1 = stem
+	float HalfBeamCm = 0.0f;
+	int32 Sample = 0;                     // index into HullSamples (shared water height)
+	int32 Upstream = -1;                  // bottom panels: same-side bottom panel one section forward (-1 at the stem)
+	float TanBeta = 0.3f;                 // bottom panels: tan(local deadrise)
+	bool bSide = false;
+};
+
 UCLASS(Config = Game)
 class BLUECOAST_API ABoatPawn : public APawn
 {
@@ -155,6 +171,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics", meta = (ClampMin = "2")) int32 PontoonsY = 3;
 	/** Propulsive efficiency used to turn engine power into thrust. */
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float PropEfficiency = 0.55f;
+	/** Hull sections along the length for the pressure model (x2 sides, bottom + topside panels). */
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics", meta = (ClampMin = "6", ClampMax = "30")) int32 HullSections = 14;
+	/** Planing (momentum / 2D+t) model: scale on the Wagner added mass of each section. */
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float PlaningLiftCoeff = 0.6f;
+	/** Longitudinal centre of gravity, as a fraction of length aft of midships (0.2 = 30% of L from the transom). */
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float LCGAftFraction = 0.2f;
+	/** Impact (slam) pressure coefficient: p = 0.5 rho Cs vn^2. */
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float SlamCoeff = 1.0f;
+	/** Heave damping ratio from wave radiation, at rest. */
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float HeaveDampingRatio = 0.22f;
+	/** Deadrise at the transom, degrees (0 = use the boat type's typical value). */
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float DeadriseOverrideDeg = 0.0f;
 
 	/** Keyboard throttle lever speed (full range per second). */
 	UPROPERTY(EditAnywhere, Category = "Boat|Input") float KeyboardThrottleRate = 0.6f;
@@ -326,7 +354,31 @@ private:
 	FVector PrevVelocity = FVector::ZeroVector;
 	FVector HeadOffset = FVector::ZeroVector;
 	FVector HalfExtent = FVector(350.0, 125.0, 65.0); // cm, body-local
-	TArray<FVector> Pontoons; // local space
+	TArray<FVector> Pontoons; // local space (legacy, unused by the pressure model)
+
+	using FHullPanel = FBoatHullPanel;
+	TArray<FHullPanel> HullPanels;
+	TArray<FVector> HullSamples;        // body-local XY points where the water height is read each tick
+	TArray<float> SampleWaterZs;
+	TArray<float> PanelWetArea;
+	TArray<float> PanelDepth;
+	float RestDraftCm = 30.0f;          // keel depth at rest, from the hull volume
+	float BottomAreaM2 = 10.0f;
+	float WaterplaneAreaM2 = 10.0f;
+	float HeaveDampPerArea = 1.0f;      // linear radiation damping, m/s units (x rho x area = N s/m)
+	float ExtraDragCoeff = 0.0f;        // appendage + calibration drag, N per (m/s)^2
+	float FrictionScale = 1.0f;
+	float DisplacedVolumeM3 = 0.0f;
+	float SectionLengthCm = 50.0f;
+	TArray<float> PanelMomentum;        // added mass per length x normal velocity, per bottom panel
+	TArray<float> PanelFlowU;
+	FVector CoMOffsetCm = FVector::ZeroVector;
+	float ComputeHullVolume(float WaterLocalZ) const;
+	/** Added mass per unit length (kg/m) of one side of a planing section with the keel DepthM under water. */
+	float SectionAddedMass(const FHullPanel& P, float KeelDepthM) const;
+	/** Tows this hull at the rated top speed in a 2D (heave + pitch) simulation of the same pressure model, and sizes
+	 *  the friction scale / appendage drag so it reaches its rated top speed. */
+	void CalibrateDrag(float TopSpeedMps);
 
 	// Control state
 	float Throttle = 0.0f;       // -1..1 lever position
