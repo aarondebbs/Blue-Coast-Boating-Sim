@@ -20,7 +20,8 @@ def smoothstep(a, b, x):
 class HullSpec:
     def __init__(self, length, beam, height, deadrise=20.0, taper_start=0.42, cockpit=(0.05, 0.6),
                  cockpit_depth=0.45, sheer_rise=0.14, strakes=2, rake=0.13, transom_dead=None,
-                 draft=None, boot_stripe=0.09, waterline_rise=0.06, flare=0.22, transom_rake_deg=12.0):
+                 draft=None, boot_stripe=0.09, waterline_rise=0.06, flare=0.22, transom_rake_deg=12.0,
+                 sheer_round=0.06, deck_crown=0.02, bow_power=0.75, keel_lift_start=0.55, keel_lift=0.6):
         self.L, self.B, self.H = length, beam, height
         self.deadrise = deadrise
         self.taper_start = taper_start
@@ -35,6 +36,11 @@ class HullSpec:
         self.flare = flare
         self.transom_rake = math.tan(math.radians(transom_rake_deg))
         self.waterline_rise = waterline_rise
+        self.sheer_round = sheer_round          # radius of the rounded hull-to-deck shoulder (m)
+        self.deck_crown = deck_crown            # foredeck camber, fraction of the beam
+        self.bow_power = bow_power              # higher = finer, sharper entry
+        self.keel_lift_start = keel_lift_start  # where the forefoot starts to rise (fraction from the stern)
+        self.keel_lift = keel_lift
 
     def waterline_z(self, t):
         return self.keel_z(0.0) + self.draft + self.waterline_rise * t
@@ -47,12 +53,12 @@ class HullSpec:
         b = self.B / 2
         if t > self.taper_start:
             u = min((t - self.taper_start) / (1 - self.taper_start), 1.0)
-            b *= max(math.cos(u * math.pi / 2), 0.0) ** 0.75
+            b *= max(math.cos(u * math.pi / 2), 0.0) ** self.bow_power
         b *= 0.93 + 0.07 * smoothstep(0, 0.25, t)
         return max(b, 0.0)
 
     def keel_z(self, t):
-        return -self.H / 2 + self.H * 0.6 * smoothstep(0.55, 1, t) ** 1.6
+        return -self.H / 2 + self.H * self.keel_lift * smoothstep(self.keel_lift_start, 1, t) ** 1.6
 
     def sheer_z(self, t):
         # rising sheer toward the bow with a gentle 'spring' (low point ~40% aft of the bow)
@@ -113,20 +119,28 @@ class HullSpec:
         pts.append((bc + 0.035 * self.B, zc - 0.004, xr(zc)))
         hard.append(len(pts) - 1)
         # topsides with slight flare
+        gy = self.gunwale_y(t)
+        r = max(min(self.sheer_round, (b - gy) * 0.6, (zs - zc) * 0.3), 0.0)
         for k in range(1, 5):
             f = k / 4
             y = bc + 0.035 * self.B + (b - bc - 0.035 * self.B) * (1 - (1 - f) ** 1.6)
-            z = zc + (zs - zc) * f
+            z = zc + (zs - r - zc) * f
             pts.append((y, z, xr(z)))
-        hard.append(len(pts) - 1)  # sheer
+        # rounded shoulder from the topsides over onto the deck (no knife-edge box corner)
+        for a in (0.5, 1.0):
+            ang = a * math.pi / 2
+            y = b - r + r * math.cos(ang)
+            z = zs - r + r * math.sin(ang)
+            pts.append((y, z, xr(z)))
+        hard.append(len(pts) - 1)  # sheer (top of the shoulder)
         # gunwale cap and inner wall
-        gy = self.gunwale_y(t)
         sole = self.sole_z(t)
         pts.append((gy, zs + 0.01, xr(zs) if tr_w > 0 else xc))
         hard.append(len(pts) - 1)
         pts.append((gy, sole + (zs - sole) * 0.02, xr(sole) if tr_w > 0 else xc))
         hard.append(len(pts) - 1)
-        crown = self.H * 0.04 * (1 - self.cockpit_window(t))
+        crown = self.B * self.deck_crown * (1 - self.cockpit_window(t))
+        pts.append((gy * 0.5, sole + crown * 0.75, xr(sole) if tr_w > 0 else xc))   # cambered deck, not a tent
         pts.append((0.0, sole + crown, xr(sole) if tr_w > 0 else xc))
         return pts, hard
 

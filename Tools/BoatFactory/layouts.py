@@ -29,7 +29,10 @@ import parts
 HULLS = {
     "Bowrider":      dict(deadrise=19, cockpit=(0.05, 0.9), cockpit_depth=0.5, sheer_rise=0.12, rake=0.12, taper_start=0.45, flare=0.2),
     "Runabout":      dict(deadrise=17, cockpit=(0.1, 0.56), cockpit_depth=0.45, sheer_rise=0.05, rake=0.17, taper_start=0.4, flare=0.12, transom_rake_deg=18),
-    "Offshore":      dict(deadrise=24, cockpit=(0.14, 0.44), cockpit_depth=0.5, sheer_rise=0.03, rake=0.28, taper_start=0.3, flare=0.08, strakes=3, transom_rake_deg=6),
+    # go-fast: long fine entry, low flat sheer, sharply raked stem far forward of the forefoot, crowned deck
+    "Offshore":      dict(deadrise=24, cockpit=(0.15, 0.42), cockpit_depth=0.55, sheer_rise=0.02, rake=0.22, taper_start=0.26, flare=0.05,
+                          strakes=3, transom_rake_deg=4, sheer_round=0.12, deck_crown=0.05, bow_power=1.1, keel_lift_start=0.5,
+                          keel_lift=0.45, waterline_rise=0.03),
     "CenterConsole": dict(deadrise=22, cockpit=(0.04, 0.88), cockpit_depth=0.42),
     "DayCruiser":    dict(deadrise=21, cockpit=(0.05, 0.55), cockpit_depth=0.45, sheer_rise=0.16, rake=0.14, taper_start=0.45, flare=0.25),
     "SportCruiser":  dict(deadrise=20, cockpit=(0.07, 0.5), cockpit_depth=0.4, sheer_rise=0.08, rake=0.16, taper_start=0.42, flare=0.2),
@@ -244,21 +247,115 @@ def runabout(L, B, H, mats, **kw):
     return spec
 
 
-def offshore(L, B, H, mats, **kw):
-    spec = _hull("Offshore", L, B, H, mats)
-    tint = tint_mat()
-    # low bubble canopy over the cockpit front and the cuddy hatch on the long foredeck
-    deckhouse("Canopy", spec, 0.4, 0.58, 0.42, tint, inset=0.18, front_drop=0.9, top_taper=0.55)
-    parts.rounded_box("CuddyHatch", (0.6, 0.55, 0.05), tint, 0.03, 3, (spec.x(0.68), 0, spec.sheer_z(0.68) + 0.03))
-    hw = spec.gunwale_y(0.36)
-    helm(spec, 0.38, -hw * 0.45, mats, style="racing", dash_w=hw * 0.8, dash_h=0.7)
-    ps = parts.seat("BolsterPort", hw * 0.8, 0.55, 0.62, mats, style="bucket")
-    ps.location = (spec.x(0.38) - 1.0, hw * 0.45, spec.sole_z(0.38))
-    bench(spec, 0.19, mats, "RearBench", frac=1.7)
-    # engine-air scoops and a deck stripe of accent vinyl along the sheer
+def canopy(name, x0, x1, width, base_z, height, mat, peak=0.35, n=16, m=24):
+    """Smooth bubble canopy (go-fast cockpit cover): superellipse sections lofted from x0 (aft) to x1 (fwd)."""
+    bm = bmesh.new()
+    rings = []
+    for i in range(n + 1):
+        u = i / n
+        # height peaks at 'peak' and tapers to a point forward, a short round-off aft
+        hu = (u / peak) ** 0.5 if u < peak else (1 - (u - peak) / (1 - peak)) ** 0.7
+        hu = max(hu, 0.04)
+        wu = max(math.sin(math.pi * min(u * 0.5 + 0.5 * u ** 0.6, 1.0)) ** 0.35, 0.05) if u > 0 else 0.6
+        x = x0 + (x1 - x0) * u
+        ring = []
+        for k in range(m):
+            a = 2 * math.pi * k / m
+            c, si = math.cos(a), math.sin(a)
+            y = width / 2 * wu * math.copysign(abs(c) ** 0.6, c)
+            z = base_z + height * hu * max(si, 0.0) ** 0.8
+            ring.append(bm.verts.new((x, y, z)))
+        rings.append(ring)
+    for r0, r1 in zip(rings, rings[1:]):
+        for k in range(m):
+            bm.faces.new((r0[k], r0[(k + 1) % m], r1[(k + 1) % m], r1[k]))
+    for ring in (rings[0], rings[-1]):
+        c = bm.verts.new((sum(v.co.x for v in ring) / m, 0, base_z + 0.01))
+        for k in range(m):
+            try:
+                bm.faces.new((ring[k], ring[(k + 1) % m], c))
+            except ValueError:
+                pass
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = parts._obj(name, bm, [mat])
+    for f in ob.data.polygons:
+        f.use_smooth = True
+    sub = ob.modifiers.new("Sub", "SUBSURF")
+    sub.levels = 2
+    return ob
+
+
+def hull_stripe(spec, name, mat, t0=0.06, t1=0.74, z_off=0.18, height=0.09, sweep=0.22):
+    """Vinyl graphic along both topsides: a band that sweeps up toward the bow (racing graphics)."""
     for side in (1, -1):
-        parts.rounded_box("Scoop", (0.5, 0.12, 0.08), mats["paint"], 0.03, 3, (spec.x(0.1), side * spec.gunwale_y(0.1) * 0.6, spec.sheer_z(0.1) + 0.05))
-    cleats(spec, mats, ts=(0.05, 0.9))
+        bm = bmesh.new()
+        top, bot = [], []
+        for k in range(17):
+            t = t0 + (t1 - t0) * k / 16
+            y = side * (spec.half_beam(t) + 0.005)
+            if abs(y) < 0.05:
+                continue
+            zc = spec.sheer_z(t) - spec.sheer_round - z_off + sweep * (k / 16) ** 2
+            hh = height * (1 - 0.7 * (k / 16) ** 3)
+            top.append(bm.verts.new((spec.x(t), y, zc + hh / 2)))
+            bot.append(bm.verts.new((spec.x(t), y, zc - hh / 2)))
+        for k in range(len(top) - 1):
+            f = bm.faces.new((bot[k], bot[k + 1], top[k + 1], top[k]) if side > 0 else (top[k], top[k + 1], bot[k + 1], bot[k]))
+        parts._obj(name, bm, [mat])
+
+
+def offshore(L, B, H, mats, **kw):
+    # go-fasts sit low: less freeboard than the catalog height suggests
+    spec = _hull("Offshore", L, B, H * 0.85, mats)
+    tint = M.glass("M_CanopyTint", (0.02, 0.03, 0.05))
+    zs = spec.sheer_z(0.45)
+    # smooth tinted canopy forward of the cockpit, flowing into the foredeck
+    canopy("Canopy", spec.x(0.38), spec.x(0.66), spec.gunwale_y(0.45) * 1.7, zs - 0.02, 0.5, tint)
+    # flush deck hatch, pop-up cleats, bow nav light, low stainless grab rails on the foredeck
+    parts.rounded_box("DeckHatch", (0.7, 0.6, 0.03), tint, 0.04, 4, (spec.x(0.75), 0, spec.sheer_z(0.75) + spec.B * spec.deck_crown + 0.005))
+    parts.rounded_box("NavLight", (0.12, 0.06, 0.05), mats["stainless"], 0.02, 3, (spec.x(0.95), 0, spec.sheer_z(0.95) + 0.06))
+    for side in (1, -1):
+        y = side * spec.gunwale_y(0.6) * 0.75
+        parts.tube_path("GrabRail", [(spec.x(0.67), y, spec.sheer_z(0.67) + 0.05), (spec.x(0.69), y, spec.sheer_z(0.69) + 0.12),
+                                     (spec.x(0.79), y * 0.85, spec.sheer_z(0.79) + 0.12), (spec.x(0.81), y * 0.85, spec.sheer_z(0.81) + 0.05)], 0.012, mats["stainless"])
+    # cockpit: carbon dash with gauge pod and screens, four bolster seats in two rows, rear lounge, padded coamings
+    tc = 0.38
+    hw = spec.gunwale_y(tc)
+    floor = spec.sole_z(tc)
+    xd = spec.x(tc)
+    parts.rounded_box("Dash", (0.55, hw * 1.85, 0.75), mats["carbon"], 0.08, 5, (xd, 0, floor + 0.375))
+    pod = parts.rounded_box("GaugePod", (0.06, hw * 1.6, 0.3), mats["dash"], 0.03, 3, (xd - 0.29, 0, floor + 0.62))
+    pod.rotation_euler = (0, math.radians(-25), 0)
+    for k in range(6):
+        gy = (k - 2.5) * hw * 1.4 / 6
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.04, depth=0.02, vertices=32, location=(xd - 0.32, gy, floor + 0.66), rotation=(0, math.radians(65), 0))
+        bpy.context.active_object.data.materials.append(mats["stainless"])
+    for side in (1, -1):
+        sc = parts.rounded_box("Screen", (0.02, 0.32, 0.2), tint, 0.01, 2, (xd - 0.31, side * hw * 0.55, floor + 0.5))
+        sc.rotation_euler = (0, math.radians(-25), 0)
+    parts.tube_path("DashGrab", [(xd - 0.3, -hw * 0.8, floor + 0.8), (xd - 0.36, -hw * 0.8, floor + 0.88), (xd - 0.36, hw * 0.8, floor + 0.88),
+                                 (xd - 0.3, hw * 0.8, floor + 0.8)], 0.014, mats["stainless"])
+    wh = parts.steering_wheel("Wheel", "racing", mats)
+    wh.location = (xd - 0.45, -hw * 0.45, floor + 0.62)
+    wh.rotation_euler = (0, math.radians(-62), 0)
+    for side in (1, -1):
+        parts.smooth_tube("Throttle", [Vector((xd - 0.32, side * 0.05 - hw * 0.05, floor + 0.78)), Vector((xd - 0.45, side * 0.05 - hw * 0.05, floor + 0.9))], 0.012, mats["stainless"])
+    for row, dx in enumerate((1.0, 1.85)):
+        for side in (1, -1):
+            st = parts.seat(f"Bolster{row}", hw * 0.8, 0.6, 0.65, mats, style="bucket")
+            st.location = (xd - dx, side * hw * 0.45, floor)
+    tl = 0.18
+    bench(spec, tl, mats, "RearLounge", frac=1.85, depth=0.6, height=0.42)
+    for side in (1, -1):  # padded coaming bolsters along the cockpit edge
+        pts = [Vector((spec.x(t), side * (spec.gunwale_y(t) - 0.04), spec.sheer_z(t) - 0.08)) for t in (0.17, 0.25, 0.33, 0.41)]
+        parts.smooth_tube("Coaming", pts, 0.06, mats["vinyl"])
+    # engine-room air intakes either side of the rear lounge, accent racing stripe on the topsides
+    for side in (1, -1):
+        parts.rounded_box("Scoop", (0.6, 0.16, 0.1), mats["paint"], 0.05, 4, (spec.x(0.1), side * spec.gunwale_y(0.1) * 0.62, spec.sheer_z(0.1) + 0.06))
+        parts.rounded_box("ScoopMesh", (0.02, 0.13, 0.07), mats["dash"], 0.01, 2, (spec.x(0.1) + 0.3, side * spec.gunwale_y(0.1) * 0.62, spec.sheer_z(0.1) + 0.06))
+    hull_stripe(spec, "Stripe", mats["accent"])
+    hull_stripe(spec, "StripeThin", mats["white"], z_off=0.32, height=0.03, sweep=0.2)
+    cleats(spec, mats, ts=(0.05, 0.92))
     return spec
 
 
