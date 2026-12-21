@@ -47,6 +47,14 @@ namespace
 		B.Add(MakeBoat(TEXT("Baltic46"),     TEXT("Baltic 46 Flybridge"),        C::CabinCruiser,  TEXT("Finland"),     TEXT("Heavy flybridge motor yacht."),                14.2f, 4.4f,  3.4f, 17500, 1400, 2, 30,  15, 26, 2800));
 		B.Add(MakeBoat(TEXT("Waitemata65"),  TEXT("Waitemata 6.5 RIB"),          C::RIB,           TEXT("New Zealand"), TEXT("Rigid-inflatable, soft-riding and fast."),      6.5f, 2.5f,  1.1f, 1100,  200, 1, 45,  12, 32, 6000));
 		B.Add(MakeBoat(TEXT("CanterburyJet"),TEXT("Canterbury Jet 21"),          C::JetBoat,       TEXT("New Zealand"), TEXT("Shallow-water jet boat, turns very sharply."),  6.4f, 2.2f,  1.0f, 1150,  450, 1, 48,  10, 35, 6500, true));
+		// More speedboats (added at the end so saved boats keep their index)
+		B.Add(MakeBoat(TEXT("Corsa21"),      TEXT("Corsa 21 Speedster"),         C::Bowrider,      TEXT("Italy"),       TEXT("Low, light sport bowrider with a big outboard."), 6.4f, 2.35f, 1.2f, 1250,  200, 1, 46,  14, 32, 6000));
+		B.Add(MakeBoat(TEXT("Thames18"),     TEXT("Thames 18 Sports"),           C::Bowrider,      TEXT("UK"),          TEXT("Small British bowrider, quick and playful."),    5.5f, 2.2f,  1.1f, 850,   115, 1, 38,  13, 32, 6000));
+		B.Add(MakeBoat(TEXT("Lightning26"),  TEXT("Lightning 26 Sport Cuddy"),   C::Offshore,      TEXT("USA"),         TEXT("Compact go-fast with a cuddy and one big outboard."), 8.0f, 2.4f, 1.25f, 2100, 400, 1, 68, 20, 26, 6200));
+		B.Add(MakeBoat(TEXT("Vortex32"),     TEXT("Vortex 32 Go-Fast"),          C::Offshore,      TEXT("USA"),         TEXT("Twin-outboard V-bottom go-fast."),               9.8f, 2.5f,  1.3f, 3200,  900, 2, 78,  24, 24, 6400));
+		B.Add(MakeBoat(TEXT("Interceptor44"),TEXT("Interceptor 44 Offshore"),    C::Offshore,      TEXT("UAE"),         TEXT("Triple-outboard long-range offshore racer."),   13.4f, 2.7f, 1.45f, 6200, 3000, 3, 105, 30, 22, 6800));
+		B.Add(MakeBoat(TEXT("Calypso24"),    TEXT("Calypso 24 Cuddy"),           C::DayCruiser,    TEXT("Australia"),   TEXT("Classic cuddy speedboat for weekend runs."),     7.4f, 2.5f,  1.5f, 2000,  250, 1, 42,  15, 30, 6000));
+		B.Add(MakeBoat(TEXT("Monaco29"),     TEXT("Monaco 29 Open"),             C::SportCruiser,  TEXT("Monaco"),      TEXT("Sleek open sport cruiser with a sun-pad bow."),  8.9f, 2.9f,  1.8f, 4200,  600, 2, 44,  17, 28, 6000));
 		return B;
 	}
 }

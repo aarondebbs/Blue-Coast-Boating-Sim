@@ -115,11 +115,11 @@ def cleats(spec, mats, ts=(0.04, 0.5, 0.93)):
             c.location = (spec.x(t), side * (spec.gunwale_y(t) + spec.half_beam(t)) / 2, spec.sheer_z(t) + 0.005)
 
 
-def helm(spec, t, y, mats, style="sport3", dash_w=0.6, dash_h=0.75, seat_style="bucket", seat_w=0.62, name="Helm"):
+def helm(spec, t, y, mats, style="sport3", dash_w=0.6, dash_h=0.75, seat_style="bucket", seat_w=0.62, name="Helm", dash_mat=None):
     """Dash console with wheel and gauges at station t, offset y (starboard is negative); helm seat behind it."""
     floor = spec.sole_z(t)
     x = spec.x(t)
-    dash = parts.rounded_box(name + "Dash", (0.5, dash_w, dash_h), mats["white"], 0.06, 4, (x, y, floor + dash_h / 2))
+    dash = parts.rounded_box(name + "Dash", (0.5, dash_w, dash_h), dash_mat or mats["white"], 0.12, 6, (x, y, floor + dash_h / 2))
     face = parts.rounded_box(name + "Face", (0.03, dash_w * 0.85, 0.26), mats["dash"], 0.01, 2, (x - 0.26, y, floor + dash_h - 0.16))
     face.rotation_euler = (0, math.radians(-20), 0)
     for gy in (-0.16, 0.0, 0.16):
@@ -426,8 +426,11 @@ def sport_cruiser(L, B, H, mats, **kw):
 def cabin_cruiser(L, B, H, mats, **kw):
     spec = _hull("CabinCruiser", L, B, H * 0.82, mats)
     tint = tint_mat()
-    deckhouse("Saloon", spec, 0.24, 0.7, 1.05, mats["white"], inset=0.2, front_drop=0.35, top_taper=0.85)
-    windows("SaloonWindows", spec, 0.24, 0.7, 1.05, tint, inset=0.2, front_drop=0.35)
+    deckhouse("Saloon", spec, 0.24, 0.7, 1.05, mats["white"], inset=0.2, front_drop=0.7, top_taper=0.72)
+    windows("SaloonWindows", spec, 0.24, 0.7, 1.05, tint, inset=0.2, front_drop=0.7)
+    # thin hardtop that overhangs the cockpit aft, rounded all round
+    parts.rounded_box("Hardtop", (abs(spec.x(0.5) - spec.x(0.16)), spec.gunwale_y(0.35) * 1.75, 0.07), mats["white"], 0.035, 6,
+                      (spec.x(0.33), 0, spec.sheer_z(0.24) + 1.09))
     # inside helm (under the saloon roof) for the game's eye point
     helm(spec, 0.5, -spec.gunwale_y(0.5) * 0.4, mats, style="stainless5", dash_w=0.7, dash_h=0.85)
     bench(spec, 0.08, mats, "CockpitBench", frac=1.6)
@@ -437,7 +440,9 @@ def cabin_cruiser(L, B, H, mats, **kw):
         fx = spec.x(0.44)
         fw = spec.gunwale_y(0.44) * 1.6
         parts.rounded_box("FlybridgeDeck", (abs(spec.x(0.6) - spec.x(0.26)), fw, 0.08), mats["white"], 0.03, 3, (fx, 0, zr + 0.04))
-        parts.rounded_box("FlyConsole", (0.5, 0.9, 0.75), mats["white"], 0.06, 4, (spec.x(0.55), -fw * 0.2, zr + 0.45))
+        parts.rounded_box("FlyConsole", (0.55, 0.9, 0.7), mats["white"], 0.15, 6, (spec.x(0.55), -fw * 0.2, zr + 0.43))
+        fws = parts.windshield("FlyScreen", fw * 0.42, 0.3, 40, 0.15, mats)
+        fws.location = (spec.x(0.58), 0, zr + 0.6)
         s = parts.seat("FlySeats", fw * 0.8, 0.55, 0.45, mats, style="bench")
         s.location = (spec.x(0.32), 0, zr + 0.08)
         for side in (1, -1):
@@ -487,7 +492,8 @@ def jet_boat(L, B, H, mats, **kw):
     hw = spec.gunwale_y(tw)
     ws = parts.windshield("Windshield", hw * 0.9, 0.3, 40, 0.15, mats)
     ws.location = (spec.x(tw), 0, spec.sheer_z(tw) + 0.02)
-    helm(spec, tw - 0.03, -hw * 0.4, mats, style="sport3", dash_w=hw * 1.7, dash_h=0.65, seat_style="bench", seat_w=hw * 1.6)
+    helm(spec, tw - 0.03, -hw * 0.4, mats, style="sport3", dash_w=hw * 0.8, dash_h=0.55, seat_style="bench", seat_w=hw * 1.6, dash_mat=mats["carbon"])
+    parts.rounded_box("PassengerDash", (0.45, hw * 0.8, 0.5), mats["carbon"], 0.12, 6, (spec.x(tw - 0.03), hw * 0.4, spec.sole_z(tw - 0.03) + 0.25))
     bench(spec, 0.3, mats, "RearBench", frac=1.7)
     bench(spec, 0.13, mats, "BackBench", frac=1.7)
     hull_stripe(spec, "Stripe", mats["accent"], t0=0.04, t1=0.78, z_off=0.08, height=0.06, sweep=0.12)
