@@ -224,6 +224,18 @@ def build_hull(spec, name="Hull", stations=72):
 
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # The half-hull is an open surface, so the automatic recalculation can leave the deck/cockpit facing down
+    # (seen in game as a see-through floor). Force outside faces outward and deck faces up / inboard.
+    flip = []
+    for f in bm.faces:
+        n = f.normal
+        if abs(n.x) > 0.7:
+            continue
+        score = (n.z - n.y) if f.material_index == 2 else (n.y - n.z)
+        if score < 0:
+            flip.append(f)
+    if flip:
+        bmesh.ops.reverse_faces(bm, faces=flip)
     bm.to_mesh(me)
     bm.free()
 

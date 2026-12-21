@@ -113,9 +113,9 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
     L, B, H, hp, n = float(L), float(B), float(H), int(hp), int(n)
     R.reset_scene()
     hp_each = max(2.5, hp / n)
-    boats.center_console(L=L, B=B, H=H, engines=n, hp=int(hp_each), brand="Tidewell",
-                         decal_dir=os.path.join(out, "decals"), paint=PAINT.get(cat, (0.0, 0.09, 0.35)),
-                         mount="bracket" if L > 8.5 else "transom")
+    import layouts
+    _, has_outboards = layouts.build(cat, L, B, H, n, int(hp_each), "Tidewell", os.path.join(out, "decals"),
+                                     PAINT.get(cat, (0.0, 0.09, 0.35)), "bracket" if L > 8.5 else "transom")
     # Origin = hull keel, centred on the hull (not on the motors/T-top), so the game can seat it on its physics body.
     import mathutils
     hull_ob = bpy.data.objects["Hull"]
@@ -138,6 +138,8 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
     if roots:
         mid = roots[len(roots) // 2].matrix_world.translation
         sockets.append(("SOCKET_Engine", mathutils.Vector((mid.x, 0.0, mid.z))))
+    else:
+        sockets.append(("SOCKET_Inboard", mathutils.Vector((0.0, 0.0, 0.0))))   # inboard/jet: no outboards fitted
     for r in roots:
         for ch in list(r.children_recursive):
             bpy.data.objects.remove(ch, do_unlink=True)

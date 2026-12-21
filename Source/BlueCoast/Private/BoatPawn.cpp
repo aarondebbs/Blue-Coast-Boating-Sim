@@ -1488,7 +1488,9 @@ void ABoatPawn::BuildProps()
 	}
 
 	// Separate outboards: fitted at the hull's engine mount, one per engine, sized by power and styled by brand.
-	const bool bOutboard = Tuning.EngineModel == INDEX_NONE || EngineCatalog::Get(Tuning.EngineModel).Kind == EEngineKind::Outboard;
+	const bool bOutboard = Tuning.EngineModel == INDEX_NONE
+		? !Hull->DoesSocketExist(TEXT("SOCKET_Inboard"))       // stock: the hull says whether it is built for inboards
+		: EngineCatalog::Get(Tuning.EngineModel).Kind == EEngineKind::Outboard;
 	if (bOutboard && Hull->DoesSocketExist(TEXT("SOCKET_Engine")))
 	{
 		const float Hp = FMath::Max(Tuning.HpEach, 2.5f);
