@@ -6,6 +6,11 @@
 #include "BlueCoastShowroom.h"
 #include "BoatCatalog.h"
 #include "BoatTuning.h"
+#include "BlueCoastLocations.h"
+#include "BlueCoastMapUtil.h"
+#include "EngineUtils.h"
+#include "GameFramework/GameStateBase.h"
+#include "Rendering/DrawElements.h"
 #include "EngineCatalog.h"
 #include "Brushes/SlateImageBrush.h"
 #include "Engine/World.h"
@@ -768,6 +773,7 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 	TSharedRef<SVerticalBox> Home = SNew(SVerticalBox);
 	Home->AddSlot().AutoHeight()[BlueCoastUI::Title(LOCTEXT("Paused", "Menu"))];
 	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Resume", "Resume"), FOnClicked::CreateLambda([P]() { if (P.IsValid()) P->CloseMenus(); return FReply::Handled(); }))];
+	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("MapBtn", "Map"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 5))];
 	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Swap", "Garage"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 1))];
 	if (bHost)
 	{
@@ -819,6 +825,13 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 	Pages.Add(LeftPanel(SNew(SBox).MaxDesiredHeight(900.0f)[SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll) + SScrollBox::Slot()[EnvPage]], 760.0f));
 	Pages.Add(LeftPanel(SNew(SBlueCoastSettings).GameInstance(W).OnBack(FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 0)), 760.0f));
 	Pages.Add(LeftPanel(PlayersPage, 480.0f));
+	Pages.Add(SNew(SBox).Padding(FMargin(40, 30))
+		[
+			SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.0f, 0.02f, 0.05f, 0.9f)).Padding(10.0f)
+			[
+				SNew(SBlueCoastMap).Controller(PC)
+			]
+		]);
 
 	TSharedRef<SWidgetSwitcher> Sw = SAssignNew(Switcher, SWidgetSwitcher);
 	for (const TSharedPtr<SWidget>& Pg : Pages)
@@ -836,7 +849,11 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 		]
 		+ SOverlay::Slot()[Sw]
 	];
-	BlueCoastUI::FocusFirstIn(AsShared(), Pages[0]);
+	if (InArgs._StartPage != 0 && Pages.IsValidIndex(InArgs._StartPage))
+	{
+		Switcher->SetActiveWidgetIndex(InArgs._StartPage);
+	}
+	BlueCoastUI::FocusFirstIn(AsShared(), Pages[Switcher->GetActiveWidgetIndex()]);
 }
 
 FReply SBlueCoastPauseMenu::Show(int32 Page)
@@ -1407,6 +1424,352 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 			[L, Save](bool V) { if (FBoatLoadout* B = L()) { B->bPropCupped = V; Save(); } })];
 	}
 	return SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll) + SScrollBox::Slot()[Box];
+}
+
+// ------------------------------------------------------------------ full-screen map
+
+void SBlueCoastMap::Construct(const FArguments& InArgs)
+{
+	PC = InArgs._Controller;
+	ChartBrush = MakeShared<FSlateImageBrush>(FName(*BlueCoastMap::ChartFile()), FVector2D(2048.0f, 2048.0f));
+	PaintBrush = *ChartBrush;
+	if (PC.IsValid() && PC->GetWorld())
+	{
+		for (TActorIterator<ABlueCoastLocations> It(PC->GetWorld()); It; ++It)
+		{
+			for (const FBlueCoastLocation& L : It->GetLocations())
+			{
+				if (BlueCoastMap::IsMapIcon(L.Type))
+				{
+					Places.Add({ L.Name, L.Type, L.Location, BlueCoastMap::ToChart(L.Location) });
+				}
+			}
+			break;
+		}
+		// open centred on your boat, zoomed in a little
+		if (const APawn* Me = PC->GetPawn())
+		{
+			Center = BlueCoastMap::ToChart(Me->GetActorLocation());
+			Zoom = 0.35f;
+		}
+	}
+	Hover = Center;
+	Clamp();
+}
+
+void SBlueCoastMap::Clamp()
+{
+	Zoom = FMath::Clamp(Zoom, 0.04f, 1.0f);
+	const double H = Zoom * 0.5;
+	Center.X = FMath::Clamp(Center.X, H, 1.0 - H);
+	Center.Y = FMath::Clamp(Center.Y, H, 1.0 - H);
+}
+
+void SBlueCoastMap::MapRect(const FGeometry& G, FVector2D& Origin, float& Side) const
+{
+	const FVector2D Size = G.GetLocalSize();
+	Side = FMath::Min(Size.X, Size.Y - 40.0);
+	Origin = FVector2D((Size.X - Side) * 0.5, 0.0);
+}
+
+FVector2D SBlueCoastMap::ChartToLocal(const FVector2D& C, const FVector2D& Origin, float Side) const
+{
+	return Origin + (C - (Center - FVector2D(Zoom * 0.5))) / Zoom * Side;
+}
+
+FVector2D SBlueCoastMap::LocalToChart(const FVector2D& L, const FVector2D& Origin, float Side) const
+{
+	return Center - FVector2D(Zoom * 0.5) + (L - Origin) / Side * Zoom;
+}
+
+int32 SBlueCoastMap::NearestPlace(const FVector2D& Chart, float MaxDist) const
+{
+	int32 Best = INDEX_NONE;
+	double BestD = MaxDist;
+	for (int32 i = 0; i < Places.Num(); ++i)
+	{
+		const double D = FVector2D::Distance(Places[i].Chart, Chart);
+		if (D < BestD) { BestD = D; Best = i; }
+	}
+	return Best;
+}
+
+void SBlueCoastMap::SetWaypointAt(const FVector2D& Chart)
+{
+	if (!PC.IsValid())
+	{
+		return;
+	}
+	const int32 P = NearestPlace(Chart, Zoom * 0.04f);
+	if (P != INDEX_NONE)
+	{
+		PC->SetWaypoint(Places[P].World, Places[P].Name);
+	}
+	else
+	{
+		PC->SetWaypoint(BlueCoastMap::FromChart(Chart), TEXT("Marked point"));
+	}
+}
+
+void SBlueCoastMap::Tick(const FGeometry& Geometry, const double CurrentTime, const float DeltaTime)
+{
+	if (!Pan.IsNearlyZero() || ZoomRate != 0.0f)
+	{
+		Center += Pan * Zoom * 0.9 * DeltaTime;
+		Zoom *= FMath::Pow(2.0f, ZoomRate * DeltaTime * 1.5f);
+		Clamp();
+	}
+	if (!bMouseHover)
+	{
+		Hover = Center;
+	}
+}
+
+FReply SBlueCoastMap::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+	const FKey K = Event.GetKey();
+	if (K == EKeys::Gamepad_FaceButton_Bottom || K == EKeys::Enter || K == EKeys::SpaceBar)
+	{
+		SetWaypointAt(Center);
+		return FReply::Handled();
+	}
+	if (K == EKeys::Gamepad_FaceButton_Left || K == EKeys::Delete)
+	{
+		if (PC.IsValid()) { PC->ClearWaypoint(); }
+		return FReply::Handled();
+	}
+	if (K == EKeys::Gamepad_FaceButton_Top || K == EKeys::Home)
+	{
+		if (PC.IsValid() && PC->GetPawn()) { Center = BlueCoastMap::ToChart(PC->GetPawn()->GetActorLocation()); Clamp(); }
+		return FReply::Handled();
+	}
+	if (K == EKeys::Add || K == EKeys::Equals || K == EKeys::PageUp || K == EKeys::Gamepad_RightTrigger) { ZoomRate = -1.0f; return FReply::Handled(); }
+	if (K == EKeys::Subtract || K == EKeys::Hyphen || K == EKeys::PageDown || K == EKeys::Gamepad_LeftTrigger) { ZoomRate = 1.0f; return FReply::Handled(); }
+	if (K == EKeys::Left || K == EKeys::A) { Pan.X = -1.0; bMouseHover = false; return FReply::Handled(); }
+	if (K == EKeys::Right || K == EKeys::D) { Pan.X = 1.0; bMouseHover = false; return FReply::Handled(); }
+	if (K == EKeys::Up || K == EKeys::W) { Pan.Y = -1.0; bMouseHover = false; return FReply::Handled(); }
+	if (K == EKeys::Down || K == EKeys::S) { Pan.Y = 1.0; bMouseHover = false; return FReply::Handled(); }
+	return FReply::Unhandled(); // B / Esc go back (pause menu)
+}
+
+FReply SBlueCoastMap::OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+	const FKey K = Event.GetKey();
+	if (K == EKeys::Left || K == EKeys::Right || K == EKeys::A || K == EKeys::D) { Pan.X = 0.0; }
+	if (K == EKeys::Up || K == EKeys::Down || K == EKeys::W || K == EKeys::S) { Pan.Y = 0.0; }
+	if (K == EKeys::Add || K == EKeys::Equals || K == EKeys::PageUp || K == EKeys::Subtract || K == EKeys::Hyphen || K == EKeys::PageDown
+		|| K == EKeys::Gamepad_RightTrigger || K == EKeys::Gamepad_LeftTrigger)
+	{
+		ZoomRate = 0.0f;
+	}
+	return FReply::Handled();
+}
+
+FNavigationReply SBlueCoastMap::OnNavigation(const FGeometry& Geometry, const FNavigationEvent& Event)
+{
+	// D-pad: nudge the map instead of leaving the widget
+	const EUINavigation N = Event.GetNavigationType();
+	const double Step = Zoom * 0.08;
+	if (N == EUINavigation::Left) { Center.X -= Step; }
+	else if (N == EUINavigation::Right) { Center.X += Step; }
+	else if (N == EUINavigation::Up) { Center.Y -= Step; }
+	else if (N == EUINavigation::Down) { Center.Y += Step; }
+	else { return SLeafWidget::OnNavigation(Geometry, Event); }
+	bMouseHover = false;
+	Clamp();
+	return FNavigationReply::Stop();
+}
+
+FReply SBlueCoastMap::OnAnalogValueChanged(const FGeometry& Geometry, const FAnalogInputEvent& Event)
+{
+	const FKey K = Event.GetKey();
+	const float V = FMath::Abs(Event.GetAnalogValue()) > 0.2f ? Event.GetAnalogValue() : 0.0f;
+	if (K == EKeys::Gamepad_LeftX) { Pan.X = V; if (V != 0.0f) { bMouseHover = false; } return FReply::Handled(); }
+	if (K == EKeys::Gamepad_LeftY) { Pan.Y = -V; if (V != 0.0f) { bMouseHover = false; } return FReply::Handled(); }
+	if (K == EKeys::Gamepad_RightTriggerAxis) { ZoomRate = -V; return FReply::Handled(); }
+	if (K == EKeys::Gamepad_LeftTriggerAxis) { ZoomRate = V; return FReply::Handled(); }
+	return FReply::Unhandled();
+}
+
+FReply SBlueCoastMap::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	FVector2D O; float Side;
+	MapRect(Geometry, O, Side);
+	const FVector2D Local = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
+	const FVector2D Before = LocalToChart(Local, O, Side);
+	Zoom *= Event.GetWheelDelta() > 0.0f ? 0.8f : 1.25f;
+	Clamp();
+	// keep the point under the mouse in place
+	Center += Before - LocalToChart(Local, O, Side);
+	Clamp();
+	return FReply::Handled();
+}
+
+FReply SBlueCoastMap::OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	bDragging = true;
+	bDragMoved = false;
+	LastMouse = Event.GetScreenSpacePosition();
+	return FReply::Handled().CaptureMouse(AsShared()).SetUserFocus(AsShared(), EFocusCause::Mouse);
+}
+
+FReply SBlueCoastMap::OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	if (bDragging && !bDragMoved)
+	{
+		FVector2D O; float Side;
+		MapRect(Geometry, O, Side);
+		const FVector2D Chart = LocalToChart(Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition()), O, Side);
+		if (Event.GetEffectingButton() == EKeys::RightMouseButton)
+		{
+			if (PC.IsValid()) { PC->ClearWaypoint(); }
+		}
+		else
+		{
+			SetWaypointAt(Chart);
+		}
+	}
+	bDragging = false;
+	return FReply::Handled().ReleaseMouseCapture();
+}
+
+FReply SBlueCoastMap::OnMouseMove(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	FVector2D O; float Side;
+	MapRect(Geometry, O, Side);
+	if (bDragging)
+	{
+		const FVector2D Delta = Event.GetScreenSpacePosition() - LastMouse;
+		if (Delta.Size() > 2.0)
+		{
+			bDragMoved = true;
+		}
+		const FVector2D LocalDelta = Delta / FMath::Max(Geometry.Scale, 0.01f);
+		Center -= LocalDelta / Side * Zoom;
+		Clamp();
+		LastMouse = Event.GetScreenSpacePosition();
+	}
+	bMouseHover = true;
+	Hover = LocalToChart(Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition()), O, Side);
+	return FReply::Handled();
+}
+
+int32 SBlueCoastMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Culling, FSlateWindowElementList& Out, int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const
+{
+	FVector2D O; float Side;
+	MapRect(G, O, Side);
+	const FSlateBrush* WhiteB = FCoreStyle::Get().GetBrush("WhiteBrush");
+	auto Box = [&](const FVector2D& Pos, const FVector2D& Size, const FLinearColor& C, int32 Layer)
+	{
+		FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(Size, FSlateLayoutTransform(Pos)), WhiteB, ESlateDrawEffect::None, C);
+	};
+	auto Text = [&](const FString& T, const FVector2D& Pos, int32 Size, const FLinearColor& C, int32 Layer)
+	{
+		FSlateDrawElement::MakeText(Out, Layer, G.ToPaintGeometry(FVector2D(600.0, 40.0), FSlateLayoutTransform(Pos)), T,
+			FCoreStyle::GetDefaultFontStyle("Bold", Size), ESlateDrawEffect::None, C);
+	};
+
+	// chart
+	PaintBrush.SetUVRegion(FBox2f(FVector2f(Center - FVector2D(Zoom * 0.5)), FVector2f(Center + FVector2D(Zoom * 0.5))));
+	FSlateDrawElement::MakeBox(Out, LayerId, G.ToPaintGeometry(FVector2D(Side, Side), FSlateLayoutTransform(O)), &PaintBrush);
+	const int32 L1 = LayerId + 1, L2 = LayerId + 2, L3 = LayerId + 3;
+	auto Inside = [&](const FVector2D& P) { return P.X >= O.X && P.Y >= O.Y && P.X <= O.X + Side && P.Y <= O.Y + Side; };
+
+	// places
+	const int32 HoverIdx = NearestPlace(Hover, Zoom * 0.04f);
+	for (int32 i = 0; i < Places.Num(); ++i)
+	{
+		const FPlace& P = Places[i];
+		const FVector2D S = ChartToLocal(P.Chart, O, Side);
+		if (!Inside(S))
+		{
+			continue;
+		}
+		const float R = i == HoverIdx ? 9.0f : 6.0f;
+		Box(S - FVector2D(R + 2.0f), FVector2D(2 * R + 4.0f), FLinearColor(0, 0, 0, 0.85f), L1);
+		Box(S - FVector2D(R), FVector2D(2 * R), BlueCoastMap::TypeColor(P.Type), L2);
+		const bool bLabel = i == HoverIdx || ((P.Type == TEXT("port") || P.Type == TEXT("marina")) && Zoom < 0.6f) || Zoom < 0.15f;
+		if (bLabel)
+		{
+			Text(P.Name, S + FVector2D(12.0, -10.0), i == HoverIdx ? 14 : 11, FLinearColor::White, L3);
+		}
+	}
+
+	// other players and you
+	if (PC.IsValid() && PC->GetWorld())
+	{
+		if (const AGameStateBase* GS = PC->GetWorld()->GetGameState())
+		{
+			for (const APlayerState* PS : GS->PlayerArray)
+			{
+				const APawn* Pawn = PS ? PS->GetPawn() : nullptr;
+				if (!Pawn)
+				{
+					continue;
+				}
+				const FVector2D S = ChartToLocal(BlueCoastMap::ToChart(Pawn->GetActorLocation()), O, Side);
+				if (!Inside(S))
+				{
+					continue;
+				}
+				const bool bMe = Pawn == PC->GetPawn();
+				if (bMe)
+				{
+					const float Yaw = FMath::DegreesToRadians(Pawn->GetActorRotation().Yaw);
+					const FVector2D F(FMath::Cos(Yaw), -FMath::Sin(Yaw));
+					TArray<FVector2f> Line = { FVector2f(S - F * 10.0), FVector2f(S + F * 16.0) };
+					FSlateDrawElement::MakeLines(Out, L3, G.ToPaintGeometry(), Line, ESlateDrawEffect::None, FLinearColor::White, true, 5.0f);
+					Box(S - FVector2D(7.0), FVector2D(14.0), FLinearColor::White, L3);
+				}
+				else
+				{
+					Box(S - FVector2D(6.0), FVector2D(12.0), FLinearColor(1.0f, 0.55f, 0.1f), L3);
+					Text(PS->GetPlayerName(), S + FVector2D(10.0, -8.0), 11, FLinearColor(1.0f, 0.75f, 0.4f), L3);
+				}
+			}
+		}
+		// waypoint and route
+		if (PC->HasWaypoint())
+		{
+			const FVector2D W = ChartToLocal(BlueCoastMap::ToChart(PC->GetWaypoint()), O, Side);
+			if (const APawn* Me = PC->GetPawn())
+			{
+				TArray<FVector2f> Route = { FVector2f(ChartToLocal(BlueCoastMap::ToChart(Me->GetActorLocation()), O, Side)), FVector2f(W) };
+				FSlateDrawElement::MakeLines(Out, L2, G.ToPaintGeometry(), Route, ESlateDrawEffect::None, FLinearColor(0.85f, 0.3f, 1.0f, 0.9f), true, 3.0f);
+			}
+			Box(W - FVector2D(8.0), FVector2D(16.0), FLinearColor(0.85f, 0.3f, 1.0f), L3);
+		}
+	}
+
+	// crosshair (gamepad / keyboard cursor)
+	if (!bMouseHover)
+	{
+		const FVector2D C = O + FVector2D(Side * 0.5);
+		TArray<FVector2f> H1 = { FVector2f(C - FVector2D(16.0, 0.0)), FVector2f(C + FVector2D(16.0, 0.0)) };
+		TArray<FVector2f> V1 = { FVector2f(C - FVector2D(0.0, 16.0)), FVector2f(C + FVector2D(0.0, 16.0)) };
+		FSlateDrawElement::MakeLines(Out, L3, G.ToPaintGeometry(), H1, ESlateDrawEffect::None, FLinearColor(1, 1, 1, 0.8f), true, 2.0f);
+		FSlateDrawElement::MakeLines(Out, L3, G.ToPaintGeometry(), V1, ESlateDrawEffect::None, FLinearColor(1, 1, 1, 0.8f), true, 2.0f);
+	}
+
+	// header + help line
+	FString Info;
+	if (HoverIdx != INDEX_NONE)
+	{
+		Info = FString::Printf(TEXT("%s  -  %s"), *Places[HoverIdx].Name, *BlueCoastMap::TypeLabel(Places[HoverIdx].Type));
+		if (PC.IsValid() && PC->GetPawn())
+		{
+			Info += FString::Printf(TEXT("  -  %.1f nm"), FVector::Dist2D(PC->GetPawn()->GetActorLocation(), Places[HoverIdx].World) / 185200.0f);
+		}
+	}
+	else if (PC.IsValid() && PC->HasWaypoint())
+	{
+		Info = TEXT("Waypoint: ") + PC->GetWaypointLabel();
+	}
+	Box(O, FVector2D(Side, 34.0), FLinearColor(0, 0, 0, 0.6f), L2);
+	Text(Info.IsEmpty() ? FString(TEXT("BLUE COAST CHART")) : Info, O + FVector2D(12.0, 6.0), 14, FLinearColor::White, L3);
+	Text(TEXT("Move: left stick / arrows / drag    Zoom: LT RT / wheel / + -    Waypoint: A / Enter / click    Clear: X / Del / right-click    You: Y / Home    Back: B / Esc"),
+		FVector2D(O.X, O.Y + Side + 10.0), 11, FLinearColor(0.75f, 0.82f, 0.9f), L3);
+	return L3;
 }
 
 #undef LOCTEXT_NAMESPACE

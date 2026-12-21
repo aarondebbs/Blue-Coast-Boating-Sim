@@ -47,6 +47,19 @@ public:
 
 	bool IsHost() const;
 
+	// --- navigation and HUD (local player only)
+	void SetWaypoint(const FVector& Where, const FString& Label) { Waypoint = Where; WaypointLabel = Label; bHasWaypoint = true; }
+	void ClearWaypoint() { bHasWaypoint = false; WaypointLabel.Reset(); }
+	bool HasWaypoint() const { return bHasWaypoint; }
+	const FVector& GetWaypoint() const { return Waypoint; }
+	const FString& GetWaypointLabel() const { return WaypointLabel; }
+	/** H: switch between the clean HUD and the full instrument dash (first person always shows the dash). */
+	bool IsFullDash() const { return bFullDash; }
+	/** F1: show the controls list. */
+	bool IsHelpShown() const { return bShowHelp; }
+	/** M / gamepad Back: open the pause menu straight on the map. */
+	void OpenMap();
+
 	/** Wheel button name that opens the pause menu (Raw Input). */
 	UPROPERTY(EditAnywhere, Category = "Input|Wheel") FName WheelMenuButton = TEXT("GenericUSBController_Button8");
 
@@ -57,5 +70,12 @@ private:
 	TSharedPtr<SWidget> MenuWidget;
 	TSharedPtr<SWidget> MenuContainer;
 	bool bLoadoutSent = false;
+	void ToggleDash() { bFullDash = !bFullDash; }
+	void ToggleHelp() { bShowHelp = !bShowHelp; }
+	FVector Waypoint = FVector::ZeroVector;
+	FString WaypointLabel;
+	bool bHasWaypoint = false;
+	bool bFullDash = false;
+	bool bShowHelp = false;
 	TWeakObjectPtr<class ABlueCoastShowroom> Showroom;
 };

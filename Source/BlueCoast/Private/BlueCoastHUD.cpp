@@ -1,126 +1,443 @@
 #include "BlueCoastHUD.h"
 
-#include "BoatPawn.h"
+#include "BlueCoastGameInstance.h"
+#include "BlueCoastLocations.h"
+#include "BlueCoastMapUtil.h"
 #include "BlueCoastPlayerController.h"
+#include "BoatPawn.h"
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
+#include "ImageUtils.h"
+
+namespace
+{
+	const FLinearColor PanelBg(0.0f, 0.015f, 0.035f, 0.55f);
+	const FLinearColor Frame(1.0f, 1.0f, 1.0f, 0.12f);
+	const FLinearColor TextW(1.0f, 1.0f, 1.0f, 0.95f);
+	const FLinearColor TextDim(0.75f, 0.82f, 0.9f, 0.8f);
+	const FLinearColor AccentC(0.1f, 0.65f, 0.95f, 1.0f);
+	const FLinearColor Red(1.0f, 0.3f, 0.25f, 1.0f);
+	const FLinearColor Amber(1.0f, 0.75f, 0.25f, 1.0f);
+	const FLinearColor Green(0.3f, 0.95f, 0.5f, 1.0f);
+}
+
+// ------------------------------------------------------------------ drawing helpers
+
+void ABlueCoastHUD::DrawLine(const FVector2D& A, const FVector2D& B, float Thickness, const FLinearColor& Color)
+{
+	FCanvasLineItem L(A, B);
+	L.LineThickness = Thickness;
+	L.SetColor(Color);
+	L.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(L);
+}
+
+void ABlueCoastHUD::DrawArc(float CX, float CY, float R, float StartDeg, float EndDeg, float Thickness, const FLinearColor& Color, int32 Segments)
+{
+	// Angles: 0 = right, clockwise on screen.
+	FVector2D Prev;
+	for (int32 i = 0; i <= Segments; ++i)
+	{
+		const float A = FMath::DegreesToRadians(FMath::Lerp(StartDeg, EndDeg, (float)i / Segments));
+		const FVector2D P(CX + R * FMath::Cos(A), CY + R * FMath::Sin(A));
+		if (i > 0)
+		{
+			DrawLine(Prev, P, Thickness, Color);
+		}
+		Prev = P;
+	}
+}
+
+void ABlueCoastHUD::DrawTextC(const FString& Text, float CX, float Y, const FLinearColor& Color, float Scale, bool bLarge)
+{
+	UFont* F = bLarge ? GEngine->GetLargeFont() : GEngine->GetSmallFont();
+	float W = 0.0f, H = 0.0f;
+	Canvas->StrLen(F, Text, W, H);
+	DrawText(Text, Color, CX - W * Scale * 0.5f, Y, F, Scale);
+}
+
+void ABlueCoastHUD::DrawGauge(float CX, float CY, float R, float Frac, const FString& Value, const FString& Label, const FLinearColor& Color, const TArray<float>& Ticks)
+{
+	// 240-degree dial from lower-left (150 deg) clockwise to lower-right (390 deg)
+	const float Start = 150.0f, Sweep = 240.0f;
+	for (int32 k = 0; k < 6; ++k) // soft dark disc behind the dial
+	{
+		DrawArc(CX, CY, R * (0.15f + 0.17f * k), 0.0f, 360.0f, R * 0.18f, FLinearColor(0.0f, 0.015f, 0.035f, 0.11f), 36);
+	}
+	DrawArc(CX, CY, R, Start, Start + Sweep, 5.0f, FLinearColor(1, 1, 1, 0.14f));
+	DrawArc(CX, CY, R, Start, Start + Sweep * FMath::Clamp(Frac, 0.0f, 1.0f), 5.0f, Color);
+	for (const float T : Ticks)
+	{
+		const float A = FMath::DegreesToRadians(Start + Sweep * T);
+		const FVector2D Dir(FMath::Cos(A), FMath::Sin(A));
+		DrawLine(FVector2D(CX, CY) + Dir * (R - 12.0f), FVector2D(CX, CY) + Dir * (R - 4.0f), 2.0f, FLinearColor(1, 1, 1, 0.5f));
+	}
+	// needle
+	const float NA = FMath::DegreesToRadians(Start + Sweep * FMath::Clamp(Frac, 0.0f, 1.05f));
+	const FVector2D ND(FMath::Cos(NA), FMath::Sin(NA));
+	DrawLine(FVector2D(CX, CY) - ND * R * 0.12f, FVector2D(CX, CY) + ND * (R - 8.0f), 3.0f, FLinearColor(1.0f, 0.35f, 0.2f, 0.95f));
+	DrawTextC(Value, CX, CY + R * 0.18f, TextW, 1.15f, true);
+	DrawTextC(Label, CX, CY + R * 0.55f, TextDim, 1.0f, false);
+}
+
+// ------------------------------------------------------------------ main
 
 void ABlueCoastHUD::DrawHUD()
 {
 	Super::DrawHUD();
-
-	if (const ABlueCoastPlayerController* PC = Cast<ABlueCoastPlayerController>(PlayerOwner))
+	const ABlueCoastPlayerController* PC = Cast<ABlueCoastPlayerController>(PlayerOwner);
+	if (PC && (PC->IsMenuOpen() || PC->IsInShowroom()))
 	{
-		if (PC->IsMenuOpen() || PC->IsInShowroom())
-		{
-			return; // menus and the garage studio are full-screen scenes: no driving HUD
-		}
+		return; // menus and the garage studio are full-screen scenes
 	}
 	const ABoatPawn* Boat = Cast<ABoatPawn>(GetOwningPawn());
 	if (!Boat || !Canvas || !GEngine)
 	{
 		return;
 	}
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float UI = FMath::Clamp(H / 1080.0f, 0.75f, 2.0f); // scale with resolution
 
-	UFont* Large = GEngine->GetLargeFont();
-	UFont* Small = GEngine->GetSmallFont();
-	const FBoatSpec& Spec = Boat->GetSpec();
-	const FLinearColor White(1.0f, 1.0f, 1.0f, 0.95f);
-	const FLinearColor Dim(0.8f, 0.85f, 0.9f, 0.85f);
-	const FLinearColor Panel(0.0f, 0.02f, 0.05f, 0.45f);
+	// --- minimap, bottom-left
+	const float MapSize = 300.0f * UI;
+	DrawMinimap(Boat, PC, 30.0f * UI, H - MapSize - 30.0f * UI, MapSize);
 
-	// Boat info (top left)
-	DrawRect(Panel, 20.0f, 20.0f, 470.0f, 96.0f);
-	DrawText(Spec.DisplayName.ToString(), White, 32.0f, 28.0f, Large, 1.2f);
-	DrawText(FString::Printf(TEXT("%s  |  %s  |  %.1f m  |  %d x engine, %.0f hp  |  %.0f kn max"),
-		*UBoatCatalog::CategoryToString(Spec.Category), *Spec.Origin, Spec.LengthM, Spec.EngineCount, Spec.EnginePowerHP, Spec.TopSpeedKnots),
-		Dim, 32.0f, 64.0f, Small, 1.0f);
-	DrawText(Spec.Description, Dim, 32.0f, 86.0f, Small, 1.0f);
-
-	// Gauges (bottom left)
-	const float X = 30.0f;
-	const float Y = Canvas->ClipY - 190.0f;
-	DrawRect(Panel, X - 10.0f, Y - 10.0f, 360.0f, 180.0f);
-	DrawText(FString::Printf(TEXT("%.0f"), Boat->GetSpeedKnots()), White, X, Y, Large, 3.0f);
-	DrawText(TEXT("KNOTS"), Dim, X + 170.0f, Y + 30.0f, Small, 1.2f);
-	DrawText(FString::Printf(TEXT("%.0f RPM"), Boat->GetRPM()), White, X, Y + 80.0f, Small, 1.4f);
-
-	const float Throttle = Boat->GetThrottle();
-	const int32 GearNow = Boat->GetGear();
-	const TCHAR* Gear = GearNow > 0 ? TEXT("FWD") : (GearNow < 0 ? TEXT("REV") : TEXT("NEUTRAL"));
-	DrawText(FString::Printf(TEXT("%s  %.0f%%"), Gear, Boat->GetPower() * 100.0f), White, X + 170.0f, Y + 80.0f, Small, 1.4f);
-
-	// Lever bar (centre = neutral; manual gears: 0..100% power from the left)
-	const float BarX = X;
-	const float BarY = Y + 115.0f;
-	const float BarW = 330.0f;
-	const float Mid = BarX + BarW * 0.5f;
-	DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.15f), BarX, BarY, BarW, 10.0f);
-	if (Boat->IsManualGears())
+	// --- instruments, bottom-right (full dash: centred row)
+	const bool bDash = (PC && PC->IsFullDash()) || Boat->GetCameraMode() == EBoatCameraMode::Helm;
+	if (bDash)
 	{
-		DrawRect(FLinearColor(0.2f, 0.8f, 0.4f, 0.9f), BarX, BarY, BarW * Throttle, 10.0f);
+		DrawDash(Boat, H - 150.0f * UI);
 	}
 	else
 	{
-		const float Fill = Throttle * BarW * 0.5f;
-		DrawRect(Throttle >= 0.0f ? FLinearColor(0.2f, 0.8f, 0.4f, 0.9f) : FLinearColor(0.9f, 0.4f, 0.2f, 0.9f),
-			Fill >= 0.0f ? Mid : Mid + Fill, BarY, FMath::Abs(Fill), 10.0f);
+		DrawTach(Boat, W - 170.0f * UI, H - 170.0f * UI, 125.0f * UI);
 	}
 
-	// Steering indicator
-	const float SteerY = BarY + 22.0f;
-	DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.15f), BarX, SteerY, BarW, 6.0f);
-	DrawRect(FLinearColor(0.3f, 0.7f, 1.0f, 0.95f), Mid + Boat->GetSteer() * BarW * 0.5f - 4.0f, SteerY - 3.0f, 8.0f, 12.0f);
-
-	// Helm panel: ignition, kill switch, trim gauge (next to the gauges)
-	const float HX = X + 370.0f;
-	DrawRect(Panel, HX - 10.0f, Y - 10.0f, 200.0f, 180.0f);
+	// --- helm status chips (above the tach)
 	const EEngineState ES = Boat->GetEngineState();
-	const TCHAR* State = ES == EEngineState::Running ? TEXT("RUNNING") : ES == EEngineState::Cranking ? TEXT("CRANKING") : ES == EEngineState::KeyOn ? TEXT("KEY ON") : TEXT("OFF");
-	const FLinearColor StateCol = ES == EEngineState::Running ? FLinearColor(0.3f, 0.95f, 0.5f) : ES == EEngineState::Off ? FLinearColor(0.7f, 0.7f, 0.7f) : FLinearColor(1.0f, 0.8f, 0.3f);
-	DrawText(TEXT("ENGINE"), Dim, HX, Y, Small, 1.0f);
-	DrawText(State, StateCol, HX, Y + 16.0f, Small, 1.4f);
-	DrawText(Boat->IsLanyardAttached() ? TEXT("Lanyard: ON") : TEXT("Lanyard: PULLED"),
-		Boat->IsLanyardAttached() ? Dim : FLinearColor(1.0f, 0.35f, 0.3f), HX, Y + 44.0f, Small, 1.0f);
-	// Trim gauge: bar from IN to OUT, tilt range shown in orange
-	const float Trim = Boat->GetTrimPos();
-	DrawText(FString::Printf(TEXT("TRIM %+.0f deg%s"), Boat->GetTrimAngleDeg(), Trim > 1.0f ? TEXT(" (TILT)") : TEXT("")), Dim, HX, Y + 70.0f, Small, 1.0f);
-	const float TW = 170.0f;
-	DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.15f), HX, Y + 92.0f, TW, 10.0f);
-	DrawRect(Trim > 1.0f ? FLinearColor(1.0f, 0.55f, 0.15f, 0.95f) : FLinearColor(0.3f, 0.7f, 1.0f, 0.95f), HX, Y + 92.0f, TW * FMath::Clamp(Trim / 1.6f, 0.0f, 1.0f), 10.0f);
-	DrawRect(FLinearColor(1.0f, 1.0f, 1.0f, 0.6f), HX + TW / 1.6f, Y + 89.0f, 2.0f, 16.0f); // top of trim range
+	const float ChipY = bDash ? H - 320.0f * UI : H - 345.0f * UI;
+	float ChipX = W - 330.0f * UI;
+	auto Chip = [&](const FString& Text, const FLinearColor& Col)
+	{
+		float TW = 0.0f, TH = 0.0f;
+		Canvas->StrLen(GEngine->GetSmallFont(), Text, TW, TH);
+		TW *= 1.1f;
+		DrawRect(PanelBg, ChipX, ChipY, TW + 16.0f, 24.0f);
+		DrawRect(Col, ChipX, ChipY, 3.0f, 24.0f);
+		DrawText(Text, Col, ChipX + 9.0f, ChipY + 4.0f, GEngine->GetSmallFont(), 1.1f);
+		ChipX += TW + 22.0f;
+	};
+	Chip(ES == EEngineState::Running ? TEXT("ENGINE") : ES == EEngineState::Cranking ? TEXT("CRANKING") : ES == EEngineState::KeyOn ? TEXT("KEY ON") : TEXT("ENGINE OFF"),
+		ES == EEngineState::Running ? Green : ES == EEngineState::Off ? TextDim : Amber);
+	if (!Boat->IsLanyardAttached())
+	{
+		Chip(TEXT("KILL CORD PULLED"), Red);
+	}
+	if (Boat->GetTrimPos() > 1.0f)
+	{
+		Chip(TEXT("TILT"), Amber);
+	}
 
-	// Helm messages (centre)
+	// --- helm message / hint, lower centre
 	const FString Msg = Boat->GetHelmMessage();
-	if (!Msg.IsEmpty())
+	const FString Hint = !Msg.IsEmpty() ? Msg : (ES == EEngineState::Off ? FString(TEXT("Tap I / D-pad right: key on    Hold: start")) : FString());
+	if (!Hint.IsEmpty())
 	{
-		float TWd = 0.0f, THt = 0.0f;
-		Canvas->StrLen(Small, Msg, TWd, THt);
-		TWd *= 1.3f;
-		DrawRect(Panel, Canvas->ClipX * 0.5f - TWd * 0.5f - 14.0f, Canvas->ClipY * 0.72f - 8.0f, TWd + 28.0f, 36.0f);
-		DrawText(Msg, FLinearColor(1.0f, 0.9f, 0.5f), Canvas->ClipX * 0.5f - TWd * 0.5f, Canvas->ClipY * 0.72f, Small, 1.3f);
-	}
-	else if (ES == EEngineState::Off)
-	{
-		const FString Hint = TEXT("Engine off - tap I (D-pad right) for key ON, hold it to start");
-		float TWd = 0.0f, THt = 0.0f;
-		Canvas->StrLen(Small, Hint, TWd, THt);
-		TWd *= 1.2f;
-		DrawText(Hint, Dim, Canvas->ClipX * 0.5f - TWd * 0.5f, Canvas->ClipY * 0.72f, Small, 1.2f);
+		float TW = 0.0f, TH = 0.0f;
+		Canvas->StrLen(GEngine->GetSmallFont(), Hint, TW, TH);
+		TW *= 1.3f;
+		DrawRect(PanelBg, W * 0.5f - TW * 0.5f - 16.0f, H * 0.78f - 8.0f, TW + 32.0f, 34.0f);
+		DrawText(Hint, Msg.IsEmpty() ? TextDim : Amber, W * 0.5f - TW * 0.5f, H * 0.78f, GEngine->GetSmallFont(), 1.3f);
 	}
 
-	// Controls (bottom right)
-	const float CX = Canvas->ClipX - 520.0f;
-	const float CY = Canvas->ClipY - 140.0f;
-	DrawText(TEXT("I / D-pad right: key (tap) / start (hold)    K / D-pad left: kill switch"), Dim, CX, CY, Small, 1.0f);
-	DrawText(TEXT("W/S, RT/LT or pedals: throttle (single lever)    F N B / A X B: gears"), Dim, CX, CY + 20.0f, Small, 1.0f);
-	DrawText(TEXT("PgUp/PgDn, D-pad up/down: trim (keep holding up to tilt)    A/D, stick: steer"), Dim, CX, CY + 40.0f, Small, 1.0f);
-	DrawText(TEXT("C / Y: camera    V / R-stick: first person    R / View: reset    Q E / LB RB: boat"), Dim, CX, CY + 60.0f, Small, 1.0f);
+	DrawArrival(Boat);
+
+	if (PC && PC->IsHelpShown())
+	{
+		DrawHelp();
+	}
+	else
+	{
+		DrawText(TEXT("F1  controls     M  map     H  dash"), FLinearColor(1, 1, 1, 0.35f), W - 330.0f * UI, 24.0f, GEngine->GetSmallFont(), 1.0f);
+	}
 
 	if (!Boat->HasWaterBody())
 	{
-		DrawText(TEXT("No Water Body in this level: flat sea at Z = 0. Add a Water Body Ocean for real waves."),
-			FLinearColor(1.0f, 0.6f, 0.2f, 1.0f), Canvas->ClipX * 0.5f - 330.0f, 20.0f, Small, 1.1f);
+		DrawTextC(TEXT("No Water Body in this level: flat sea at Z = 0. Add a Water Body Ocean for real waves."), W * 0.5f, 20.0f, Amber, 1.1f, false);
+	}
+}
+
+// ------------------------------------------------------------------ minimap
+
+ABlueCoastLocations* ABlueCoastHUD::GetLocations()
+{
+	if (!LocationsActor.IsValid() && GetWorld())
+	{
+		for (TActorIterator<ABlueCoastLocations> It(GetWorld()); It; ++It)
+		{
+			LocationsActor = *It;
+			break;
+		}
+	}
+	return LocationsActor.Get();
+}
+
+void ABlueCoastHUD::DrawMinimap(const ABoatPawn* Boat, const ABlueCoastPlayerController* PC, float X, float Y, float Size)
+{
+	if (!bTriedChart)
+	{
+		bTriedChart = true;
+		ChartTexture = FImageUtils::ImportFileAsTexture2D(BlueCoastMap::ChartFile());
+	}
+	// Frame
+	DrawRect(FLinearColor(0, 0, 0, 0.55f), X - 4.0f, Y - 4.0f, Size + 8.0f, Size + 8.0f);
+
+	// Zoom out with speed: ~3 km across when idling, ~9 km at 50 kn.
+	const float SpanCm = FMath::Lerp(300000.0f, 900000.0f, FMath::Clamp(Boat->GetSpeedKnots() / 50.0f, 0.0f, 1.0f));
+	SmoothSpeed = FMath::FInterpTo(SmoothSpeed, SpanCm, GetWorld()->GetDeltaSeconds(), 1.0f);
+	const float Span = FMath::Max(SmoothSpeed, 200000.0f);
+	const FVector2D Center = BlueCoastMap::ToChart(Boat->GetActorLocation());
+	const double Half = Span / BlueCoastMap::WorldSizeCm * 0.5;
+	auto ToScreen = [&](const FVector& World, bool& bInside) -> FVector2D
+	{
+		const FVector2D C = BlueCoastMap::ToChart(World);
+		const FVector2D Local = (C - (Center - FVector2D(Half))) / (2.0 * Half);
+		bInside = Local.X >= 0.0 && Local.X <= 1.0 && Local.Y >= 0.0 && Local.Y <= 1.0;
+		return FVector2D(X + Local.X * Size, Y + Local.Y * Size);
+	};
+
+	if (ChartTexture && ChartTexture->GetResource())
+	{
+		FCanvasTileItem Tile(FVector2D(X, Y), ChartTexture->GetResource(), FVector2D(Size, Size),
+			FVector2D(Center - FVector2D(Half)), FVector2D(Center + FVector2D(Half)), FLinearColor(0.85f, 0.9f, 1.0f, 0.92f));
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	}
+	else
+	{
+		DrawRect(FLinearColor(0.02f, 0.12f, 0.2f, 0.8f), X, Y, Size, Size);
+	}
+
+	// Places
+	if (const ABlueCoastLocations* Locs = GetLocations())
+	{
+		for (const FBlueCoastLocation& L : Locs->GetLocations())
+		{
+			if (!BlueCoastMap::IsMapIcon(L.Type))
+			{
+				continue;
+			}
+			bool bIn = false;
+			const FVector2D P = ToScreen(L.Location, bIn);
+			if (bIn)
+			{
+				DrawRect(FLinearColor(0, 0, 0, 0.8f), P.X - 6.0f, P.Y - 6.0f, 12.0f, 12.0f);
+				DrawRect(BlueCoastMap::TypeColor(L.Type), P.X - 4.0f, P.Y - 4.0f, 8.0f, 8.0f);
+			}
+		}
+	}
+	// Other players
+	if (const AGameStateBase* GS = GetWorld()->GetGameState())
+	{
+		for (const APlayerState* PS : GS->PlayerArray)
+		{
+			const APawn* Other = PS ? PS->GetPawn() : nullptr;
+			if (Other && Other != Boat)
+			{
+				bool bIn = false;
+				const FVector2D P = ToScreen(Other->GetActorLocation(), bIn);
+				if (bIn)
+				{
+					DrawRect(FLinearColor(1.0f, 0.55f, 0.1f, 1.0f), P.X - 5.0f, P.Y - 5.0f, 10.0f, 10.0f);
+				}
+			}
+		}
+	}
+	// Waypoint + GPS line
+	const FVector2D Me(X + Size * 0.5f, Y + Size * 0.5f);
+	if (PC && PC->HasWaypoint())
+	{
+		bool bIn = false;
+		FVector2D P = ToScreen(PC->GetWaypoint(), bIn);
+		// clamp the marker to the minimap edge when it is off the map
+		const FVector2D D = P - Me;
+		const float Lim = Size * 0.5f - 8.0f;
+		const float K = FMath::Max(FMath::Abs(D.X), FMath::Abs(D.Y)) > Lim ? Lim / FMath::Max(FMath::Abs(D.X), FMath::Abs(D.Y)) : 1.0f;
+		P = Me + D * K;
+		DrawLine(Me, P, 3.0f, FLinearColor(0.85f, 0.3f, 1.0f, 0.85f));
+		DrawRect(FLinearColor(0.85f, 0.3f, 1.0f, 1.0f), P.X - 7.0f, P.Y - 7.0f, 14.0f, 14.0f);
+		const float DistNm = FVector::Dist2D(Boat->GetActorLocation(), PC->GetWaypoint()) / 185200.0f;
+		const float Kn = Boat->GetSpeedKnots();
+		const FString Eta = Kn > 2.0f ? FString::Printf(TEXT("  |  %d min"), FMath::RoundToInt(DistNm / Kn * 60.0f)) : FString();
+		DrawRect(PanelBg, X, Y - 56.0f, Size, 24.0f);
+		DrawText(FString::Printf(TEXT("%s  %.1f nm%s"), *PC->GetWaypointLabel(), DistNm, *Eta), FLinearColor(0.9f, 0.6f, 1.0f, 1.0f), X + 8.0f, Y - 52.0f, GEngine->GetSmallFont(), 1.05f);
+	}
+	// You: heading arrow (chart is north-up)
+	const float Yaw = FMath::DegreesToRadians(Boat->GetActorRotation().Yaw);
+	const FVector2D Fwd(FMath::Cos(Yaw), -FMath::Sin(Yaw));
+	const FVector2D Side(-Fwd.Y, Fwd.X);
+	FCanvasTriangleItem Tri(Me + Fwd * 13.0f, Me - Fwd * 8.0f + Side * 8.0f, Me - Fwd * 8.0f - Side * 8.0f, GWhiteTexture);
+	Tri.SetColor(FLinearColor::White);
+	Canvas->DrawItem(Tri);
+
+	// Heading + north marker
+	DrawRect(PanelBg, X, Y - 28.0f, Size, 24.0f);
+	DrawText(BlueCoastMap::Compass(Boat->GetActorRotation().Yaw), TextW, X + 8.0f, Y - 24.0f, GEngine->GetSmallFont(), 1.15f);
+	DrawText(FString::Printf(TEXT("%.1f km"), Span / 100000.0f), TextDim, X + Size - 60.0f, Y - 24.0f, GEngine->GetSmallFont(), 1.0f);
+	DrawTextC(TEXT("N"), X + Size * 0.5f, Y + 4.0f, TextW, 1.1f, false);
+}
+
+// ------------------------------------------------------------------ instruments
+
+void ABlueCoastHUD::DrawTach(const ABoatPawn* Boat, float CX, float CY, float R)
+{
+	const float Max = FMath::Max(Boat->GetSpec().MaxRPM, 1000.0f);
+	const float Rpm = Boat->GetRPM();
+	const float Frac = Rpm / (Max * 1.1f);
+	const bool bRed = Rpm > Max * 0.98f;
+	TArray<float> Ticks;
+	for (int32 k = 0; k <= FMath::CeilToInt(Max * 1.1f / 1000.0f); ++k)
+	{
+		Ticks.Add(k * 1000.0f / (Max * 1.1f));
+	}
+	// speed in the player's units
+	float Speed = Boat->GetSpeedKnots();
+	FString Unit = TEXT("KNOTS");
+	if (UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>())
+	{
+		if (GI->GetOptions().Units == ESpeedUnits::MPH) { Speed *= 1.15078f; Unit = TEXT("MPH"); }
+		else if (GI->GetOptions().Units == ESpeedUnits::KMH) { Speed *= 1.852f; Unit = TEXT("KM/H"); }
+	}
+	DrawGauge(CX, CY, R, Frac, FString::Printf(TEXT("%.0f"), Speed), Unit, bRed ? Red : AccentC, Ticks);
+	DrawTextC(FString::Printf(TEXT("%.0f rpm"), Rpm), CX, CY - R * 0.42f, TextDim, 1.0f, false);
+
+	// gear letter + power bar
+	const int32 G = Boat->GetGear();
+	DrawTextC(G > 0 ? TEXT("F") : G < 0 ? TEXT("R") : TEXT("N"), CX + R * 0.75f, CY + R * 0.62f, G == 0 ? Amber : TextW, 1.4f, true);
+	DrawTextC(FString::Printf(TEXT("%.0f%%"), Boat->GetPower() * 100.0f), CX - R * 0.75f, CY + R * 0.7f, TextDim, 1.0f, false);
+
+	// trim gauge: vertical bar left of the dial
+	const float TX = CX - R - 34.0f, TY = CY - R * 0.6f, TH = R * 1.2f;
+	const float Trim = Boat->GetTrimPos();
+	DrawRect(PanelBg, TX - 4.0f, TY - 4.0f, 16.0f, TH + 8.0f);
+	DrawRect(FLinearColor(1, 1, 1, 0.15f), TX, TY, 8.0f, TH);
+	const float F = FMath::Clamp(Trim / 1.6f, 0.0f, 1.0f);
+	DrawRect(Trim > 1.0f ? Amber : AccentC, TX, TY + TH * (1.0f - F), 8.0f, TH * F);
+	DrawRect(FLinearColor(1, 1, 1, 0.7f), TX - 3.0f, TY + TH * (1.0f - 1.0f / 1.6f), 14.0f, 2.0f);
+	DrawTextC(TEXT("TRIM"), TX + 4.0f, TY + TH + 8.0f, TextDim, 0.9f, false);
+}
+
+float ABlueCoastHUD::MeasureDepthM(const ABoatPawn* Boat)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now >= NextDepthTime)
+	{
+		NextDepthTime = Now + 0.5;
+		const FVector P = Boat->GetActorLocation();
+		const float Wz = Boat->GetWaterHeightAt(P);
+		FHitResult Hit;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(BoatDepth), false, Boat);
+		const FVector Start(P.X, P.Y, Wz - 100.0f);
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Start - FVector(0, 0, 40000.0f), ECC_Visibility, Q))
+		{
+			DepthM = (Wz - Hit.ImpactPoint.Z) / 100.0f;
+		}
+		else
+		{
+			DepthM = -1.0f; // deeper than the sounder reads (400 m)
+		}
+	}
+	return DepthM;
+}
+
+void ABlueCoastHUD::DrawDash(const ABoatPawn* Boat, float Y)
+{
+	const float W = Canvas->ClipX;
+	const float R = 95.0f * FMath::Clamp(Canvas->ClipY / 1080.0f, 0.75f, 2.0f);
+	const float Gap = R * 2.4f;
+	const float X0 = W * 0.5f - Gap * 1.5f + 120.0f; // leave the minimap clear on the left
+
+	const float Max = FMath::Max(Boat->GetSpec().MaxRPM, 1000.0f);
+	TArray<float> Ticks;
+	for (int32 k = 0; k <= FMath::CeilToInt(Max * 1.1f / 1000.0f); ++k) { Ticks.Add(k * 1000.0f / (Max * 1.1f)); }
+	DrawGauge(X0, Y, R, Boat->GetRPM() / (Max * 1.1f), FString::Printf(TEXT("%.1f"), Boat->GetRPM() / 1000.0f), TEXT("RPM x1000"),
+		Boat->GetRPM() > Max * 0.98f ? Red : AccentC, Ticks);
+
+	const float TopKn = FMath::Max(Boat->GetSpec().TopSpeedKnots * 1.2f, 20.0f);
+	TArray<float> SpTicks;
+	for (float v = 0.0f; v <= TopKn; v += 10.0f) { SpTicks.Add(v / TopKn); }
+	DrawGauge(X0 + Gap, Y, R, Boat->GetSpeedKnots() / TopKn, FString::Printf(TEXT("%.0f"), Boat->GetSpeedKnots()), TEXT("KNOTS"), AccentC, SpTicks);
+
+	const TArray<float> TrimTicks = { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f };
+	DrawGauge(X0 + Gap * 2.0f, Y, R, Boat->GetTrimPos() / 1.6f, FString::Printf(TEXT("%+.0f"), Boat->GetTrimAngleDeg()),
+		Boat->GetTrimPos() > 1.0f ? TEXT("TILT deg") : TEXT("TRIM deg"), Boat->GetTrimPos() > 1.0f ? Amber : AccentC, TrimTicks);
+
+	const float Depth = MeasureDepthM(Boat);
+	const TArray<float> DTicks = { 0.0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f };
+	DrawGauge(X0 + Gap * 3.0f, Y, R, Depth < 0.0f ? 1.0f : Depth / 50.0f, Depth < 0.0f ? FString(TEXT("---")) : FString::Printf(TEXT("%.1f"), Depth),
+		TEXT("DEPTH m"), Depth >= 0.0f && Depth < 2.0f ? Red : AccentC, DTicks);
+	const int32 G = Boat->GetGear();
+	DrawTextC(G > 0 ? TEXT("F") : G < 0 ? TEXT("R") : TEXT("N"), X0 + Gap * 0.5f, Y + R * 0.4f, G == 0 ? Amber : TextW, 1.6f, true);
+}
+
+// ------------------------------------------------------------------ arrival banner + help
+
+void ABlueCoastHUD::DrawArrival(const ABoatPawn* Boat)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (const ABlueCoastLocations* Locs = GetLocations())
+	{
+		const TArray<const FBlueCoastLocation*> Near = Locs->FindNearest(Boat->GetActorLocation(), 1);
+		if (Near.Num() && BlueCoastMap::IsMapIcon(Near[0]->Type) && FVector::Dist2D(Near[0]->Location, Boat->GetActorLocation()) < 120000.0f)
+		{
+			if (Near[0]->Id != ArrivalId)
+			{
+				ArrivalId = Near[0]->Id;
+				ArrivalTitle = Near[0]->Name.ToUpper();
+				ArrivalSub = BlueCoastMap::TypeLabel(Near[0]->Type);
+				if (Near[0]->Services.Num())
+				{
+					ArrivalSub += TEXT("  |  ") + FString::Join(Near[0]->Services, TEXT(", "));
+				}
+				ArrivalTime = Now;
+			}
+		}
+	}
+	const float Age = static_cast<float>(Now - ArrivalTime);
+	if (Age < 6.0f)
+	{
+		const float A = Age < 0.5f ? Age / 0.5f : (Age > 4.5f ? (6.0f - Age) / 1.5f : 1.0f);
+		const float W = Canvas->ClipX;
+		DrawTextC(ArrivalTitle, W * 0.5f, Canvas->ClipY * 0.12f, FLinearColor(1, 1, 1, A), 2.0f, true);
+		DrawTextC(ArrivalSub, W * 0.5f, Canvas->ClipY * 0.12f + 60.0f, FLinearColor(0.6f, 0.85f, 1.0f, A), 1.2f, false);
+	}
+}
+
+void ABlueCoastHUD::DrawHelp()
+{
+	const TCHAR* Lines[] = {
+		TEXT("CONTROLS                      keyboard  /  gamepad"),
+		TEXT("Key on (tap) / start (hold)   I  /  D-pad right"),
+		TEXT("Kill cord                     K  /  D-pad left"),
+		TEXT("Throttle                      W S  /  RT LT  (or wheel pedals)"),
+		TEXT("Steer                         A D  /  left stick"),
+		TEXT("Gears (shift buttons)         F N B  /  A X B"),
+		TEXT("Trim / tilt                   PgUp PgDn  /  D-pad up down"),
+		TEXT("Camera / first person         C V  /  Y  R-stick click"),
+		TEXT("Map  /  menu                  M  /  Esc  Start"),
+		TEXT("HUD dash  /  this help        H  /  F1"),
+	};
+	const float X = Canvas->ClipX - 560.0f, Y = 60.0f;
+	DrawRect(PanelBg, X - 16.0f, Y - 12.0f, 540.0f, 24.0f * UE_ARRAY_COUNT(Lines) + 24.0f);
+	for (int32 i = 0; i < (int32)UE_ARRAY_COUNT(Lines); ++i)
+	{
+		DrawText(Lines[i], i == 0 ? AccentC : TextW, X, Y + i * 24.0f, GEngine->GetSmallFont(), 1.1f);
 	}
 }

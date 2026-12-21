@@ -54,6 +54,9 @@ void ABlueCoastPlayerController::SetupInputComponent()
 	// Classic key bindings on the controller (work regardless of the possessed pawn and while paused).
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABlueCoastPlayerController::TogglePauseMenu).bExecuteWhenPaused = true;
 	InputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &ABlueCoastPlayerController::TogglePauseMenu).bExecuteWhenPaused = true;
+	InputComponent->BindKey(EKeys::H, IE_Pressed, this, &ABlueCoastPlayerController::ToggleDash);
+	InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ABlueCoastPlayerController::ToggleHelp);
+	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ABlueCoastPlayerController::OpenMap).bExecuteWhenPaused = true;
 	const FKey WheelKey(WheelMenuButton);
 	if (WheelKey.IsValid())
 	{
@@ -155,6 +158,16 @@ void ABlueCoastPlayerController::TogglePauseMenu()
 		return;
 	}
 	OpenWidget(SNew(SBlueCoastPauseMenu).GameInstance(GI).Controller(this), true);
+}
+
+void ABlueCoastPlayerController::OpenMap()
+{
+	UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>();
+	if ((GI && GI->ShouldShowMainMenu()) || IsMenuOpen())
+	{
+		return;
+	}
+	OpenWidget(SNew(SBlueCoastPauseMenu).GameInstance(GI).Controller(this).StartPage(5), true);
 }
 
 void ABlueCoastPlayerController::CloseMenus()
