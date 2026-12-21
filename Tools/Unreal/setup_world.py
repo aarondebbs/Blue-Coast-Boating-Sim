@@ -240,6 +240,86 @@ except Exception:
     pass
 log.append(f"imported {imported} boat and prop models" if imported else "boat and prop models already imported (or none found)")
 
+# Terrain look: a landscape material that paints the coast by height and slope (no textures needed):
+# wet/dry sand at the waterline, grass and scrub inland, rock on cliffs and high ground.
+LAND = "/Game/World/M_BlueCoastLand"
+def build_land_material():
+    if unreal.EditorAssetLibrary.does_asset_exist(LAND):
+        return unreal.load_asset(LAND)
+    mel = unreal.MaterialEditingLibrary
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_BlueCoastLand", "/Game/World", unreal.Material, unreal.MaterialFactoryNew())
+    E = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)
+    def const(v, x, y):
+        c = E(unreal.MaterialExpressionConstant, x, y)
+        c.set_editor_property("r", v)
+        return c
+    def col(r, g, b, x, y):
+        c = E(unreal.MaterialExpressionConstant3Vector, x, y)
+        c.set_editor_property("constant", unreal.LinearColor(r, g, b, 1.0))
+        return c
+    def ramp(src, lo, hi, x, y):
+        """saturate((src - lo) / (hi - lo))"""
+        sub = E(unreal.MaterialExpressionSubtract, x, y)
+        mel.connect_material_expressions(src, "", sub, "A")
+        mel.connect_material_expressions(const(lo, x - 150, y + 60), "", sub, "B")
+        div = E(unreal.MaterialExpressionDivide, x + 150, y)
+        mel.connect_material_expressions(sub, "", div, "A")
+        mel.connect_material_expressions(const(hi - lo, x, y + 120), "", div, "B")
+        sat = E(unreal.MaterialExpressionSaturate, x + 300, y)
+        mel.connect_material_expressions(div, "", sat, "")
+        return sat
+    def lerp(a, b, alpha, x, y):
+        l = E(unreal.MaterialExpressionLinearInterpolate, x, y)
+        mel.connect_material_expressions(a, "", l, "A")
+        mel.connect_material_expressions(b, "", l, "B")
+        mel.connect_material_expressions(alpha, "", l, "Alpha")
+        return l
+    wp = E(unreal.MaterialExpressionWorldPosition, -1800, 0)
+    z = E(unreal.MaterialExpressionComponentMask, -1600, 0)
+    for ch, on in (("r", False), ("g", False), ("b", True), ("a", False)):
+        z.set_editor_property(ch, on)
+    mel.connect_material_expressions(wp, "", z, "")
+    nrm = E(unreal.MaterialExpressionVertexNormalWS, -1800, 400)
+    nz = E(unreal.MaterialExpressionComponentMask, -1600, 400)
+    for ch, on in (("r", False), ("g", False), ("b", True), ("a", False)):
+        nz.set_editor_property(ch, on)
+    mel.connect_material_expressions(nrm, "", nz, "")
+    wet = col(0.32, 0.27, 0.19, -900, -400)
+    sand = col(0.72, 0.62, 0.45, -900, -300)
+    grass = col(0.16, 0.25, 0.08, -900, -200)
+    scrub = col(0.30, 0.30, 0.16, -900, -100)
+    rock = col(0.27, 0.25, 0.23, -900, 0)
+    c1 = lerp(wet, sand, ramp(z, 0.0, 120.0, -1400, -500), -600, -400)       # wet sand right at the waterline
+    c2 = lerp(c1, grass, ramp(z, 250.0, 700.0, -1400, -300), -450, -300)    # beach -> grass a few metres up
+    c3 = lerp(c2, scrub, ramp(z, 8000.0, 20000.0, -1400, -100), -300, -200) # drier scrub on the hills
+    steep = E(unreal.MaterialExpressionOneMinus, -1400, 400)
+    mel.connect_material_expressions(nz, "", steep, "")
+    slope = ramp(steep, 0.18, 0.4, -1250, 400)                               # cliffs and steep banks
+    high = ramp(z, 30000.0, 45000.0, -1400, 200)                             # bare high ground
+    rmix = E(unreal.MaterialExpressionMax, -700, 300)
+    mel.connect_material_expressions(slope, "", rmix, "A")
+    mel.connect_material_expressions(high, "", rmix, "B")
+    c4 = lerp(c3, rock, rmix, -150, -100)
+    mel.connect_material_property(c4, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(const(0.92, -150, 150), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    log.append("created terrain material (sand, grass, scrub, rock)")
+    return mat
+
+lands = [a for a in existing if isinstance(a, unreal.LandscapeProxy)]
+if lands:
+    try:
+        land_mat = build_land_material()
+        n = 0
+        for a in lands:
+            if a.get_editor_property("landscape_material") != land_mat:
+                a.set_editor_property("landscape_material", land_mat)
+                n += 1
+        log.append(f"terrain material applied to {n} landscape(s)" if n else "terrain material already applied")
+    except Exception as e:
+        log.append(f"could not set up the terrain material: {e}")
+
 has_ocean = any(a.get_class().get_name() == "WaterBodyOcean" for a in existing)
 has_land = any(isinstance(a, unreal.LandscapeProxy) for a in existing)
 level.save_current_level()
