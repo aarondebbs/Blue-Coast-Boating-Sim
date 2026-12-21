@@ -101,7 +101,21 @@ struct FBoatLoadout
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Mount = TEXT("transom");
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float JackPlateIn = 0.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString PropId;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PropPitchIn = 21;
+	/** Prop pitch in inches (0 = matched to the boat). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PropPitchIn = 0;
+	/** Horsepower of each engine (0 = the boat's stock power). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float EngineHP = 0.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PropBlades = 3;
+	/** Prop diameter in inches (0 = matched to the engine). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PropDiameterIn = 0.0f;
+	/** Cupped trailing edges: more bite when trimmed out / surfacing, a little more load. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bPropCupped = false;
+	/** Lower-unit gear ratio (engine turns per prop turn). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GearRatio = 1.85f;
+	/** Prop design family (BoatTuning::PropFamily). 0 = custom: blades and cup chosen by hand. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PropFamily = 0;
+	/** Prop material and finish (BoatTuning::PropFinish), e.g. polished stainless, black aluminium, nibral bronze. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PropFinish = 4;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString AntifoulingId = TEXT("ablative_black");
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FLinearColor HullColor = FLinearColor(0.0f, 0.09f, 0.35f);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FLinearColor AccentColor = FLinearColor(0.85f, 0.86f, 0.86f);

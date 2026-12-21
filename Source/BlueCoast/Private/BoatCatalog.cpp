@@ -23,6 +23,8 @@ namespace
 		S.MaxSteerDeg = SteerDeg;
 		S.MaxRPM = MaxRPM;
 		S.bJetDrive = bJet;
+		// Imported by Tools/Unreal/setup_world.py from Content/Boats/Source/SM_<Id>.fbx (placeholder box if missing).
+		S.MeshPath = FString::Printf(TEXT("/Game/Boats/SM_%s.SM_%s"), Id, Id);
 		return S;
 	}
 

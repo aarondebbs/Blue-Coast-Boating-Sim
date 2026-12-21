@@ -87,7 +87,7 @@ ABoatPawn::ABoatPawn()
 void ABoatPawn::SetBoatIndex(int32 InIndex)
 {
 	BoatIndex = UBoatCatalog::WrapIndex(InIndex);
-	Spec = UBoatCatalog::GetBoat(BoatIndex);
+	RebuildSpec();
 }
 
 void ABoatPawn::OnConstruction(const FTransform& Transform)
@@ -114,18 +114,18 @@ void ABoatPawn::ApplySpecToComponents()
 
 	if (Mesh)
 	{
-		// Real mesh: authored at real-world scale, +X forward. Centre it on the body and sit its keel on the body's bottom.
-		const FBox MeshBox = Mesh->GetBoundingBox();
-		const FVector Center = MeshBox.GetCenter();
+		// Boat-factory meshes have their origin at the hull keel, centred on the hull: seat that on the body's bottom.
 		Hull->SetStaticMesh(Mesh);
-		Hull->SetRelativeScale3D(FVector::OneVector);
-		Hull->SetRelativeLocation(FVector(-Center.X, -Center.Y, -HalfExtent.Z - MeshBox.Min.Z));
+		Hull->SetRelativeScale3D(FVector(Tuning.ScaleL, Tuning.ScaleB, Tuning.ScaleH)); // custom hull length
+		Hull->SetRelativeRotation(FRotator(0.0f, MeshYawDeg, 0.0f));
+		Hull->SetRelativeLocation(FVector(0.0f, 0.0f, -HalfExtent.Z));
 	}
 	else if (PlaceholderMesh)
 	{
 		// Engine cube is 100 cm, so scale = size in metres.
 		Hull->SetStaticMesh(PlaceholderMesh);
 		Hull->SetRelativeScale3D(FVector(Spec.LengthM, Spec.BeamM, Spec.HullHeightM));
+		Hull->SetRelativeRotation(FRotator::ZeroRotator);
 		Hull->SetRelativeLocation(FVector::ZeroVector);
 	}
 
@@ -161,6 +161,7 @@ void ABoatPawn::BeginPlay()
 		SnapToWater();
 	}
 	ApplyLoadoutVisuals();
+	BuildProps();
 	OnRep_CollidesWithBoats();
 
 	USoundBase* Sound = nullptr;
@@ -313,6 +314,7 @@ void ABoatPawn::Tick(float DeltaSeconds)
 	}
 
 	UpdateEngine(DeltaSeconds);
+	UpdateProps(DeltaSeconds);
 	ApplyBuoyancy();
 	ApplyHydrodynamics();
 	ApplyThrust();
@@ -359,7 +361,14 @@ void ABoatPawn::UpdateEngine(float Dt)
 	EngineLoad = FMath::FInterpTo(EngineLoad, FMath::Abs(Throttle), Dt, 2.0f);
 
 	const float IdleRPM = FMath::Max(600.0f, Spec.MaxRPM * 0.13f);
-	const float TargetRPM = IdleRPM + (Spec.MaxRPM - IdleRPM) * EngineLoad;
+	// In gear the prop loads the engine: it can only reach the rpm this prop allows (WotRPM). In neutral it revs freely.
+	const bool bInGear = FMath::Abs(Throttle) > 0.02f;
+	const float TopRPM = bInGear ? Tuning.WotRPM : Spec.MaxRPM;
+	// Hole shot: at low speed the prop slips heavily and holds the rpm down until the hull starts to move.
+	const float Vx = FMath::Abs(FVector::DotProduct(Body->GetPhysicsLinearVelocity(), GetActorForwardVector())) / MetresToCm;
+	const float PlaneV = FMath::Max(Spec.PlaningSpeedKnots * KnotsToMps, 1.0f);
+	const float Hole = bInGear ? FMath::Lerp(0.72f, 1.0f, FMath::Clamp(Vx / PlaneV, 0.0f, 1.0f)) : 1.0f;
+	const float TargetRPM = IdleRPM + (TopRPM * Hole - IdleRPM) * EngineLoad;
 	EngineRPM = FMath::FInterpTo(EngineRPM, TargetRPM, Dt, 3.0f);
 
 	SpeedKnots = Body->GetPhysicsLinearVelocity().Size2D() / MetresToCm / KnotsToMps;
@@ -453,7 +462,7 @@ void ABoatPawn::ApplyThrust()
 
 	const FQuat Q = Body->GetComponentQuat();
 	const FTransform T(Q, Body->GetComponentLocation());
-	const FVector PropPoint = T.TransformPosition(FVector(-HalfExtent.X, 0.0f, -HalfExtent.Z + Spec.HullHeightM * MetresToCm * 0.12f));
+	const FVector PropPoint = T.TransformPosition(FVector(-HalfExtent.X, 0.0f, -HalfExtent.Z + Spec.HullHeightM * MetresToCm * 0.12f + Tuning.JackPlateIn * 2.54f));
 	const bool bPropInWater = SampleWaterZ(PropPoint) > PropPoint.Z;
 
 	// Sterndrive/outboard/jet: thrust is vectored by the steering angle.
@@ -465,11 +474,20 @@ void ABoatPawn::ApplyThrust()
 	// More thrust at low speed (propeller static thrust), tapering to rated thrust at top speed.
 	const float TopSpeedMps = FMath::Max(Spec.TopSpeedKnots * KnotsToMps, 1.0f);
 	const float Vx = FVector::DotProduct(Body->GetPhysicsLinearVelocity(), Fwd) / MetresToCm;
-	const float SpeedBoost = FMath::Lerp(1.6f, 1.0f, FMath::Clamp(Vx / TopSpeedMps, 0.0f, 1.0f));
+	const float SpeedFrac = FMath::Clamp(Vx / TopSpeedMps, 0.0f, 1.0f);
+	// low speed: static thrust scaled by the prop's grip (diameter, blades, cup); high speed: blade efficiency
+	// (top-end efficiency and lugging are already in Spec.TopSpeedKnots, which sizes MaxThrustN and the drag)
+	const float SpeedBoost = FMath::Lerp(1.6f * Tuning.Grip, 1.0f, SpeedFrac);
 	const float Gear = Throttle > 0.0f ? 1.0f : -0.45f;
-	const float Ventilation = bPropInWater ? 1.0f : 0.1f;
-
-	const float ThrustN = MaxThrustN * SpeedBoost * EngineLoad * Gear * Ventilation;
+	const float Ventilation = bPropInWater ? 1.0f : Tuning.VentilationGrip;
+	// The prop can't push the boat faster than it screws through the water (prop rpm x pitch, minus slip).
+	float PitchLimit = 1.0f;
+	if (!Spec.bJetDrive && Throttle > 0.0f)
+	{
+		const float PropMps = GetPropRPM() / 60.0f * Tuning.PropPitchIn * 0.0254f;
+		PitchLimit = FMath::Clamp((PropMps * 0.97f - Vx) / FMath::Max(0.12f * PropMps, 0.5f), 0.0f, 1.0f);
+	}
+	const float ThrustN = MaxThrustN * SpeedBoost * EngineLoad * Gear * Ventilation * PitchLimit;
 	Body->AddForceAtLocation(Dir * ThrustN * MetresToCm, PropPoint);
 }
 
@@ -505,14 +523,32 @@ void ABoatPawn::UpdateCamera(float Dt)
 		break;
 
 	case EBoatCameraMode::Helm:
-		SpringArm->SetUsingAbsoluteRotation(false);
-		SpringArm->SetRelativeLocation(FVector(-L * 0.05f, B * 0.18f, H + 110.0f));
+	{
+		// First person: the driver's eyes at the wheel. The body takes the boat's motion; the head lags under
+		// acceleration (pushed back on the hole shot, forward when you chop the throttle, sideways in turns) and the
+		// neck keeps the horizon partly level, as a real driver's does.
+		FVector Eye(-L * 0.05f, 0.0f, H + 110.0f);
+		const FName EyeSocket(TEXT("SOCKET_Eye"));
+		if (Hull->DoesSocketExist(EyeSocket))
+		{
+			Eye = Hull->GetSocketTransform(EyeSocket, RTS_Actor).GetLocation();
+		}
+		const FVector Vel = Body->GetPhysicsLinearVelocity();
+		const FVector Accel = Dt > 0.0f ? (Vel - PrevVelocity) / Dt : FVector::ZeroVector; // cm/s^2
+		PrevVelocity = Vel;
+		const FVector LocalAccel = GetActorTransform().InverseTransformVectorNoScale(Accel) / 100.0f; // m/s^2
+		const FVector Target = FVector(-LocalAccel.X * 0.6f, -LocalAccel.Y * 0.5f, -LocalAccel.Z * 0.35f).BoundToBox(FVector(-9.0f), FVector(9.0f));
+		HeadOffset = FMath::VInterpTo(HeadOffset, Target, Dt, 6.0f);
+		const FRotator BoatRot = GetActorRotation();
+		SpringArm->SetUsingAbsoluteRotation(true);
+		SpringArm->SetRelativeLocation(Eye + HeadOffset);
 		SpringArm->TargetArmLength = 0.0f;
-		SpringArm->SetRelativeRotation(FRotator(FMath::Clamp(LookPitch - 5.0f, -60.0f, 45.0f), FMath::Clamp(LookYaw, -150.0f, 150.0f), 0.0f));
+		SpringArm->SetWorldRotation(FRotator(BoatRot.Pitch * 0.7f + FMath::Clamp(LookPitch - 4.0f, -70.0f, 50.0f), BoatYaw + FMath::Clamp(LookYaw, -160.0f, 160.0f), BoatRot.Roll * 0.45f));
 		SpringArm->bEnableCameraLag = false;
 		SpringArm->bEnableCameraRotationLag = false;
-		Camera->SetFieldOfView(75.0f + FovOffset);
+		Camera->SetFieldOfView(78.0f + FovOffset);
 		break;
+	}
 
 	case EBoatCameraMode::Bow:
 		SpringArm->SetUsingAbsoluteRotation(false);
@@ -595,6 +631,7 @@ void ABoatPawn::BuildInput()
 	IA_Look           = MakeAction(TEXT("IA_Look"),           EInputActionValueType::Axis2D);
 	IA_LookStick      = MakeAction(TEXT("IA_LookStick"),      EInputActionValueType::Axis2D);
 	IA_CycleCamera    = MakeAction(TEXT("IA_CycleCamera"),    EInputActionValueType::Boolean);
+	IA_FirstPerson    = MakeAction(TEXT("IA_FirstPerson"),    EInputActionValueType::Boolean);
 	IA_NextBoat       = MakeAction(TEXT("IA_NextBoat"),       EInputActionValueType::Boolean);
 	IA_PrevBoat       = MakeAction(TEXT("IA_PrevBoat"),       EInputActionValueType::Boolean);
 	IA_ResetBoat      = MakeAction(TEXT("IA_ResetBoat"),      EInputActionValueType::Boolean);
@@ -610,6 +647,7 @@ void ABoatPawn::BuildInput()
 	Map(IA_SteerKeys, EKeys::Left, true, 0.0f);
 	Map(IA_Look, EKeys::Mouse2D, false, 0.0f);
 	Map(IA_CycleCamera, EKeys::C, false, 0.0f);
+	Map(IA_FirstPerson, EKeys::V, false, 0.0f);
 	Map(IA_NextBoat, EKeys::E, false, 0.0f);
 	Map(IA_PrevBoat, EKeys::Q, false, 0.0f);
 	Map(IA_ResetBoat, EKeys::R, false, 0.0f);
@@ -620,6 +658,7 @@ void ABoatPawn::BuildInput()
 	Map(IA_SteerAnalog, EKeys::Gamepad_LeftX, false, 0.15f);
 	Map(IA_LookStick, EKeys::Gamepad_Right2D, false, 0.2f);
 	Map(IA_CycleCamera, EKeys::Gamepad_FaceButton_Top, false, 0.0f);
+	Map(IA_FirstPerson, EKeys::Gamepad_RightThumbstick, false, 0.0f);
 	Map(IA_NextBoat, EKeys::Gamepad_RightShoulder, false, 0.0f);
 	Map(IA_PrevBoat, EKeys::Gamepad_LeftShoulder, false, 0.0f);
 	Map(IA_ResetBoat, EKeys::Gamepad_Special_Left, false, 0.0f);
@@ -629,6 +668,7 @@ void ABoatPawn::BuildInput()
 	Map(IA_WheelThrottle, FKey(WheelThrottleAxis), false, 0.0f);
 	Map(IA_WheelReverse, FKey(WheelReverseAxis), false, 0.0f);
 	Map(IA_CycleCamera, FKey(WheelCameraButton), false, 0.0f);
+	Map(IA_FirstPerson, FKey(WheelFirstPersonButton), false, 0.0f);
 	Map(IA_ResetBoat, FKey(WheelResetButton), false, 0.0f);
 	Map(IA_PrevBoat, FKey(WheelPrevBoatButton), false, 0.0f);
 	Map(IA_NextBoat, FKey(WheelNextBoatButton), false, 0.0f);
@@ -681,6 +721,7 @@ void ABoatPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	EIC->BindAction(IA_Look, ETriggerEvent::Triggered, this, &ABoatPawn::OnLook);
 	EIC->BindAction(IA_LookStick, ETriggerEvent::Triggered, this, &ABoatPawn::OnLookStick);
 	EIC->BindAction(IA_CycleCamera, ETriggerEvent::Started, this, &ABoatPawn::OnCycleCamera);
+	EIC->BindAction(IA_FirstPerson, ETriggerEvent::Started, this, &ABoatPawn::OnFirstPerson);
 	EIC->BindAction(IA_NextBoat, ETriggerEvent::Started, this, &ABoatPawn::OnNextBoat);
 	EIC->BindAction(IA_PrevBoat, ETriggerEvent::Started, this, &ABoatPawn::OnPrevBoat);
 	EIC->BindAction(IA_ResetBoat, ETriggerEvent::Started, this, &ABoatPawn::OnResetBoat);
@@ -768,6 +809,16 @@ void ABoatPawn::OnCycleCamera(const FInputActionValue& V)
 	LookPitch = 0.0f;
 }
 
+void ABoatPawn::OnFirstPerson(const FInputActionValue& V)
+{
+	// V / right-stick click / wheel button 3: jump straight into first person, press again to go back to the chase cam.
+	CameraMode = CameraMode == EBoatCameraMode::Helm ? EBoatCameraMode::Chase : EBoatCameraMode::Helm;
+	LookYaw = 0.0f;
+	LookPitch = 0.0f;
+	PrevVelocity = Body->GetPhysicsLinearVelocity();
+	HeadOffset = FVector::ZeroVector;
+}
+
 void ABoatPawn::OnNextBoat(const FInputActionValue& V) { RequestSwitchBoat(+1); }
 void ABoatPawn::OnPrevBoat(const FInputActionValue& V) { RequestSwitchBoat(-1); }
 
@@ -828,31 +879,205 @@ void ABoatPawn::ServerSwitchBoat_Implementation(int32 Direction)
 
 void ABoatPawn::OnRep_BoatIndex()
 {
-	SetBoatIndex(BoatIndex);
-	if (HasActorBegunPlay())
-	{
-		ApplySpecToComponents();
-		ApplyPhysicsSetup();
-		ApplyLoadoutVisuals();
-	}
+	RefreshBoat();
 }
 
 void ABoatPawn::SetLoadout(const FBoatLoadout& InLoadout)
 {
 	Loadout = InLoadout;
-	if (HasActorBegunPlay())
-	{
-		ApplyLoadoutVisuals();
-	}
+	RefreshBoat();
 }
 
 void ABoatPawn::OnRep_Loadout()
 {
-	ApplyLoadoutVisuals();
+	RefreshBoat();
+}
+
+void ABoatPawn::RebuildSpec()
+{
+	const FBoatSpec Base = UBoatCatalog::GetBoat(BoatIndex);
+	Tuning = BoatTuning::Compute(Base, Loadout, Spec);
+	// Keep the stock mesh path: the model is scaled to the custom length below.
+	Spec.MeshPath = Base.MeshPath;
+	Spec.EngineSoundPath = Base.EngineSoundPath;
+}
+
+void ABoatPawn::RefreshBoat()
+{
+	RebuildSpec();
+	if (HasActorBegunPlay())
+	{
+		ApplySpecToComponents();
+		ApplyPhysicsSetup();
+		ApplyLoadoutVisuals();
+		BuildProps();
+	}
+}
+
+void ABoatPawn::BuildProps()
+{
+	for (UStaticMeshComponent* P : PropComps)
+	{
+		if (P)
+		{
+			P->DestroyComponent();
+		}
+	}
+	PropComps.Reset();
+	if (Spec.bJetDrive)
+	{
+		return; // jet boats have an impeller inside the hull, nothing to see
+	}
+	auto LoadProp = [](int32 Blades, bool bCup) -> UStaticMesh*
+	{
+		const FString Name = FString::Printf(TEXT("SM_Prop_%dB%s"), FMath::Clamp(Blades, 2, 6), bCup ? TEXT("_Cup") : TEXT(""));
+		return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Props/%s.%s"), *Name, *Name));
+	};
+	UStaticMesh* PropMesh = LoadProp(Tuning.Blades, Tuning.bCupped);
+	// Duoprop / twin-prop legs: a front prop and a counter-rotating rear prop with one blade fewer.
+	UStaticMesh* RearMesh = Tuning.bPair ? LoadProp(Tuning.Blades - 1, Tuning.bCupped) : nullptr;
+	if (!PropMesh)
+	{
+		return;
+	}
+	// Finish: one master material with Color / Metallic / Roughness parameters (made by setup_world.py).
+	UMaterialInterface* Master = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastPaint.M_BlueCoastPaint"));
+	const FPropFinish& Finish = BoatTuning::PropFinish(Tuning.Finish);
+	// Prop models are 16 in diameter; scale to the chosen prop.
+	const float PropScale = Tuning.PropDiameterIn / 16.0f;
+	// Hub positions: the hull's prop sockets (in actor space, so they follow the custom-length scaling),
+	// extra engines are spread 0.66 m apart along the same line.
+	TArray<FVector> Hubs;
+	for (int32 i = 0; i < 8; ++i)
+	{
+		const FName Socket(*FString::Printf(TEXT("SOCKET_Prop%d"), i));
+		if (Hull->DoesSocketExist(Socket))
+		{
+			Hubs.Add(Hull->GetSocketTransform(Socket, RTS_Actor).GetLocation());
+		}
+	}
+	const FVector Base = Hubs.Num() ? Hubs[0] : FVector(-HalfExtent.X - 45.0f, 0.0f, -HalfExtent.Z - 15.0f);
+	float CenterY = 0.0f;
+	for (const FVector& H : Hubs)
+	{
+		CenterY += H.Y / Hubs.Num();
+	}
+	if (Hubs.Num() != Tuning.Engines)
+	{
+		Hubs.Reset();
+		for (int32 e = 0; e < Tuning.Engines; ++e)
+		{
+			Hubs.Add(FVector(Base.X, CenterY + (e - (Tuning.Engines - 1) * 0.5f) * 66.0f, Base.Z));
+		}
+	}
+	// Jack plate raises the engines (and props) with the plate.
+	const float Lift = Tuning.JackPlateIn * 2.54f;
+	auto AddProp = [&](UStaticMesh* Mesh, const FVector& Where, float Scale)
+	{
+		UStaticMeshComponent* P = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), TEXT("Prop")));
+		P->SetupAttachment(Body);
+		P->SetStaticMesh(Mesh);
+		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		P->SetGenerateOverlapEvents(false);
+		P->SetRelativeLocation(Where);
+		P->SetRelativeScale3D(FVector(Scale));
+		P->RegisterComponent();
+		if (Master)
+		{
+			for (int32 m = 0; m < P->GetNumMaterials(); ++m)
+			{
+				if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Master, P))
+				{
+					MID->SetVectorParameterValue(TEXT("Color"), Finish.Color);
+					MID->SetScalarParameterValue(TEXT("Metallic"), Finish.Metallic);
+					MID->SetScalarParameterValue(TEXT("Roughness"), Finish.Roughness);
+					P->SetMaterial(m, MID);
+				}
+			}
+		}
+		PropComps.Add(P);
+	};
+	PropsPerEngine = (Tuning.bPair && RearMesh) ? 2 : 1;
+	for (int32 e = 0; e < Hubs.Num(); ++e)
+	{
+		const FVector Hub = Hubs[e] + FVector(0.0f, 0.0f, Lift);
+		AddProp(PropMesh, Hub, PropScale);
+		if (PropsPerEngine == 2)
+		{
+			AddProp(RearMesh, Hub - FVector(16.0f * PropScale, 0.0f, 0.0f), PropScale * 0.94f);
+		}
+	}
+}
+
+void ABoatPawn::UpdateProps(float Dt)
+{
+	if (PropComps.Num() == 0)
+	{
+		return;
+	}
+	// Forward gear: right-hand rotation; reverse: the other way; neutral: stopped (dog clutch disengaged).
+	const float Gear = Throttle > 0.02f ? 1.0f : (Throttle < -0.02f ? -1.0f : 0.0f);
+	// Spin as fast as the eye can follow; real prop rpm would just alias on screen.
+	const float ShownRPM = FMath::Min(GetPropRPM(), 420.0f);
+	PropAngle = FMath::Fmod(PropAngle + Gear * ShownRPM / 60.0f * 360.0f * Dt, 360.0f);
+	const int32 Engines = PropComps.Num() / FMath::Max(PropsPerEngine, 1);
+	for (int32 i = 0; i < PropComps.Num(); ++i)
+	{
+		const int32 Engine = i / FMath::Max(PropsPerEngine, 1);
+		// Twin+ engines counter-rotate: starboard props turn right-hand, port props left-hand.
+		float Dir = (Engines > 1 && Engine < Engines / 2) ? -1.0f : 1.0f;
+		// The rear prop of a duoprop pair turns the other way.
+		if (PropsPerEngine == 2 && (i % 2) == 1)
+		{
+			Dir = -Dir;
+		}
+		PropComps[i]->SetRelativeRotation(FRotator(0.0f, 0.0f, PropAngle * Dir));
+	}
 }
 
 void ABoatPawn::ApplyLoadoutVisuals()
 {
+	// Factory boat models: paint the hull, accent vinyl and antifouling slots through the master material.
+	if (UMaterialInterface* Master = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastPaint.M_BlueCoastPaint")))
+	{
+		const TArray<FName> Slots = Hull->GetMaterialSlotNames();
+		bool bAny = false;
+		for (int32 i = 0; i < Slots.Num(); ++i)
+		{
+			const FString S = Slots[i].ToString();
+			FLinearColor Color;
+			float Metallic = 0.0f, Roughness = 0.2f;
+			if (S.Contains(TEXT("M_Paint")))
+			{
+				Color = Loadout.HullColor; Roughness = 0.12f; // gloss gelcoat
+			}
+			else if (S.Contains(TEXT("VinylAccent")))
+			{
+				Color = Loadout.AccentColor; Roughness = 0.55f;
+			}
+			else if (S.Contains(TEXT("Antifouling")))
+			{
+				const int32 A = BoatTuning::FindAntifouling(Loadout.AntifoulingId);
+				Color = BoatTuning::AntifoulingColor(A); Roughness = Loadout.AntifoulingId == TEXT("racing_vinyl") ? 0.15f : 0.75f;
+			}
+			else
+			{
+				continue;
+			}
+			if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Master, this))
+			{
+				MID->SetVectorParameterValue(TEXT("Color"), Color);
+				MID->SetScalarParameterValue(TEXT("Metallic"), Metallic);
+				MID->SetScalarParameterValue(TEXT("Roughness"), Roughness);
+				Hull->SetMaterial(i, MID);
+				bAny = true;
+			}
+		}
+		if (bAny)
+		{
+			return;
+		}
+	}
 	if (!Hull || !Hull->GetMaterial(0))
 	{
 		return;

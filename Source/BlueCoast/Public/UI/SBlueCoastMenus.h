@@ -9,6 +9,7 @@ class UBlueCoastGameInstance;
 class ABlueCoastPlayerController;
 class SWidgetSwitcher;
 class SEditableTextBox;
+class SBox;
 
 /** Full-screen loading screen shown by the MoviePlayer while a map loads. */
 class BLUECOAST_API SBlueCoastLoadingScreen : public SCompoundWidget
@@ -67,6 +68,34 @@ private:
 	TWeakObjectPtr<ABlueCoastPlayerController> PC;
 	TSharedPtr<SWidgetSwitcher> Switcher;
 	FString JoinAddress;
+};
+
+/**
+ * Garage editor (main menu and pause menu): pick, add, copy, delete and customise boats.
+ * Base hull, custom length, engine count and power, gear ratio, propeller (blades, diameter, pitch, cup), jack plate,
+ * colours. Live stats show the estimated top speed/rpm, prop match and capacity-plate warning.
+ */
+class BLUECOAST_API SBlueCoastGarage : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SBlueCoastGarage) {}
+		SLATE_ARGUMENT(TWeakObjectPtr<UBlueCoastGameInstance>, GameInstance)
+		/** Set in game: shows "Take this boat out", which respawns your boat with the build. */
+		SLATE_ARGUMENT(TWeakObjectPtr<ABlueCoastPlayerController>, Controller)
+		SLATE_EVENT(FOnClicked, OnBack)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs);
+
+private:
+	void Rebuild();
+	TSharedRef<SWidget> BuildContent();
+	FBoatLoadout* Sel() const;
+
+	TWeakObjectPtr<UBlueCoastGameInstance> GI;
+	TWeakObjectPtr<ABlueCoastPlayerController> PC;
+	FOnClicked OnBack;
+	TSharedPtr<SBox> Host;
 };
 
 /** Settings page (used by main and pause menus). */

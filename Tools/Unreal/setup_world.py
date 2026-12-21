@@ -83,6 +83,63 @@ elif os.path.exists(wav):
 else:
     log.append("engine sound WAV not found: " + wav)
 
+# Master paint material: hull gelcoat colour, accent, antifouling and prop finishes all use it (Color/Metallic/Roughness).
+if unreal.EditorAssetLibrary.does_asset_exist("/Game/Boats/M_BlueCoastPaint"):
+    log.append("kept existing paint material")
+else:
+    try:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_BlueCoastPaint", "/Game/Boats", unreal.Material, unreal.MaterialFactoryNew())
+        col = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -500, -200)
+        col.set_editor_property("parameter_name", "Color")
+        col.set_editor_property("default_value", unreal.LinearColor(0.8, 0.8, 0.8, 1.0))
+        met = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -500, 0)
+        met.set_editor_property("parameter_name", "Metallic")
+        met.set_editor_property("default_value", 0.0)
+        rough = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -500, 150)
+        rough.set_editor_property("parameter_name", "Roughness")
+        rough.set_editor_property("default_value", 0.2)
+        mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        mel.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
+        mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+        log.append("created paint material (hull colours, antifouling, prop finishes)")
+    except Exception as e:
+        log.append(f"could not create paint material: {e}")
+
+# Boat models (built by Tools/BoatFactory/export_game_boats.py)
+import glob
+content = unreal.Paths.project_content_dir()
+jobs = [(f, "/Game/Boats") for f in sorted(glob.glob(os.path.join(content, "Boats", "Source", "SM_*.fbx")))]
+jobs += [(f, "/Game/Boats/Props") for f in sorted(glob.glob(os.path.join(content, "Boats", "Props", "Source", "SM_*.fbx")))]
+imported = 0
+for fbx, dest in jobs:
+    name = os.path.splitext(os.path.basename(fbx))[0]
+    if unreal.EditorAssetLibrary.does_asset_exist(dest + "/" + name):
+        continue
+    opts = unreal.FbxImportUI()
+    opts.set_editor_property("import_mesh", True)
+    opts.set_editor_property("import_as_skeletal", False)
+    opts.set_editor_property("import_materials", True)
+    opts.set_editor_property("import_textures", True)
+    opts.set_editor_property("mesh_type_to_import", unreal.FBXImportType.FBXIT_STATIC_MESH)
+    sm = opts.static_mesh_import_data
+    sm.set_editor_property("combine_meshes", True)
+    sm.set_editor_property("auto_generate_collision", False)   # physics uses the boat's own body
+    try_set(sm, "build_nanite", True)
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", fbx)
+    task.set_editor_property("destination_path", dest)
+    task.set_editor_property("destination_name", name)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("save", True)
+    task.set_editor_property("options", opts)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    imported += 1
+log.append(f"imported {imported} boat and prop models" if imported else "boat and prop models already imported (or none found)")
+
 has_ocean = any(a.get_class().get_name() == "WaterBodyOcean" for a in existing)
 has_land = any(isinstance(a, unreal.LandscapeProxy) for a in existing)
 level.save_current_level()

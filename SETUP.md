@@ -72,7 +72,7 @@ The download is about 350 MB.
 ## 7. Run the one-click setup script
 
 1. Go to **Tools > Execute Python Script...** and pick `Blue-Coast-Boating-Sim/Tools/Unreal/setup_world.py`.
-2. The script adds the following, then saves the level and shows a checklist of what it did:
+2. The script adds the following (plus all 14 boat models, 10 prop models and the paint material), then saves the level and shows a checklist of what it did:
    - the sun, which the game moves with the time of day
    - sky atmosphere and volumetric clouds
    - real-time sky light and height fog
@@ -106,7 +106,8 @@ Everyone keeps their own garage, and other players see your boat exactly as you 
 | Throttle ahead / astern | W / S (stays put, stops at neutral) | RT / LT | Gas / brake pedal |
 | Steer | A / D | Left stick | Wheel |
 | Look around | Mouse | Right stick | - |
-| Camera (chase, helm, bow, water) | C | Y / Triangle | Button 1 |
+| Camera (chase, first person, bow, water) | C | Y / Triangle | Button 1 |
+| First person on / off | V | Right stick click | Button 3 |
 | Reset boat | R | View / Share | Button 2 |
 | Previous / next boat | Q / E | LB / RB | Button 5 / 6 |
 | Menu | Esc | Start / Options | Button 8 |
@@ -116,6 +117,20 @@ Everyone keeps their own garage, and other players see your boat exactly as you 
 **Wheel: pedals full range**.
 
 ## What's in this version
+
+- **14 real 3D boat models**, built by the boat factory, with spinning props and a driver's-eye first-person view.
+  Imported automatically by the setup script.
+- **Extreme garage** (main menu or Esc in game):
+  - any hull length from 2 to 45 m, with the 3D model, weight and handling scaling to match
+  - 1 to 6 engines from 2.5 to 5,000 hp each, plus gear ratio and jack plate
+  - 15 prop designs: utility, cruising, high-rake, holeshot, bass/bay, cleaver, offshore, lab-finished racing,
+    chopper, surface drive, duoprop, Bravo-style twin prop, kicker, high-thrust and weedless
+  - 13 materials and finishes: aluminium (black, grey, white, bare), stainless (polished, black, satin, gold),
+    nibral bronze, titanium (raw, blue) and composite (black, grey)
+  - prop diameter, pitch and blades, plus 7 antifouling paints and 14 hull and accent colours
+
+  Live stats show the estimated top speed and rpm, whether the prop is over- or under-propped, and a capacity-plate warning.
+  Pitch, diameter, blades and design really change the hole shot, rpm, top speed and grip when the prop surfaces.
 
 - The main menu, loading screen, garage, settings, and host/join screens.
 - Live weather, wind, waves and time of day, controlled by the host.
@@ -128,8 +143,8 @@ Everyone keeps their own garage, and other players see your boat exactly as you 
 
 ## Not finished yet (next steps)
 
-- Real 3D boat and motor models in the game. Boats are still placeholder boxes;
-  the Blender boat factory makes the models, and importing them is next.
+- More hull builders. Every model currently uses the centre-console layout, at each boat's own size and power.
+- If boats look backwards after import, add `MeshYawDeg=180` under `[/Script/BlueCoast.BoatPawn]` in `Config/DefaultGame.ini`.
 - Hull shape families (catamaran, stepped, pad-V, flat jon boat) with their own physics.
 - Per-engine sounds in the game. One engine loop is used for now; the full synthesised set is in `Previews/audio`.
 - In-game wake and spray: GPU wave simulation plus Niagara.

@@ -5,6 +5,7 @@
 #include "InputActionValue.h"
 #include "BoatCatalog.h"
 #include "BlueCoastTypes.h"
+#include "BoatTuning.h"
 #include "BoatPawn.generated.h"
 
 class UStaticMeshComponent;
@@ -23,6 +24,7 @@ UENUM(BlueprintType)
 enum class EBoatCameraMode : uint8
 {
 	Chase,
+	/** First person: the driver's eyes at the helm (head sways with the boat, horizon partly stabilised). */
 	Helm,
 	Bow,
 	WaterLevel
@@ -35,7 +37,7 @@ enum class EBoatCameraMode : uint8
  *  - planing lift and bow rise,
  *  - propeller (or jet) thrust at the stern, vectored by the steering angle.
  */
-UCLASS()
+UCLASS(Config = Game)
 class BLUECOAST_API ABoatPawn : public APawn
 {
 	GENERATED_BODY()
@@ -66,6 +68,8 @@ public:
 	float GetThrottle() const { return Throttle; }
 	float GetSteer() const { return Steer; }
 	EBoatCameraMode GetCameraMode() const { return CameraMode; }
+	const FBoatTuning& GetTuning() const { return Tuning; }
+	float GetPropRPM() const { return EngineRPM / FMath::Max(Tuning.GearRatio, 1.0f); }
 	bool HasWaterBody() const { return WaterBody.IsValid(); }
 	float GetSubmergedFraction() const { return SubmergedFraction; }
 
@@ -91,6 +95,9 @@ protected:
 
 	/** Air drag area factor: frontal area (m^2) per metre of beam times hull height above water. */
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float WindageCoefficient = 0.9f;
+
+	/** Yaw applied to imported boat meshes. Set MeshYawDeg=180 under [/Script/BlueCoast.BoatPawn] in DefaultGame.ini if boats look backwards. */
+	UPROPERTY(Config, EditAnywhere, Category = "Boat") float MeshYawDeg = 0.0f;
 
 	/** Used when the boat spec has no EngineSoundPath. Should be a looping engine sound. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boat") TObjectPtr<USoundBase> DefaultEngineSound;
@@ -122,6 +129,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelThrottleAxis = TEXT("GenericUSBController_Axis2");
 	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelReverseAxis = TEXT("GenericUSBController_Axis3");
 	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelCameraButton = TEXT("GenericUSBController_Button1");
+	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelFirstPersonButton = TEXT("GenericUSBController_Button3");
 	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelResetButton = TEXT("GenericUSBController_Button2");
 	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelPrevBoatButton = TEXT("GenericUSBController_Button5");
 	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelNextBoatButton = TEXT("GenericUSBController_Button6");
@@ -136,6 +144,14 @@ private:
 	void DoResetBoat();
 	void ApplyLoadoutVisuals();
 	void ApplyWind();
+
+	/** Stock boat + loadout -> Spec and Tuning (length, power, prop). */
+	void RebuildSpec();
+	/** Re-applies everything after the boat or loadout changed (also on clients when it replicates). */
+	void RefreshBoat();
+	void BuildProps();
+	void UpdateProps(float Dt);
+	void OnFirstPerson(const FInputActionValue& V);
 
 	void ApplySpecToComponents();
 	void ApplyPhysicsSetup();
@@ -187,6 +203,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Look;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_LookStick;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_CycleCamera;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_FirstPerson;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_NextBoat;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_PrevBoat;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ResetBoat;
@@ -196,6 +213,13 @@ private:
 	TWeakObjectPtr<UWaterBodyComponent> WaterBody;
 
 	FBoatSpec Spec;
+	FBoatTuning Tuning;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> PropComps;
+	float PropAngle = 0.0f;
+	int32 PropsPerEngine = 1;
+	// first-person head motion
+	FVector PrevVelocity = FVector::ZeroVector;
+	FVector HeadOffset = FVector::ZeroVector;
 	FVector HalfExtent = FVector(350.0, 125.0, 65.0); // cm, body-local
 	TArray<FVector> Pontoons; // local space
 
