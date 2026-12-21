@@ -4,6 +4,8 @@
 #include "BlueCoastGameMode.h"
 #include "BlueCoastGameState.h"
 #include "BoatPawn.h"
+#include "BlueCoastShowroom.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
@@ -39,6 +41,10 @@ void ABlueCoastPlayerController::BeginPlay()
 void ABlueCoastPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
 	CloseMenus();
+	if (Showroom.IsValid())
+	{
+		Showroom->Destroy();
+	}
 	Super::EndPlay(Reason);
 }
 
@@ -93,6 +99,47 @@ void ABlueCoastPlayerController::ShowMainMenu()
 {
 	TWeakObjectPtr<UBlueCoastGameInstance> GI = GetGameInstance<UBlueCoastGameInstance>();
 	OpenWidget(SNew(SBlueCoastMainMenu).GameInstance(GI).Controller(this), false);
+	EnterShowroom();
+}
+
+void ABlueCoastPlayerController::EnterShowroom()
+{
+	if (!IsLocalController() || !GetWorld())
+	{
+		return;
+	}
+	if (!Showroom.IsValid())
+	{
+		FActorSpawnParameters P;
+		P.Owner = this;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Showroom = GetWorld()->SpawnActor<ABlueCoastShowroom>(ABlueCoastShowroom::StaticClass(), ABlueCoastShowroom::StageLocation(), FRotator::ZeroRotator, P);
+	}
+	if (Showroom.IsValid())
+	{
+		SetViewTarget(Showroom.Get());
+		if (PlayerCameraManager)
+		{
+			PlayerCameraManager->StartCameraFade(1.0f, 0.0f, 0.8f, FLinearColor::Black, false, false);
+		}
+	}
+}
+
+void ABlueCoastPlayerController::ExitShowroom()
+{
+	if (Showroom.IsValid())
+	{
+		Showroom->Destroy();
+	}
+	Showroom.Reset();
+	if (GetPawn())
+	{
+		SetViewTarget(GetPawn());
+	}
+	if (PlayerCameraManager)
+	{
+		PlayerCameraManager->StartCameraFade(1.0f, 0.0f, 0.6f, FLinearColor::Black, false, false);
+	}
 }
 
 void ABlueCoastPlayerController::TogglePauseMenu()
@@ -121,6 +168,10 @@ void ABlueCoastPlayerController::CloseMenus()
 	}
 	MenuContainer.Reset();
 	MenuWidget.Reset();
+	if (Showroom.IsValid())
+	{
+		ExitShowroom();
+	}
 	if (IsLocalController())
 	{
 		SetInputMode(FInputModeGameOnly());
@@ -135,11 +186,19 @@ void ABlueCoastPlayerController::CloseMenus()
 void ABlueCoastPlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
+	if (Showroom.IsValid())
+	{
+		SetViewTarget(Showroom.Get()); // stay in the studio while a menu shows it
+	}
 }
 
 void ABlueCoastPlayerController::AcknowledgePossession(APawn* P)
 {
 	Super::AcknowledgePossession(P);
+	if (Showroom.IsValid())
+	{
+		SetViewTarget(Showroom.Get());
+	}
 	// First boat after joining: tell the server what we brought from our garage (once).
 	if (!bLoadoutSent)
 	{

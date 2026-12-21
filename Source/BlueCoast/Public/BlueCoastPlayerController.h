@@ -31,6 +31,13 @@ public:
 	void CloseMenus();
 	bool IsMenuOpen() const { return MenuWidget.IsValid(); }
 
+	/** Cut to the garage studio (turntable with your selected boat), fading in from black. */
+	void EnterShowroom();
+	/** Back to your boat's camera. */
+	void ExitShowroom();
+	bool IsInShowroom() const { return Showroom.IsValid(); }
+	class ABlueCoastShowroom* GetShowroom() const { return Showroom.Get(); }
+
 	/** Bring garage boat #Index: sent to the server, which respawns your boat with that loadout. */
 	void SelectGarageBoat(int32 Index);
 
@@ -50,4 +57,5 @@ private:
 	TSharedPtr<SWidget> MenuWidget;
 	TSharedPtr<SWidget> MenuContainer;
 	bool bLoadoutSent = false;
+	TWeakObjectPtr<class ABlueCoastShowroom> Showroom;
 };

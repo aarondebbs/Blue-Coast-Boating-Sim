@@ -23,7 +23,10 @@ public:
 
 private:
 	FText GetTip() const;
+	double Elapsed() const { return FPlatformTime::Seconds() - StartTime; }
 	TArray<FText> Tips;
+	/** Splash pictures (Content/Splash/*.png, staged as loose files), slowly panned and zoomed. */
+	TArray<TSharedPtr<struct FSlateBrush>> Slides;
 	double StartTime = 0.0;
 };
 
@@ -38,13 +41,17 @@ namespace BlueCoastUI
 	TSharedRef<SWidget> BoolRow(const FText& Label, TAttribute<bool> Value, TFunction<void(bool)> OnChanged);
 	TSharedRef<SWidget> CycleRow(const FText& Label, TAttribute<FText> Value, FOnClicked OnPrev, FOnClicked OnNext);
 	TSharedRef<SWidget> TextRow(const FText& Label, const FString& Initial, TFunction<void(const FString&)> OnCommitted, TSharedPtr<SEditableTextBox>* OutBox = nullptr);
+	/** Big menu tile (title + one line), highlighted when focused by gamepad or mouse. */
+	TSharedRef<SWidget> Tile(const FText& Title, const FText& Desc, FOnClicked OnClicked);
 	FText WeatherName(EWeatherPreset W);
+	/** Gives gamepad/keyboard focus to the first focusable widget inside Root, after it is on screen. */
+	void FocusFirstIn(TSharedRef<SWidget> Owner, TSharedPtr<SWidget> Root);
 }
 
 /**
  * Main menu: Free Roam (offline), Host Server (server settings incl. weather/wind/waves/time), Join (IP),
  * Garage (pick the boat you bring), Settings (graphics/audio/controls/wheel), Quit.
- * Shown on top of the live world at startup, so the background is the actual sea.
+ * Full-screen scene: the garage studio with your boat on the turntable behind big tiles. Gamepad: D-pad/stick move, A select, B back.
  */
 class BLUECOAST_API SBlueCoastMainMenu : public SCompoundWidget
 {
@@ -56,6 +63,7 @@ public:
 
 	void Construct(const FArguments& InArgs);
 	virtual bool SupportsKeyboardFocus() const override { return true; }
+	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 
 private:
 	TSharedRef<SWidget> BuildHome();
@@ -67,6 +75,7 @@ private:
 	TWeakObjectPtr<UBlueCoastGameInstance> GI;
 	TWeakObjectPtr<ABlueCoastPlayerController> PC;
 	TSharedPtr<SWidgetSwitcher> Switcher;
+	TArray<TSharedPtr<SWidget>> Pages;
 	FString JoinAddress;
 };
 
@@ -80,15 +89,20 @@ class BLUECOAST_API SBlueCoastGarage : public SCompoundWidget
 public:
 	SLATE_BEGIN_ARGS(SBlueCoastGarage) {}
 		SLATE_ARGUMENT(TWeakObjectPtr<UBlueCoastGameInstance>, GameInstance)
-		/** Set in game: shows "Take this boat out", which respawns your boat with the build. */
+		/** The local controller: turns the studio turntable; in game also "Take this boat out". */
 		SLATE_ARGUMENT(TWeakObjectPtr<ABlueCoastPlayerController>, Controller)
+		SLATE_ARGUMENT(bool, InGame)
 		SLATE_EVENT(FOnClicked, OnBack)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 
 private:
 	void Rebuild();
+	void SetTab(int32 NewTab);
+	TSharedRef<SWidget> BuildTab();
+	TSharedRef<SWidget> BuildStats();
 	TSharedRef<SWidget> BuildContent();
 	FBoatLoadout* Sel() const;
 
@@ -96,6 +110,9 @@ private:
 	TWeakObjectPtr<ABlueCoastPlayerController> PC;
 	FOnClicked OnBack;
 	TSharedPtr<SBox> Host;
+	TSharedPtr<SBox> TabHost;
+	int32 Tab = 0;
+	bool bInGame = false;
 };
 
 /** Settings page (used by main and pause menus). */
@@ -140,11 +157,13 @@ public:
 
 	void Construct(const FArguments& InArgs);
 	virtual bool SupportsKeyboardFocus() const override { return true; }
+	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 
 private:
 	FReply Show(int32 Page);
 	TWeakObjectPtr<UBlueCoastGameInstance> GI;
 	TWeakObjectPtr<ABlueCoastPlayerController> PC;
 	TSharedPtr<SWidgetSwitcher> Switcher;
+	TArray<TSharedPtr<SWidget>> Pages;
 	FBlueCoastEnvironment LiveEnv;
 };

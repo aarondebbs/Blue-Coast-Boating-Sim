@@ -3,18 +3,24 @@
 #include "BlueCoastGameInstance.h"
 #include "BlueCoastGameState.h"
 #include "BlueCoastPlayerController.h"
+#include "BlueCoastShowroom.h"
 #include "BoatCatalog.h"
 #include "BoatTuning.h"
+#include "Brushes/SlateImageBrush.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerState.h"
+#include "HAL/FileManager.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Misc/Paths.h"
 #include "Styling/CoreStyle.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Images/SThrobber.h"
 #include "Widgets/Input/SButton.h"
-#include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
-#include "Widgets/Input/SSpinBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SSpacer.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
@@ -29,6 +35,7 @@ namespace
 	const FLinearColor PanelColor(0.0f, 0.02f, 0.05f, 0.82f);
 	const FLinearColor Accent(0.1f, 0.65f, 0.95f, 1.0f);
 	const FLinearColor TextColor(0.92f, 0.95f, 0.98f, 1.0f);
+	const FLinearColor DimText(0.6f, 0.7f, 0.8f, 1.0f);
 
 	const FSlateBrush* White() { return FCoreStyle::Get().GetBrush("WhiteBrush"); }
 
@@ -42,7 +49,127 @@ namespace
 				]
 			];
 	}
+
+	bool IsBackKey(const FKey& K)
+	{
+		return K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || K == EKeys::BackSpace;
+	}
+
+	TSharedPtr<SWidget> FindFocusable(const TSharedRef<SWidget>& W)
+	{
+		if (!W->GetVisibility().IsVisible() || !W->IsEnabled())
+		{
+			return nullptr;
+		}
+		if (W->SupportsKeyboardFocus())
+		{
+			return W;
+		}
+		if (FChildren* C = W->GetChildren())
+		{
+			for (int32 i = 0; i < C->Num(); ++i)
+			{
+				if (TSharedPtr<SWidget> F = FindFocusable(C->GetChildAt(i)))
+				{
+					return F;
+				}
+			}
+		}
+		return nullptr;
+	}
 }
+
+/**
+ * One settings row for keyboard, mouse, gamepad and wheel: label on the left, < value > on the right.
+ * The whole row takes focus; D-pad / arrow keys left-right change the value (hold to go faster), A / Enter steps forward.
+ */
+class SBlueCoastStepper : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SBlueCoastStepper) {}
+		SLATE_ATTRIBUTE(FText, Label)
+		SLATE_ATTRIBUTE(FText, Value)
+		/** Direction (-1/+1) and how many repeats in a row (for acceleration). */
+		SLATE_ARGUMENT(TFunction<void(int32, int32)>, OnStep)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs)
+	{
+		OnStep = InArgs._OnStep;
+		ChildSlot
+		[
+			SNew(SBorder).BorderImage(White()).Padding(FMargin(10, 3))
+			.BorderBackgroundColor_Lambda([this]() { return FSlateColor(HasAnyUserFocus().IsSet() ? FLinearColor(0.1f, 0.5f, 0.85f, 0.45f) : FLinearColor(1.0f, 1.0f, 1.0f, 0.03f)); })
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(0.45f).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Text(InArgs._Label).Font(BlueCoastUI::Font(14)).ColorAndOpacity(FSlateColor(TextColor)).AutoWrapText(true)
+				]
+				+ SHorizontalBox::Slot().FillWidth(0.55f).VAlign(VAlign_Center)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton).IsFocusable(false).OnClicked_Lambda([this]() { Step(-1, 0); return FReply::Handled(); })
+						[SNew(STextBlock).Text(FText::FromString(TEXT(" < "))).Font(BlueCoastUI::Font(14, true))]
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+					[
+						SNew(STextBlock).Text(InArgs._Value).Font(BlueCoastUI::Font(14, true)).ColorAndOpacity(FSlateColor(TextColor))
+					]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton).IsFocusable(false).OnClicked_Lambda([this]() { Step(1, 0); return FReply::Handled(); })
+						[SNew(STextBlock).Text(FText::FromString(TEXT(" > "))).Font(BlueCoastUI::Font(14, true))]
+					]
+				]
+			]
+		];
+	}
+
+	virtual bool SupportsKeyboardFocus() const override { return true; }
+
+	virtual FNavigationReply OnNavigation(const FGeometry& Geometry, const FNavigationEvent& Event) override
+	{
+		const EUINavigation Nav = Event.GetNavigationType();
+		if (Nav == EUINavigation::Left || Nav == EUINavigation::Right)
+		{
+			Repeats = Event.IsRepeat() ? Repeats + 1 : 0;
+			Step(Nav == EUINavigation::Right ? 1 : -1, Repeats);
+			return FNavigationReply::Stop();
+		}
+		return SCompoundWidget::OnNavigation(Geometry, Event);
+	}
+
+	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override
+	{
+		const FKey K = Event.GetKey();
+		if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom)
+		{
+			Step(1, 0);
+			return FReply::Handled();
+		}
+		return SCompoundWidget::OnKeyDown(Geometry, Event);
+	}
+
+	virtual FReply OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override
+	{
+		return FReply::Handled().SetUserFocus(AsShared(), EFocusCause::Mouse);
+	}
+
+private:
+	void Step(int32 Dir, int32 Repeat)
+	{
+		if (OnStep)
+		{
+			OnStep(Dir, Repeat);
+		}
+	}
+
+	TFunction<void(int32, int32)> OnStep;
+	int32 Repeats = 0;
+};
 
 // ------------------------------------------------------------------ shared widgets
 
@@ -65,75 +192,163 @@ FText BlueCoastUI::WeatherName(EWeatherPreset W)
 	return FText::GetEmpty();
 }
 
+void BlueCoastUI::FocusFirstIn(TSharedRef<SWidget> Owner, TSharedPtr<SWidget> Root)
+{
+	if (!Root.IsValid())
+	{
+		return;
+	}
+	TWeakPtr<SWidget> WeakRoot = Root;
+	// Wait one frame so the widgets are on screen (Slate can only focus widgets it has laid out).
+	Owner->RegisterActiveTimer(0.0f, FWidgetActiveTimerDelegate::CreateLambda([WeakRoot](double, float)
+	{
+		if (TSharedPtr<SWidget> R = WeakRoot.Pin())
+		{
+			if (TSharedPtr<SWidget> F = FindFocusable(R.ToSharedRef()))
+			{
+				if (FSlateApplication::IsInitialized())
+				{
+					FSlateApplication::Get().SetAllUserFocus(F, EFocusCause::Navigation);
+				}
+			}
+		}
+		return EActiveTimerReturnType::Stop;
+	}));
+}
+
 TSharedRef<SWidget> BlueCoastUI::Title(const FText& Text)
 {
 	return SNew(STextBlock).Text(Text).Font(Font(30, true)).ColorAndOpacity(FSlateColor(Accent));
+}
+
+namespace
+{
+	/** A button that lights up in the accent colour while it has gamepad/keyboard focus or the mouse is over it. */
+	TSharedRef<SButton> FocusButton(FOnClicked OnClicked, TSharedRef<SWidget> Content)
+	{
+		TSharedRef<SButton> Btn = SNew(SButton).OnClicked(OnClicked).HAlign(HAlign_Center).VAlign(VAlign_Center).IsFocusable(true)
+			[
+				Content
+			];
+		TWeakPtr<SButton> WeakBtn = Btn;
+		Btn->SetBorderBackgroundColor(TAttribute<FSlateColor>::CreateLambda([WeakBtn]()
+		{
+			const TSharedPtr<SButton> B = WeakBtn.Pin();
+			const bool bHot = B.IsValid() && (B->HasAnyUserFocus().IsSet() || B->IsHovered());
+			return FSlateColor(bHot ? Accent : FLinearColor(0.25f, 0.3f, 0.36f, 1.0f));
+		}));
+		return Btn;
+	}
 }
 
 TSharedRef<SWidget> BlueCoastUI::MenuButton(const FText& Text, FOnClicked OnClicked)
 {
 	return SNew(SBox).HeightOverride(52.0f).Padding(FMargin(0, 4))
 		[
-			SNew(SButton).OnClicked(OnClicked).HAlign(HAlign_Center).VAlign(VAlign_Center).IsFocusable(true)
-			[
-				SNew(STextBlock).Text(Text).Font(Font(18, true))
-			]
+			FocusButton(OnClicked, SNew(STextBlock).Text(Text).Font(Font(18, true)))
+		];
+}
+
+TSharedRef<SWidget> BlueCoastUI::Tile(const FText& TitleText, const FText& Desc, FOnClicked OnClicked)
+{
+	return SNew(SBox).WidthOverride(240.0f).HeightOverride(140.0f).Padding(6.0f)
+		[
+			FocusButton(OnClicked,
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					SNew(STextBlock).Text(TitleText).Font(Font(20, true)).ColorAndOpacity(FSlateColor(FLinearColor::White))
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(4, 8, 4, 0)
+				[
+					SNew(STextBlock).Text(Desc).Font(Font(11)).AutoWrapText(true).Justification(ETextJustify::Center)
+					.ColorAndOpacity(FSlateColor(FLinearColor(0.9f, 0.95f, 1.0f, 0.85f)))
+				])
 		];
 }
 
 static TSharedRef<SWidget> LabelledRow(const FText& Label, TSharedRef<SWidget> Control)
 {
-	return SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().FillWidth(0.45f).VAlign(VAlign_Center).Padding(0, 4)
+	return SNew(SBox).Padding(FMargin(0, 2))
 		[
-			SNew(STextBlock).Text(Label).Font(BlueCoastUI::Font(14)).ColorAndOpacity(FSlateColor(TextColor))
-		]
-		+ SHorizontalBox::Slot().FillWidth(0.55f).VAlign(VAlign_Center).Padding(0, 4)
-		[
-			Control
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(0.45f).VAlign(VAlign_Center).Padding(10, 4, 0, 4)
+			[
+				SNew(STextBlock).Text(Label).Font(BlueCoastUI::Font(14)).ColorAndOpacity(FSlateColor(TextColor))
+			]
+			+ SHorizontalBox::Slot().FillWidth(0.55f).VAlign(VAlign_Center).Padding(0, 4)
+			[
+				Control
+			]
 		];
+}
+
+static FString FormatStep(float V, float Step)
+{
+	return Step < 0.1f ? FString::Printf(TEXT("%.2f"), V) : Step < 1.0f ? FString::Printf(TEXT("%.1f"), V) : FString::Printf(TEXT("%.0f"), V);
+}
+
+static float Acceleration(int32 Repeat)
+{
+	return Repeat > 30 ? 20.0f : Repeat > 12 ? 5.0f : Repeat > 4 ? 2.0f : 1.0f;
 }
 
 TSharedRef<SWidget> BlueCoastUI::FloatRow(const FText& Label, TAttribute<float> Value, TFunction<void(float)> OnChanged, float Min, float Max, float Step, const FText& Suffix)
 {
-	return LabelledRow(Label,
-		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().FillWidth(1.0f)
+	return SNew(SBox).Padding(FMargin(0, 2))
 		[
-			SNew(SSpinBox<float>).MinValue(Min).MaxValue(Max).Delta(Step).Value(Value)
-			.OnValueChanged_Lambda([OnChanged](float V) { OnChanged(V); })
-		]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)
-		[
-			SNew(STextBlock).Text(Suffix).Font(Font(13))
-		]);
+			SNew(SBlueCoastStepper).Label(Label)
+			.Value_Lambda([Value, Step, Suffix]()
+			{
+				return FText::FromString(FormatStep(Value.Get(), Step) + (Suffix.IsEmpty() ? FString() : TEXT(" ") + Suffix.ToString()));
+			})
+			.OnStep([Value, OnChanged, Min, Max, Step](int32 Dir, int32 Repeat)
+			{
+				float V = Value.Get() + Dir * Step * Acceleration(Repeat);
+				V = FMath::GridSnap(V, Step);
+				OnChanged(FMath::Clamp(V, Min, Max));
+			})
+		];
 }
 
 TSharedRef<SWidget> BlueCoastUI::IntRow(const FText& Label, TAttribute<int32> Value, TFunction<void(int32)> OnChanged, int32 Min, int32 Max)
 {
-	return LabelledRow(Label,
-		SNew(SSpinBox<int32>).MinValue(Min).MaxValue(Max).Delta(1).Value(Value)
-		.OnValueChanged_Lambda([OnChanged](int32 V) { OnChanged(V); }));
+	return SNew(SBox).Padding(FMargin(0, 2))
+		[
+			SNew(SBlueCoastStepper).Label(Label)
+			.Value_Lambda([Value]() { return FText::AsNumber(Value.Get()); })
+			.OnStep([Value, OnChanged, Min, Max](int32 Dir, int32 Repeat)
+			{
+				const int32 Delta = Dir * FMath::RoundToInt(Acceleration(Repeat) > 2.0f ? 2.0f : 1.0f);
+				OnChanged(FMath::Clamp(Value.Get() + Delta, Min, Max));
+			})
+		];
 }
 
 TSharedRef<SWidget> BlueCoastUI::BoolRow(const FText& Label, TAttribute<bool> Value, TFunction<void(bool)> OnChanged)
 {
-	return LabelledRow(Label,
-		SNew(SCheckBox)
-		.IsChecked_Lambda([Value]() { return Value.Get() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-		.OnCheckStateChanged_Lambda([OnChanged](ECheckBoxState S) { OnChanged(S == ECheckBoxState::Checked); }));
+	return SNew(SBox).Padding(FMargin(0, 2))
+		[
+			SNew(SBlueCoastStepper).Label(Label)
+			.Value_Lambda([Value]() { return Value.Get() ? LOCTEXT("On", "ON") : LOCTEXT("Off", "OFF"); })
+			.OnStep([Value, OnChanged](int32, int32 Repeat) { if (Repeat == 0) { OnChanged(!Value.Get()); } })
+		];
 }
 
 TSharedRef<SWidget> BlueCoastUI::CycleRow(const FText& Label, TAttribute<FText> Value, FOnClicked OnPrev, FOnClicked OnNext)
 {
-	return LabelledRow(Label,
-		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(LOCTEXT("Prev", "<")).OnClicked(OnPrev)]
-		+ SHorizontalBox::Slot().FillWidth(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+	return SNew(SBox).Padding(FMargin(0, 2))
 		[
-			SNew(STextBlock).Text(Value).Font(Font(14, true))
-		]
-		+ SHorizontalBox::Slot().AutoWidth()[SNew(SButton).Text(LOCTEXT("Next", ">")).OnClicked(OnNext)]);
+			SNew(SBlueCoastStepper).Label(Label).Value(Value)
+			.OnStep([OnPrev, OnNext](int32 Dir, int32 Repeat)
+			{
+				if (Repeat % 3 != 0)
+				{
+					return; // held: step every third repeat so lists don't fly past
+				}
+				if (Dir < 0) { OnPrev.ExecuteIfBound(); } else { OnNext.ExecuteIfBound(); }
+			})
+		];
 }
 
 TSharedRef<SWidget> BlueCoastUI::TextRow(const FText& Label, const FString& Initial, TFunction<void(const FString&)> OnCommitted, TSharedPtr<SEditableTextBox>* OutBox)
@@ -161,31 +376,102 @@ void SBlueCoastLoadingScreen::Construct(const FArguments& InArgs)
 		LOCTEXT("Tip5", "Over the capacity plate? Reinforce the transom, add a bracket, or switch the server to Unrestricted builds."),
 		LOCTEXT("Tip6", "Head sea: trim down and slow down. Following sea: trim up slightly and watch for stuffing the bow."),
 		LOCTEXT("Tip7", "Hosting? Forward UDP port 7777 on your router and give friends your public IP."),
+		LOCTEXT("Tip8", "Shift into gear at idle: a clunk is healthy, a grind means the revs are too high."),
 	};
+
+	// Splash pictures: loose PNG files in Content/Splash (staged with the game, see DefaultGame.ini).
+	TArray<FString> Files;
+	const FString Dir = FPaths::ProjectContentDir() / TEXT("Splash");
+	IFileManager::Get().FindFiles(Files, *(Dir / TEXT("*.png")), true, false);
+	Files.Sort();
+	for (const FString& F : Files)
+	{
+		Slides.Add(MakeShared<FSlateImageBrush>(FName(*(Dir / F)), FVector2D(1920.0f, 1080.0f)));
+	}
+
+	TSharedRef<SOverlay> Back = SNew(SOverlay)
+		+ SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.0f, 0.03f, 0.07f, 1.0f))];
+	const int32 N = Slides.Num();
+	for (int32 i = 0; i < N; ++i)
+	{
+		const FSlateBrush* Brush = Slides[i].Get();
+		// Each picture shows for 7 s with a 1.5 s cross-fade, slowly zooming and drifting (Ken Burns).
+		Back->AddSlot()
+		[
+			SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)
+			[
+				SNew(SScaleBox).Stretch(EStretch::ScaleToFill)
+				.RenderTransformPivot(FVector2D(0.5f, 0.5f))
+				.RenderTransform_Lambda([this, i, N]()
+				{
+					const double T = FMath::Fmod(Elapsed() + (N - i) * 7.0, N * 7.0);
+					const float Zoom = 1.04f + 0.08f * static_cast<float>(T / (N * 7.0));
+					const float Dir = (i % 2 == 0) ? 1.0f : -1.0f;
+					return TOptional<FSlateRenderTransform>(FSlateRenderTransform(FScale2D(Zoom), FVector2D(Dir * 30.0f * static_cast<float>(T / (N * 7.0)), 0.0f)));
+				})
+				[
+					SNew(SImage).Image(Brush)
+					.ColorAndOpacity_Lambda([this, i, N]()
+					{
+						const double Cycle = N * 7.0;
+						const double T = FMath::Fmod(Elapsed(), Cycle);
+						const double Start = i * 7.0;
+						double Local = T - Start;
+						if (Local < -1.5) { Local += Cycle; }
+						float A = 0.0f;
+						if (N == 1) { A = 1.0f; }
+						else if (Local >= -1.5 && Local < 0.0) { A = static_cast<float>(1.0 + Local / 1.5); }
+						else if (Local >= 0.0 && Local < 7.0) { A = 1.0f; }
+						return FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, FMath::Clamp(A, 0.0f, 1.0f)));
+					})
+				]
+			]
+		];
+	}
+
 	ChildSlot
 	[
-		SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.0f, 0.03f, 0.07f, 1.0f))
+		SNew(SOverlay)
+		+ SOverlay::Slot()[Back]
+		// darken the bottom for the text
+		+ SOverlay::Slot().VAlign(VAlign_Bottom)
+		[
+			SNew(SBox).HeightOverride(260.0f)
+			[
+				SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.55f))
+			]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(70, 0, 70, 50)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().FillHeight(1.0f)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STextBlock).Text(LOCTEXT("Game", "BLUE COAST")).Font(BlueCoastUI::Font(64, true)).ColorAndOpacity(FSlateColor(Accent))
+				SNew(STextBlock).Text(LOCTEXT("Game", "BLUE COAST")).Font(BlueCoastUI::Font(54, true)).ColorAndOpacity(FSlateColor(FLinearColor::White))
 			]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 6)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 18)
 			[
-				SNew(STextBlock).Text(LOCTEXT("Sub", "Boating Simulator")).Font(BlueCoastUI::Font(22)).ColorAndOpacity(FSlateColor(TextColor))
+				SNew(STextBlock).Text(LOCTEXT("Sub", "Boating Simulator")).Font(BlueCoastUI::Font(18)).ColorAndOpacity(FSlateColor(Accent))
 			]
-			+ SVerticalBox::Slot().FillHeight(1.0f)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(40, 10)
+			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STextBlock).Text(this, &SBlueCoastLoadingScreen::GetTip).Font(BlueCoastUI::Font(16)).AutoWrapText(true)
-				.ColorAndOpacity(FSlateColor(TextColor))
+				SNew(SBox).WidthOverride(1100.0f)
+				[
+					SNew(STextBlock).Text(this, &SBlueCoastLoadingScreen::GetTip).Font(BlueCoastUI::Font(15)).AutoWrapText(true)
+					.ColorAndOpacity(FSlateColor(TextColor))
+				]
 			]
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 10, 0, 40)
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 70, 56)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 14, 0)
 			[
-				SNew(STextBlock).Text(FText::FromString(InArgs._Status.IsEmpty() ? TEXT("Loading the coast...") : InArgs._Status))
-				.Font(BlueCoastUI::Font(14)).ColorAndOpacity(FSlateColor(FLinearColor(0.6f, 0.7f, 0.8f)))
+				SNew(STextBlock).Text(FText::FromString(InArgs._Status.IsEmpty() ? TEXT("Loading the coast") : InArgs._Status))
+				.Font(BlueCoastUI::Font(14)).ColorAndOpacity(FSlateColor(DimText))
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SCircularThrobber).Radius(14.0f)
 			]
 		]
 	];
@@ -193,7 +479,7 @@ void SBlueCoastLoadingScreen::Construct(const FArguments& InArgs)
 
 FText SBlueCoastLoadingScreen::GetTip() const
 {
-	const int32 Idx = static_cast<int32>((FPlatformTime::Seconds() - StartTime) / 6.0) % FMath::Max(Tips.Num(), 1);
+	const int32 Idx = static_cast<int32>(Elapsed() / 7.0) % FMath::Max(Tips.Num(), 1);
 	return Tips.IsValidIndex(Idx) ? Tips[Idx] : FText::GetEmpty();
 }
 
@@ -224,7 +510,7 @@ void SBlueCoastEnvironment::Construct(const FArguments& InArgs)
 		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Waves", "Wave height (Hs)"), TAttribute<float>::CreateLambda([E]() { return E->WaveHeightM; }), [E, Notify](float V) { E->WaveHeightM = V; Notify(); }, 0.0f, 8.0f, 0.1f, LOCTEXT("m", "m"))]
 		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Time", "Time of day"), TAttribute<float>::CreateLambda([E]() { return E->TimeOfDayH; }), [E, Notify](float V) { E->TimeOfDayH = V; Notify(); }, 0.0f, 23.9f, 0.25f, LOCTEXT("h", "h"))]
 		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("TimeScale", "Time speed"), TAttribute<float>::CreateLambda([E]() { return E->TimeScale; }), [E, Notify](float V) { E->TimeScale = V; Notify(); }, 0.0f, 120.0f, 1.0f, LOCTEXT("x", "x real time"))]
-		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Fog", "Fog density"), TAttribute<float>::CreateLambda([E]() { return E->FogDensity; }), [E, Notify](float V) { E->FogDensity = V; Notify(); }, 0.0f, 1.0f, 0.01f, FText::GetEmpty())]
+		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("FogDensity", "Fog density"), TAttribute<float>::CreateLambda([E]() { return E->FogDensity; }), [E, Notify](float V) { E->FogDensity = V; Notify(); }, 0.0f, 1.0f, 0.01f, FText::GetEmpty())]
 		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("WaterTemp", "Water temperature"), TAttribute<float>::CreateLambda([E]() { return E->WaterTempC; }), [E, Notify](float V) { E->WaterTempC = V; Notify(); }, 0.0f, 32.0f, 0.5f, LOCTEXT("C", "C"))]
 		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::BoolRow(LOCTEXT("Salt", "Salt water (fouling grows faster)"), TAttribute<bool>::CreateLambda([E]() { return E->bSaltWater; }), [E, Notify](bool B) { E->bSaltWater = B; Notify(); })]
 	];
@@ -254,7 +540,9 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 
 	ChildSlot
 	[
-		SNew(SScrollBox)
+		SNew(SBox).MaxDesiredHeight(900.0f)
+		[
+		SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll)
 		+ SScrollBox::Slot()[BlueCoastUI::Title(LOCTEXT("Settings", "Settings"))]
 		+ SScrollBox::Slot().Padding(0, 10, 0, 0)[SNew(STextBlock).Text(LOCTEXT("Player", "PLAYER")).Font(BlueCoastUI::Font(14, true))]
 		+ SScrollBox::Slot()[BlueCoastUI::TextRow(LOCTEXT("Name", "Player name"), O() ? O()->PlayerName : FString(), [O](const FString& S) { if (FBlueCoastPlayerOptions* P = O()) P->PlayerName = S.Left(24); })]
@@ -278,6 +566,7 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("PedalRange", "Wheel: pedals full range (turn off if pedals only work from halfway)"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bWheelPedalFullRange; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bWheelPedalFullRange = B; })]
 		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("ManualGears", "Gears: separate shift buttons (off = single-lever control box, like most boats)"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bManualGears; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bManualGears = B; })]
 		+ SScrollBox::Slot().Padding(0, 16, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("Back", "Back"), FOnClicked::CreateLambda([W, Back = InArgs._OnBack]() { if (W.IsValid()) { W->ApplyOptions(); W->SaveAll(); } return Back.IsBound() ? Back.Execute() : FReply::Handled(); }))]
+		]
 	];
 }
 
@@ -288,59 +577,111 @@ void SBlueCoastMainMenu::Construct(const FArguments& InArgs)
 	GI = InArgs._GameInstance;
 	PC = InArgs._Controller;
 	JoinAddress = GI.IsValid() ? GI->GetOptions().LastJoinAddress : TEXT("127.0.0.1");
+	TWeakObjectPtr<UBlueCoastGameInstance> W = GI;
+
+	auto RightPanel = [](TSharedRef<SWidget> Content, float Width) -> TSharedRef<SWidget>
+	{
+		return SNew(SBox).HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(FMargin(60, 40))[Panel(Content, Width)];
+	};
+
+	Pages.Add(BuildHome());
+	Pages.Add(RightPanel(BuildHost(true), 720.0f));
+	Pages.Add(RightPanel(BuildHost(false), 720.0f));
+	Pages.Add(RightPanel(BuildJoin(), 620.0f));
+	Pages.Add(BuildGarage());
+	Pages.Add(RightPanel(SNew(SBlueCoastSettings).GameInstance(GI).OnBack(FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 0)), 760.0f));
+
+	TSharedRef<SWidgetSwitcher> Sw = SAssignNew(Switcher, SWidgetSwitcher);
+	for (const TSharedPtr<SWidget>& P : Pages)
+	{
+		Sw->AddSlot()[P.ToSharedRef()];
+	}
 
 	ChildSlot
 	[
 		SNew(SOverlay)
-		+ SOverlay::Slot()
+		// Title, top left (home page only: the garage uses the whole screen)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(70, 50)
 		[
-			SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0, 0, 0, 0.25f))
+			SNew(SVerticalBox)
+			.Visibility_Lambda([this]() { return Switcher.IsValid() && Switcher->GetActiveWidgetIndex() == 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(LOCTEXT("Logo", "BLUE COAST")).Font(BlueCoastUI::Font(72, true)).ColorAndOpacity(FSlateColor(FLinearColor::White))]
+			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(LOCTEXT("Tag", "BOATING SIMULATOR")).Font(BlueCoastUI::Font(20, true)).ColorAndOpacity(FSlateColor(Accent))]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 24, 0, 0)
+			[
+				SNew(STextBlock).Font(BlueCoastUI::Font(16)).ColorAndOpacity(FSlateColor(TextColor)).Text_Lambda([W]()
+				{
+					const FBoatLoadout* L = W.IsValid() ? W->GetSelectedLoadout() : nullptr;
+					return L ? FText::Format(LOCTEXT("YourBoat", "Your boat: {0}  ({1})"), FText::FromString(L->Nickname), UBoatCatalog::GetBoat(L->BoatIndex).DisplayName) : FText::GetEmpty();
+				})
+			]
 		]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(80, 40)
+		// dark strip behind the tiles
+		+ SOverlay::Slot().VAlign(VAlign_Bottom)
 		[
-			SAssignNew(Switcher, SWidgetSwitcher)
-			+ SWidgetSwitcher::Slot()[BuildHome()]
-			+ SWidgetSwitcher::Slot()[BuildHost(true)]
-			+ SWidgetSwitcher::Slot()[BuildHost(false)]
-			+ SWidgetSwitcher::Slot()[BuildJoin()]
-			+ SWidgetSwitcher::Slot()[BuildGarage()]
-			+ SWidgetSwitcher::Slot()[Panel(SNew(SBlueCoastSettings).GameInstance(GI).OnBack(FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 0)))]
+			SNew(SBox).HeightOverride(260.0f)
+			.Visibility_Lambda([this]() { return Switcher.IsValid() && Switcher->GetActiveWidgetIndex() == 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+			[
+				SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f))
+			]
+		]
+		+ SOverlay::Slot()[Sw]
+		// status line + controls hint
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(70, 0, 0, 18)
+		[
+			SNew(STextBlock).Font(BlueCoastUI::Font(13)).ColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.8f, 0.4f)))
+			.Text_Lambda([W]() { return W.IsValid() ? FText::FromString(W->StatusMessage) : FText::GetEmpty(); })
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 40, 18)
+		[
+			SNew(STextBlock).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(DimText))
+			.Text(LOCTEXT("Hints", "D-pad / stick / arrows: move     A / Enter: select     left-right: change value     B / Esc: back"))
 		]
 	];
+	BlueCoastUI::FocusFirstIn(AsShared(), Pages[0]);
 }
 
 FReply SBlueCoastMainMenu::Show(int32 Page)
 {
-	if (Switcher.IsValid())
+	if (Switcher.IsValid() && Pages.IsValidIndex(Page))
 	{
 		Switcher->SetActiveWidgetIndex(Page);
+		BlueCoastUI::FocusFirstIn(AsShared(), Pages[Page]);
 	}
 	return FReply::Handled();
 }
 
+FReply SBlueCoastMainMenu::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+	if (IsBackKey(Event.GetKey()) && Switcher.IsValid() && Switcher->GetActiveWidgetIndex() != 0)
+	{
+		if (GI.IsValid())
+		{
+			GI->ApplyOptions();
+			GI->SaveAll();
+		}
+		return Show(0);
+	}
+	return SCompoundWidget::OnKeyDown(Geometry, Event);
+}
+
 TSharedRef<SWidget> SBlueCoastMainMenu::BuildHome()
 {
-	TWeakObjectPtr<UBlueCoastGameInstance> W = GI;
 	TWeakObjectPtr<ABlueCoastPlayerController> P = PC;
-	return Panel(
-		SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(LOCTEXT("Logo", "BLUE COAST")).Font(BlueCoastUI::Font(48, true)).ColorAndOpacity(FSlateColor(Accent))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 20)[SNew(STextBlock).Text(LOCTEXT("Tag", "Boating Simulator - free roam sandbox")).Font(BlueCoastUI::Font(16)).ColorAndOpacity(FSlateColor(TextColor))]
-		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("FreeRoam", "Free Roam (offline)"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 1))]
-		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Host", "Host Multiplayer Server"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 2))]
-		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Join", "Join Server"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 3))]
-		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Garage", "Garage"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 4))]
-		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("SettingsBtn", "Settings"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 5))]
-		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Quit", "Quit"), FOnClicked::CreateLambda([P]()
-			{
-				if (P.IsValid()) { UKismetSystemLibrary::QuitGame(P.Get(), P.Get(), EQuitPreference::Quit, false); }
-				return FReply::Handled();
-			}))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)
+	return SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(40, 0, 40, 60))
 		[
-			SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.8f, 0.4f)))
-			.Text_Lambda([W]() { return W.IsValid() ? FText::FromString(W->StatusMessage) : FText::GetEmpty(); })
-		], 520.0f);
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()[BlueCoastUI::Tile(LOCTEXT("FreeRoam", "FREE ROAM"), LOCTEXT("FreeRoamD", "Explore the coast on your own"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 1))]
+			+ SHorizontalBox::Slot().AutoWidth()[BlueCoastUI::Tile(LOCTEXT("Host", "HOST"), LOCTEXT("HostD", "Start a server for friends"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 2))]
+			+ SHorizontalBox::Slot().AutoWidth()[BlueCoastUI::Tile(LOCTEXT("Join", "JOIN"), LOCTEXT("JoinD", "Connect to a friend's server"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 3))]
+			+ SHorizontalBox::Slot().AutoWidth()[BlueCoastUI::Tile(LOCTEXT("Garage", "GARAGE"), LOCTEXT("GarageD", "Pick, paint and power your boat"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 4))]
+			+ SHorizontalBox::Slot().AutoWidth()[BlueCoastUI::Tile(LOCTEXT("SettingsBtn", "SETTINGS"), LOCTEXT("SettingsD", "Graphics, sound, controls, wheel"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 5))]
+			+ SHorizontalBox::Slot().AutoWidth()[BlueCoastUI::Tile(LOCTEXT("Quit", "QUIT"), LOCTEXT("QuitD", "Back to the desktop"), FOnClicked::CreateLambda([P]()
+				{
+					if (P.IsValid()) { UKismetSystemLibrary::QuitGame(P.Get(), P.Get(), EQuitPreference::Quit, false); }
+					return FReply::Handled();
+				}))]
+		];
 }
 
 TSharedRef<SWidget> SBlueCoastMainMenu::BuildHost(bool bOffline)
@@ -350,6 +691,20 @@ TSharedRef<SWidget> SBlueCoastMainMenu::BuildHost(bool bOffline)
 	check(S);
 	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
 	Box->AddSlot().AutoHeight()[BlueCoastUI::Title(bOffline ? LOCTEXT("Offline", "Free Roam") : LOCTEXT("HostTitle", "Host Server"))];
+	// Start first, so A starts straight away; the conditions are below it.
+	Box->AddSlot().AutoHeight().Padding(0, 8, 0, 4)
+	[
+		BlueCoastUI::MenuButton(bOffline ? LOCTEXT("Start", "Start") : LOCTEXT("StartHost", "Start Server"),
+			FOnClicked::CreateLambda([W, bOffline]()
+			{
+				if (W.IsValid())
+				{
+					W->SaveAll();
+					bOffline ? W->PlayOffline(W->GetServerSettings()) : W->HostGame(W->GetServerSettings());
+				}
+				return FReply::Handled();
+			}))
+	];
 	if (!bOffline)
 	{
 		Box->AddSlot().AutoHeight()[BlueCoastUI::TextRow(LOCTEXT("SrvName", "Server name"), S->ServerName, [S](const FString& V) { S->ServerName = V.Left(40); })];
@@ -357,53 +712,37 @@ TSharedRef<SWidget> SBlueCoastMainMenu::BuildHost(bool bOffline)
 		Box->AddSlot().AutoHeight()[BlueCoastUI::BoolRow(LOCTEXT("Coll", "Boat-to-boat collisions"), TAttribute<bool>::CreateLambda([S]() { return S->bBoatCollisions; }), [S](bool B) { S->bBoatCollisions = B; })];
 		Box->AddSlot().AutoHeight()[BlueCoastUI::BoolRow(LOCTEXT("Names", "Show player names"), TAttribute<bool>::CreateLambda([S]() { return S->bShowPlayerNames; }), [S](bool B) { S->bShowPlayerNames = B; })];
 	}
-	Box->AddSlot().AutoHeight()[BlueCoastUI::BoolRow(LOCTEXT("Unres", "Allow unrestricted builds (over capacity plate)"), TAttribute<bool>::CreateLambda([S]() { return S->bAllowUnrestrictedBuilds; }), [S](bool B) { S->bAllowUnrestrictedBuilds = B; })];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::TextRow(LOCTEXT("Spawn", "Start location id (blank = first port)"), S->SpawnLocationId, [S](const FString& V) { S->SpawnLocationId = V; })];
-	Box->AddSlot().AutoHeight().Padding(0, 12, 0, 4)[SNew(STextBlock).Text(LOCTEXT("Cond", "CONDITIONS")).Font(BlueCoastUI::Font(14, true))];
+	Box->AddSlot().AutoHeight()[BlueCoastUI::BoolRow(LOCTEXT("Unres", "Allow builds over the capacity plate"), TAttribute<bool>::CreateLambda([S]() { return S->bAllowUnrestrictedBuilds; }), [S](bool B) { S->bAllowUnrestrictedBuilds = B; })];
+	Box->AddSlot().AutoHeight().Padding(0, 12, 0, 4)[SNew(STextBlock).Text(LOCTEXT("Cond", "WEATHER & SEA")).Font(BlueCoastUI::Font(14, true)).ColorAndOpacity(FSlateColor(Accent))];
 	Box->AddSlot().AutoHeight()[SNew(SBlueCoastEnvironment).Env(&S->Environment)];
 	if (!bOffline)
 	{
 		Box->AddSlot().AutoHeight().Padding(0, 8)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.85f, 1.0f)))
 			.Text(LOCTEXT("PortHelp", "Friends join with your public IP. Forward UDP port 7777 on your router to this PC (and allow the game through Windows Firewall)."))];
 	}
-	Box->AddSlot().AutoHeight().Padding(0, 10, 0, 0)
-	[
-		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)[BlueCoastUI::MenuButton(LOCTEXT("Back2", "Back"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 0))]
-		+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(6, 0, 0, 0)[BlueCoastUI::MenuButton(bOffline ? LOCTEXT("Start", "Start") : LOCTEXT("StartHost", "Start Server"),
-			FOnClicked::CreateLambda([W, bOffline]()
-			{
-				if (W.IsValid())
-				{
-					bOffline ? W->PlayOffline(W->GetServerSettings()) : W->HostGame(W->GetServerSettings());
-				}
-				return FReply::Handled();
-			}))]
-	];
-	return Panel(SNew(SScrollBox) + SScrollBox::Slot()[Box]);
+	Box->AddSlot().AutoHeight().Padding(0, 6, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("Back2", "Back"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 0))];
+	return SNew(SBox).MaxDesiredHeight(900.0f)
+		[
+			SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll) + SScrollBox::Slot()[Box]
+		];
 }
 
 TSharedRef<SWidget> SBlueCoastMainMenu::BuildJoin()
 {
 	TWeakObjectPtr<UBlueCoastGameInstance> W = GI;
-	return Panel(
-		SNew(SVerticalBox)
+	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::Title(LOCTEXT("JoinTitle", "Join Server"))]
 		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::TextRow(LOCTEXT("Addr", "Host IP (or IP:port)"), JoinAddress, [this](const FString& V) { JoinAddress = V; })]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.85f, 1.0f)))
 			.Text(LOCTEXT("JoinHelp", "Your selected garage boat comes with you; other players see your exact build."))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)[BlueCoastUI::MenuButton(LOCTEXT("Back3", "Back"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 0))]
-			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(6, 0, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("Connect", "Connect"),
-				FOnClicked::CreateLambda([this, W]() { if (W.IsValid()) { W->JoinGame(JoinAddress); } return FReply::Handled(); }))]
-		], 620.0f);
+		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Connect", "Connect"),
+			FOnClicked::CreateLambda([this, W]() { if (W.IsValid()) { W->JoinGame(JoinAddress); } return FReply::Handled(); }))]
+		+ SVerticalBox::Slot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Back3", "Back"), FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 0))];
 }
 
 TSharedRef<SWidget> SBlueCoastMainMenu::BuildGarage()
 {
-	return Panel(SNew(SBlueCoastGarage).GameInstance(GI).OnBack(FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 0)), 900.0f);
+	return SNew(SBlueCoastGarage).GameInstance(GI).Controller(PC).InGame(false).OnBack(FOnClicked::CreateSP(this, &SBlueCoastMainMenu::Show, 0));
 }
 
 // ------------------------------------------------------------------ pause menu
@@ -427,7 +766,7 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 	TSharedRef<SVerticalBox> Home = SNew(SVerticalBox);
 	Home->AddSlot().AutoHeight()[BlueCoastUI::Title(LOCTEXT("Paused", "Menu"))];
 	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Resume", "Resume"), FOnClicked::CreateLambda([P]() { if (P.IsValid()) P->CloseMenus(); return FReply::Handled(); }))];
-	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Swap", "Change boat (garage)"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 1))];
+	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Swap", "Garage"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 1))];
 	if (bHost)
 	{
 		Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("EnvBtn", "Weather & sea (host)"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 2))];
@@ -437,12 +776,11 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(bHost ? LOCTEXT("StopHost", "Stop server & main menu") : LOCTEXT("Leave", "Leave to main menu"),
 		FOnClicked::CreateLambda([W]() { if (W.IsValid()) W->ReturnToMainMenu(); return FReply::Handled(); }))];
 
-
 	TSharedRef<SVerticalBox> EnvPage = SNew(SVerticalBox);
 	EnvPage->AddSlot().AutoHeight()[BlueCoastUI::Title(LOCTEXT("EnvTitle", "Weather & sea"))];
-	EnvPage->AddSlot().AutoHeight()[SNew(SBlueCoastEnvironment).Env(&LiveEnv)];
 	EnvPage->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("ApplyEnv", "Apply for everyone"),
 		FOnClicked::CreateLambda([this, P]() { if (P.IsValid()) P->ServerSetEnvironment(LiveEnv); return FReply::Handled(); }))];
+	EnvPage->AddSlot().AutoHeight()[SNew(SBlueCoastEnvironment).Env(&LiveEnv)];
 	EnvPage->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Back6", "Back"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 0))];
 
 	TSharedRef<SVerticalBox> PlayersPage = SNew(SVerticalBox);
@@ -470,29 +808,80 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 	];
 	PlayersPage->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Back7", "Back"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 0))];
 
+	auto LeftPanel = [](TSharedRef<SWidget> Content, float Width) -> TSharedRef<SWidget>
+	{
+		return SNew(SBox).HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(FMargin(80, 40))[Panel(Content, Width)];
+	};
+	Pages.Add(LeftPanel(Home, 480.0f));
+	Pages.Add(SNew(SBlueCoastGarage).GameInstance(GI).Controller(PC).InGame(true).OnBack(FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 0)));
+	Pages.Add(LeftPanel(SNew(SBox).MaxDesiredHeight(900.0f)[SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll) + SScrollBox::Slot()[EnvPage]], 760.0f));
+	Pages.Add(LeftPanel(SNew(SBlueCoastSettings).GameInstance(W).OnBack(FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 0)), 760.0f));
+	Pages.Add(LeftPanel(PlayersPage, 480.0f));
+
+	TSharedRef<SWidgetSwitcher> Sw = SAssignNew(Switcher, SWidgetSwitcher);
+	for (const TSharedPtr<SWidget>& Pg : Pages)
+	{
+		Sw->AddSlot()[Pg.ToSharedRef()];
+	}
+
 	ChildSlot
 	[
 		SNew(SOverlay)
-		+ SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0, 0, 0, 0.35f))]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(80, 40)
+		+ SOverlay::Slot()
 		[
-			SAssignNew(Switcher, SWidgetSwitcher)
-			+ SWidgetSwitcher::Slot()[Panel(Home, 480.0f)]
-			+ SWidgetSwitcher::Slot()[Panel(SNew(SBlueCoastGarage).GameInstance(GI).Controller(PC).OnBack(FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 0)), 900.0f)]
-			+ SWidgetSwitcher::Slot()[Panel(SNew(SScrollBox) + SScrollBox::Slot()[EnvPage])]
-			+ SWidgetSwitcher::Slot()[Panel(SNew(SBlueCoastSettings).GameInstance(W).OnBack(FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 0)))]
-			+ SWidgetSwitcher::Slot()[Panel(PlayersPage, 480.0f)]
+			SNew(SBorder).BorderImage(White())
+			.BorderBackgroundColor_Lambda([this]() { return FSlateColor(FLinearColor(0, 0, 0, Switcher.IsValid() && Switcher->GetActiveWidgetIndex() == 1 ? 0.0f : 0.35f)); })
 		]
+		+ SOverlay::Slot()[Sw]
 	];
+	BlueCoastUI::FocusFirstIn(AsShared(), Pages[0]);
 }
 
 FReply SBlueCoastPauseMenu::Show(int32 Page)
 {
-	if (Switcher.IsValid())
+	if (Switcher.IsValid() && Pages.IsValidIndex(Page))
 	{
+		const int32 Old = Switcher->GetActiveWidgetIndex();
 		Switcher->SetActiveWidgetIndex(Page);
+		// The garage is its own scene: cut to the studio and back.
+		if (PC.IsValid())
+		{
+			if (Page == 1 && Old != 1)
+			{
+				PC->EnterShowroom();
+			}
+			else if (Page != 1 && Old == 1)
+			{
+				PC->ExitShowroom();
+			}
+		}
+		BlueCoastUI::FocusFirstIn(AsShared(), Pages[Page]);
 	}
 	return FReply::Handled();
+}
+
+FReply SBlueCoastPauseMenu::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+	const FKey K = Event.GetKey();
+	if (IsBackKey(K) || K == EKeys::Gamepad_Special_Right)
+	{
+		if (GI.IsValid())
+		{
+			GI->ApplyOptions();
+			GI->SaveAll();
+		}
+		if (Switcher.IsValid() && Switcher->GetActiveWidgetIndex() != 0 && K != EKeys::Gamepad_Special_Right)
+		{
+			return Show(0);
+		}
+		TSharedRef<SWidget> KeepAlive = AsShared();
+		if (PC.IsValid())
+		{
+			PC->CloseMenus();
+		}
+		return FReply::Handled();
+	}
+	return SCompoundWidget::OnKeyDown(Geometry, Event);
 }
 
 
@@ -530,6 +919,7 @@ void SBlueCoastGarage::Construct(const FArguments& InArgs)
 	GI = InArgs._GameInstance;
 	PC = InArgs._Controller;
 	OnBack = InArgs._OnBack;
+	bInGame = InArgs._InGame;
 	ChildSlot[SAssignNew(Host, SBox)];
 	Rebuild();
 }
@@ -551,9 +941,180 @@ void SBlueCoastGarage::Rebuild()
 	{
 		Host->SetContent(BuildContent());
 	}
+	SetTab(Tab);
+}
+
+void SBlueCoastGarage::SetTab(int32 NewTab)
+{
+	Tab = (NewTab + 5) % 5;
+	if (TabHost.IsValid())
+	{
+		TSharedRef<SWidget> Content = BuildTab();
+		TabHost->SetContent(Content);
+		BlueCoastUI::FocusFirstIn(AsShared(), Content);
+	}
+}
+
+FReply SBlueCoastGarage::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+	const FKey K = Event.GetKey();
+	if (K == EKeys::Gamepad_LeftShoulder || K == EKeys::PageUp) { SetTab(Tab - 1); return FReply::Handled(); }
+	if (K == EKeys::Gamepad_RightShoulder || K == EKeys::PageDown) { SetTab(Tab + 1); return FReply::Handled(); }
+	const bool bLeft = K == EKeys::Gamepad_LeftTrigger || K == EKeys::Q;
+	const bool bRight = K == EKeys::Gamepad_RightTrigger || K == EKeys::E;
+	if (bLeft || bRight)
+	{
+		if (ABlueCoastShowroom* S = PC.IsValid() ? PC->GetShowroom() : nullptr)
+		{
+			S->AddOrbit(bLeft ? -25.0f : 25.0f);
+		}
+		return FReply::Handled();
+	}
+	if (IsBackKey(K) && OnBack.IsBound())
+	{
+		if (GI.IsValid()) { GI->SaveAll(); }
+		return OnBack.Execute();
+	}
+	return SCompoundWidget::OnKeyDown(Geometry, Event);
+}
+
+namespace
+{
+	TSharedRef<SWidget> StatBar(const FText& Label, TFunction<float()> Frac, TFunction<FText()> Value)
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(120.0f)[SNew(STextBlock).Text(Label).Font(BlueCoastUI::Font(12, true)).ColorAndOpacity(FSlateColor(DimText))]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0, 6)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[SNew(SBox).HeightOverride(10.0f)[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(1, 1, 1, 0.12f))]]
+				+ SOverlay::Slot().HAlign(HAlign_Left)
+				[
+					SNew(SBox).HeightOverride(10.0f).WidthOverride_Lambda([Frac]() { return FOptionalSize(230.0f * FMath::Clamp(Frac(), 0.02f, 1.0f)); })
+					[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Accent)]
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 0, 0)
+			[
+				SNew(SBox).WidthOverride(80.0f)[SNew(STextBlock).Text_Lambda([Value]() { return Value(); }).Font(BlueCoastUI::Font(12, true)).ColorAndOpacity(FSlateColor(TextColor))]
+			];
+	}
+}
+
+TSharedRef<SWidget> SBlueCoastGarage::BuildStats()
+{
+	TWeakObjectPtr<UBlueCoastGameInstance> W = GI;
+	auto Calc = [W](FBoatSpec& S) -> FBoatTuning
+	{
+		const FBoatLoadout* B = W.IsValid() ? W->GetSelectedLoadout() : nullptr;
+		return B ? BoatTuning::Compute(UBoatCatalog::GetBoat(B->BoatIndex), *B, S) : FBoatTuning();
+	};
+	auto HpPerTonne = [Calc]() { FBoatSpec S; const FBoatTuning T = Calc(S); return T.HpEach * T.Engines / FMath::Max(S.MassKg / 1000.0f, 0.1f); };
+	auto Handling = [Calc]() { FBoatSpec S; const FBoatTuning T = Calc(S); return FMath::Clamp((1.25f - S.LengthM / 16.0f) * FMath::Clamp(T.Grip, 0.6f, 1.2f), 0.05f, 1.0f); };
+
+	return SNew(SBorder).BorderImage(White()).BorderBackgroundColor(PanelColor).Padding(20.0f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock).Font(BlueCoastUI::Font(22, true)).ColorAndOpacity(FSlateColor(FLinearColor::White)).Text_Lambda([W]()
+				{
+					const FBoatLoadout* B = W.IsValid() ? W->GetSelectedLoadout() : nullptr;
+					return B ? FText::FromString(B->Nickname) : FText::GetEmpty();
+				})
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 10)
+			[
+				SNew(STextBlock).Font(BlueCoastUI::Font(13)).ColorAndOpacity(FSlateColor(Accent)).Text_Lambda([Calc]()
+				{
+					FBoatSpec S;
+					const FBoatTuning T = Calc(S);
+					return FText::FromString(FString::Printf(TEXT("%s  |  %.1f m  |  %d x %.0f hp  |  %.0f kg"),
+						*S.DisplayName.ToString(), S.LengthM, T.Engines, T.HpEach, S.MassKg));
+				})
+			]
+			+ SVerticalBox::Slot().AutoHeight()[StatBar(LOCTEXT("StTop", "TOP SPEED"),
+				[Calc]() { FBoatSpec S; return Calc(S).TopKnots() / 90.0f; },
+				[Calc]() { FBoatSpec S; return FText::FromString(FString::Printf(TEXT("%.0f kn"), Calc(S).TopKnots())); })]
+			+ SVerticalBox::Slot().AutoHeight()[StatBar(LOCTEXT("StAcc", "ACCELERATION"),
+				[HpPerTonne]() { return FMath::Sqrt(HpPerTonne() / 400.0f); },
+				[HpPerTonne]() { return FText::FromString(FString::Printf(TEXT("%.0f hp/t"), HpPerTonne())); })]
+			+ SVerticalBox::Slot().AutoHeight()[StatBar(LOCTEXT("StHand", "HANDLING"),
+				[Handling]() { return Handling(); },
+				[Handling]() { return FText::FromString(FString::Printf(TEXT("%.0f / 10"), Handling() * 10.0f)); })]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)
+			[
+				SNew(STextBlock).Font(BlueCoastUI::Font(12)).AutoWrapText(true).ColorAndOpacity(FSlateColor(TextColor)).Text_Lambda([Calc]()
+				{
+					FBoatSpec S;
+					return FText::FromString(BoatTuning::Describe(Calc(S)));
+				})
+			]
+		];
 }
 
 TSharedRef<SWidget> SBlueCoastGarage::BuildContent()
+{
+	TWeakObjectPtr<UBlueCoastGameInstance> W = GI;
+	TWeakObjectPtr<ABlueCoastPlayerController> P = PC;
+	TWeakPtr<SBlueCoastGarage> Self = SharedThis(this);
+	const bool bShowTakeOut = bInGame;
+
+	static const FText TabNames[] = {
+		LOCTEXT("TabBoat", "BOAT"), LOCTEXT("TabPaint", "PAINT"), LOCTEXT("TabEngine", "ENGINE"),
+		LOCTEXT("TabProp", "PROPELLER"), LOCTEXT("TabAdv", "ADVANCED") };
+	TSharedRef<SHorizontalBox> Tabs = SNew(SHorizontalBox);
+	for (int32 i = 0; i < 5; ++i)
+	{
+		Tabs->AddSlot().AutoWidth().Padding(0, 0, 4, 0)
+		[
+			SNew(SButton).IsFocusable(false)
+			.OnClicked_Lambda([Self, i]() { if (Self.IsValid()) { Self.Pin()->SetTab(i); } return FReply::Handled(); })
+			.ButtonColorAndOpacity_Lambda([Self, i]() { return FSlateColor(Self.IsValid() && Self.Pin()->Tab == i ? Accent : FLinearColor(0.2f, 0.24f, 0.3f)); })
+			[
+				SNew(STextBlock).Text(TabNames[i]).Font(BlueCoastUI::Font(12, true))
+			]
+		];
+	}
+
+	TSharedRef<SVerticalBox> Left = SNew(SVerticalBox);
+	Left->AddSlot().AutoHeight()[BlueCoastUI::Title(LOCTEXT("GarageEdTitle", "GARAGE"))];
+	Left->AddSlot().AutoHeight().Padding(0, 4, 0, 2)[Tabs];
+	Left->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[SNew(STextBlock).Font(BlueCoastUI::Font(11)).ColorAndOpacity(FSlateColor(DimText))
+		.Text(LOCTEXT("TabHint", "LB / RB (PgUp / PgDn): change tab     LT / RT (Q / E): turn the boat"))];
+	Left->AddSlot().FillHeight(1.0f)[SAssignNew(TabHost, SBox)];
+	if (bShowTakeOut)
+	{
+		Left->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("TakeOut", "Take this boat out"), FOnClicked::CreateLambda([W, P]()
+		{
+			if (W.IsValid() && P.IsValid()) { P->SelectGarageBoat(W->GetSelectedBoat()); P->CloseMenus(); }
+			return FReply::Handled();
+		}))];
+	}
+	Left->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("GarageBack", "Back"), FOnClicked::CreateLambda([W, Back = OnBack]()
+	{
+		if (W.IsValid()) { W->SaveAll(); }
+		return Back.IsBound() ? Back.Execute() : FReply::Handled();
+	}))];
+
+	return SNew(SOverlay)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(FMargin(50, 40))
+		[
+			SNew(SBox).WidthOverride(560.0f)
+			[
+				SNew(SBorder).BorderImage(White()).BorderBackgroundColor(PanelColor).Padding(24.0f)[Left]
+			]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(FMargin(50, 40))
+		[
+			SNew(SBox).WidthOverride(520.0f)[BuildStats()]
+		];
+}
+
+TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 {
 	TWeakObjectPtr<UBlueCoastGameInstance> W = GI;
 	TWeakPtr<SBlueCoastGarage> Self = SharedThis(this);
@@ -570,31 +1131,34 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildContent()
 		return B ? BoatTuning::Compute(UBoatCatalog::GetBoat(B->BoatIndex), *B, Spec) : FBoatTuning();
 	};
 	auto Save = [W]() { if (W.IsValid()) { W->SaveAll(); } };
+	auto Cycle = [L, Save](TFunction<void(FBoatLoadout&, int32)> Fn, int32 Dir)
+	{
+		if (FBoatLoadout* B = L()) { Fn(*B, Dir); Save(); }
+		return FReply::Handled();
+	};
 
 	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
-	Box->AddSlot().AutoHeight()[BlueCoastUI::Title(LOCTEXT("GarageEdTitle", "Garage"))];
-
-	// --- boat list
-	if (W.IsValid())
+	if (!L())
 	{
-		for (int32 i = 0; i < W->GetGarage().Num(); ++i)
-		{
-			const FBoatLoadout& B = W->GetGarage()[i];
-			const FText Label = FText::FromString(FString::Printf(TEXT("%s  (%s)"), *B.Nickname, *UBoatCatalog::GetBoat(B.BoatIndex).DisplayName.ToString()));
-			Box->AddSlot().AutoHeight().Padding(0, 2)
-			[
-				SNew(SButton).OnClicked_Lambda([W, Self, i]() { if (W.IsValid()) { W->SetSelectedBoat(i); W->SaveAll(); } if (Self.IsValid()) { Self.Pin()->Rebuild(); } return FReply::Handled(); })
-				[
-					SNew(STextBlock).Text(Label).Font(BlueCoastUI::Font(14))
-					.ColorAndOpacity_Lambda([W, i]() { return FSlateColor(W.IsValid() && W->GetSelectedBoat() == i ? Accent : TextColor); })
-				]
-			];
-		}
+		return Box;
 	}
-	Box->AddSlot().AutoHeight().Padding(0, 6)
-	[
-		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().Padding(0, 0, 6, 0)[SNew(SButton).HAlign(HAlign_Center).Text(LOCTEXT("NewBoat", "Copy as new boat")).OnClicked_Lambda([W, L, Self]()
+
+	if (Tab == 0)
+	{
+		// --- my boats: pick one, then the hull and its length
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("MyBoat", "My boat"),
+			TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? FText::FromString(B->Nickname) : FText::GetEmpty(); }),
+			FOnClicked::CreateLambda([W]() { if (W.IsValid() && W->GetGarage().Num() > 0) { const int32 N = W->GetGarage().Num(); W->SetSelectedBoat((W->GetSelectedBoat() + N - 1) % N); W->SaveAll(); } return FReply::Handled(); }),
+			FOnClicked::CreateLambda([W]() { if (W.IsValid() && W->GetGarage().Num() > 0) { const int32 N = W->GetGarage().Num(); W->SetSelectedBoat((W->GetSelectedBoat() + 1) % N); W->SaveAll(); } return FReply::Handled(); }))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::TextRow(LOCTEXT("Nick", "Name"), L()->Nickname, [L, Save](const FString& S) { if (FBoatLoadout* B = L()) { B->Nickname = S.Left(32); Save(); } })];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("BaseHull", "Hull model"),
+			TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? UBoatCatalog::GetBoat(B->BoatIndex).DisplayName : FText::GetEmpty(); }),
+			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { B.BoatIndex = UBoatCatalog::WrapIndex(B.BoatIndex + D); B.LengthM = 0.0f; }, -1); }),
+			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { B.BoatIndex = UBoatCatalog::WrapIndex(B.BoatIndex + D); B.LengthM = 0.0f; }, 1); }))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Len", "Hull length"),
+			TAttribute<float>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? (B->LengthM > 0.5f ? B->LengthM : UBoatCatalog::GetBoat(B->BoatIndex).LengthM) : 0.0f; }),
+			[L, Save](float V) { if (FBoatLoadout* B = L()) { B->LengthM = V; Save(); } }, 2.0f, 45.0f, 0.1f, LOCTEXT("mLen", "m"))];
+		Box->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("NewBoat", "Copy as new boat"), FOnClicked::CreateLambda([W, L, Self]()
 		{
 			if (W.IsValid() && W->GetGarage().Num() < 40)
 			{
@@ -604,10 +1168,10 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildContent()
 				W->SetSelectedBoat(W->GetGarage().Num() - 1);
 				W->SaveAll();
 			}
-			if (Self.IsValid()) { Self.Pin()->Rebuild(); }
+			if (Self.IsValid()) { Self.Pin()->SetTab(0); }
 			return FReply::Handled();
-		})]
-		+ SHorizontalBox::Slot().Padding(0, 0, 6, 0)[SNew(SButton).HAlign(HAlign_Center).Text(LOCTEXT("DelBoat", "Delete boat")).OnClicked_Lambda([W, Self]()
+		}))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("DelBoat", "Delete this boat"), FOnClicked::CreateLambda([W, Self]()
 		{
 			if (W.IsValid() && W->GetGarage().Num() > 1)
 			{
@@ -615,10 +1179,10 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildContent()
 				W->SetSelectedBoat(W->GetSelectedBoat());
 				W->SaveAll();
 			}
-			if (Self.IsValid()) { Self.Pin()->Rebuild(); }
+			if (Self.IsValid()) { Self.Pin()->SetTab(0); }
 			return FReply::Handled();
-		})]
-		+ SHorizontalBox::Slot()[SNew(SButton).HAlign(HAlign_Center).Text(LOCTEXT("StockBoat", "Reset to stock")).OnClicked_Lambda([L, Save, Self]()
+		}))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("StockBoat", "Reset to stock"), FOnClicked::CreateLambda([L, Save]()
 		{
 			if (FBoatLoadout* B = L())
 			{
@@ -631,118 +1195,79 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildContent()
 				B->HullColor = Color;
 				Save();
 			}
-			if (Self.IsValid()) { Self.Pin()->Rebuild(); }
-			return FReply::Handled();
-		})]
-	];
-
-	if (!L())
-	{
-		return Box;
-	}
-
-	auto Header = [&Box](const FText& T) { Box->AddSlot().AutoHeight().Padding(0, 12, 0, 2)[SNew(STextBlock).Text(T).Font(BlueCoastUI::Font(14, true)).ColorAndOpacity(FSlateColor(Accent))]; };
-
-	// --- live stats
-	Box->AddSlot().AutoHeight().Padding(0, 8)
-	[
-		SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.0f, 0.1f, 0.2f, 0.6f)).Padding(10)
-		[
-			SNew(STextBlock).Font(BlueCoastUI::Font(13)).AutoWrapText(true).ColorAndOpacity(FSlateColor(TextColor))
-			.Text_Lambda([L]()
-			{
-				const FBoatLoadout* B = L();
-				if (!B) { return FText::GetEmpty(); }
-				FBoatSpec S;
-				const FBoatTuning T = BoatTuning::Compute(UBoatCatalog::GetBoat(B->BoatIndex), *B, S);
-				return FText::FromString(FString::Printf(TEXT("%.1f m x %.2f m, %.0f kg  |  %d x %.0f hp = %.0f hp  |  %s, %s, %.1f x %.0f%s, gears %.2f:1\n%s"),
-					S.LengthM, S.BeamM, S.MassKg, T.Engines, T.HpEach, T.HpEach * T.Engines,
-					T.Family == 0 ? *FString::Printf(TEXT("%d-blade custom"), T.Blades) : BoatTuning::PropFamily(T.Family).Name,
-					BoatTuning::PropFinish(T.Finish).Name, T.PropDiameterIn, T.PropPitchIn,
-					T.bCupped ? TEXT(" cupped") : TEXT(""), T.GearRatio, *BoatTuning::Describe(T)));
-			})
-		]
-	];
-
-	Header(LOCTEXT("HdrBoat", "BOAT"));
-	Box->AddSlot().AutoHeight()[BlueCoastUI::TextRow(LOCTEXT("Nick", "Name"), L()->Nickname, [L, Save](const FString& S) { if (FBoatLoadout* B = L()) { B->Nickname = S.Left(32); Save(); } })];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("BaseHull", "Hull"),
-		TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? UBoatCatalog::GetBoat(B->BoatIndex).DisplayName : FText::GetEmpty(); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->BoatIndex = UBoatCatalog::WrapIndex(B->BoatIndex - 1); B->LengthM = 0.0f; Save(); } return FReply::Handled(); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->BoatIndex = UBoatCatalog::WrapIndex(B->BoatIndex + 1); B->LengthM = 0.0f; Save(); } return FReply::Handled(); }))];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Len", "Hull length"),
-		TAttribute<float>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? (B->LengthM > 0.5f ? B->LengthM : UBoatCatalog::GetBoat(B->BoatIndex).LengthM) : 0.0f; }),
-		[L, Save](float V) { if (FBoatLoadout* B = L()) { B->LengthM = V; Save(); } }, 2.0f, 45.0f, 0.1f, LOCTEXT("m", "m"))];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Paint", "Hull colour"),
-		TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return FText::FromString(B ? HullColors[FindColor(B->HullColor)].Name : TEXT("")); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->HullColor = HullColors[(FindColor(B->HullColor) + NumHullColors - 1) % NumHullColors].Color; Save(); } return FReply::Handled(); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->HullColor = HullColors[(FindColor(B->HullColor) + 1) % NumHullColors].Color; Save(); } return FReply::Handled(); }))];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Accent", "Accent colour"),
-		TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return FText::FromString(B ? HullColors[FindColor(B->AccentColor)].Name : TEXT("")); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->AccentColor = HullColors[(FindColor(B->AccentColor) + NumHullColors - 1) % NumHullColors].Color; Save(); } return FReply::Handled(); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->AccentColor = HullColors[(FindColor(B->AccentColor) + 1) % NumHullColors].Color; Save(); } return FReply::Handled(); }))];
-
-	Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Antifoul", "Antifouling"),
-		TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return FText::FromString(BoatTuning::AntifoulingName(BoatTuning::FindAntifouling(B ? B->AntifoulingId : FString()))); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { const int32 N = BoatTuning::NumAntifouling(); B->AntifoulingId = BoatTuning::AntifoulingId((BoatTuning::FindAntifouling(B->AntifoulingId) + N - 1) % N); Save(); } return FReply::Handled(); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { const int32 N = BoatTuning::NumAntifouling(); B->AntifoulingId = BoatTuning::AntifoulingId((BoatTuning::FindAntifouling(B->AntifoulingId) + 1) % N); Save(); } return FReply::Handled(); }))];
-
-	Header(LOCTEXT("HdrPower", "POWER (anything goes - the capacity plate only warns)"));
-	Box->AddSlot().AutoHeight()[BlueCoastUI::IntRow(LOCTEXT("Engines", "Engines"),
-		TAttribute<int32>::CreateLambda([Tune]() { return Tune().Engines; }),
-		[L, Tune, Save](int32 V) { if (FBoatLoadout* B = L()) { const FBoatTuning T = Tune(); if (B->EngineHP <= 0.0f) { B->EngineHP = T.HpEach; } B->EngineCount = V; Save(); } }, 1, 6)];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Hp", "Power per engine"),
-		TAttribute<float>::CreateLambda([Tune]() { return Tune().HpEach; }),
-		[L, Tune, Save](float V) { if (FBoatLoadout* B = L()) { if (B->EngineHP <= 0.0f) { B->EngineCount = Tune().Engines; } B->EngineHP = V; Save(); } }, 2.5f, 5000.0f, 5.0f, LOCTEXT("hp", "hp"))];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Gear", "Gear ratio"),
-		TAttribute<float>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? B->GearRatio : 1.85f; }),
-		[L, Save](float V) { if (FBoatLoadout* B = L()) { B->GearRatio = V; Save(); } }, 1.0f, 3.5f, 0.01f, LOCTEXT("ratio", ":1"))];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Jack", "Jack plate height"),
-		TAttribute<float>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? B->JackPlateIn : 0.0f; }),
-		[L, Save](float V) { if (FBoatLoadout* B = L()) { B->JackPlateIn = V; Save(); } }, 0.0f, 14.0f, 0.25f, LOCTEXT("in", "in"))];
-
-	Header(LOCTEXT("HdrProp", "PROPELLER"));
-	Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("PropFam", "Prop design"),
-		TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); const FPropFamily& F = BoatTuning::PropFamily(B ? B->PropFamily : 0); return FText::FromString(FString::Printf(TEXT("%s  -  %s"), F.Name, F.Use)); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->PropFamily = (B->PropFamily + BoatTuning::NumPropFamilies() - 1) % BoatTuning::NumPropFamilies(); Save(); } return FReply::Handled(); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->PropFamily = (B->PropFamily + 1) % BoatTuning::NumPropFamilies(); Save(); } return FReply::Handled(); }))];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("PropFin", "Material / finish"),
-		TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return FText::FromString(BoatTuning::PropFinish(B ? B->PropFinish : 4).Name); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->PropFinish = (B->PropFinish + BoatTuning::NumPropFinishes() - 1) % BoatTuning::NumPropFinishes(); Save(); } return FReply::Handled(); }),
-		FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->PropFinish = (B->PropFinish + 1) % BoatTuning::NumPropFinishes(); Save(); } return FReply::Handled(); }))];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::IntRow(LOCTEXT("Blades", "Blades (custom design)"),
-		TAttribute<int32>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? B->PropBlades : 3; }),
-		[L, Save](int32 V) { if (FBoatLoadout* B = L()) { B->PropBlades = V; Save(); } }, 2, 6)];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Dia", "Diameter"),
-		TAttribute<float>::CreateLambda([Tune]() { return Tune().PropDiameterIn; }),
-		[L, Save](float V) { if (FBoatLoadout* B = L()) { B->PropDiameterIn = V; Save(); } }, 5.0f, 36.0f, 0.25f, LOCTEXT("in2", "in"))];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::IntRow(LOCTEXT("Pitch", "Pitch (inches)"),
-		TAttribute<int32>::CreateLambda([Tune]() { return FMath::RoundToInt(Tune().PropPitchIn); }),
-		[L, Save](int32 V) { if (FBoatLoadout* B = L()) { B->PropPitchIn = V; Save(); } }, 3, 70)];
-	Box->AddSlot().AutoHeight()[BlueCoastUI::BoolRow(LOCTEXT("Cup", "Cupped blades (custom design)"),
-		TAttribute<bool>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B && B->bPropCupped; }),
-		[L, Save](bool V) { if (FBoatLoadout* B = L()) { B->bPropCupped = V; Save(); } })];
-	Box->AddSlot().AutoHeight().Padding(0, 4)[SNew(SButton).HAlign(HAlign_Center).Text(LOCTEXT("MatchProp", "Match prop to this boat")).OnClicked_Lambda([L, Save]()
-	{
-		if (FBoatLoadout* B = L()) { B->PropPitchIn = 0; B->PropDiameterIn = 0.0f; Save(); }
-		return FReply::Handled();
-	})];
-
-	TWeakObjectPtr<ABlueCoastPlayerController> P = PC;
-	if (P.IsValid())
-	{
-		Box->AddSlot().AutoHeight().Padding(0, 14, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("TakeOut", "Take this boat out"), FOnClicked::CreateLambda([W, P]()
-		{
-			if (W.IsValid() && P.IsValid()) { P->SelectGarageBoat(W->GetSelectedBoat()); P->CloseMenus(); }
 			return FReply::Handled();
 		}))];
 	}
-	Box->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("GarageBack", "Back"), FOnClicked::CreateLambda([W, Back = OnBack]()
+	else if (Tab == 1)
 	{
-		if (W.IsValid()) { W->SaveAll(); }
-		return Back.IsBound() ? Back.Execute() : FReply::Handled();
-	}))];
-	return SNew(SScrollBox) + SScrollBox::Slot()[Box];
+		auto ColorRow = [L, Save](const FText& Label, bool bAccent)
+		{
+			auto Get = [bAccent](FBoatLoadout& B) -> FLinearColor& { return bAccent ? B.AccentColor : B.HullColor; };
+			return BlueCoastUI::CycleRow(Label,
+				TAttribute<FText>::CreateLambda([L, Get]() { FBoatLoadout* B = L(); return FText::FromString(B ? HullColors[FindColor(Get(*B))].Name : TEXT("")); }),
+				FOnClicked::CreateLambda([L, Save, Get]() { if (FBoatLoadout* B = L()) { Get(*B) = HullColors[(FindColor(Get(*B)) + NumHullColors - 1) % NumHullColors].Color; Save(); } return FReply::Handled(); }),
+				FOnClicked::CreateLambda([L, Save, Get]() { if (FBoatLoadout* B = L()) { Get(*B) = HullColors[(FindColor(Get(*B)) + 1) % NumHullColors].Color; Save(); } return FReply::Handled(); }));
+		};
+		Box->AddSlot().AutoHeight()[ColorRow(LOCTEXT("Paint", "Hull colour"), false)];
+		Box->AddSlot().AutoHeight()[ColorRow(LOCTEXT("Accent", "Accent colour"), true)];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Antifoul", "Antifouling (bottom paint)"),
+			TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return FText::FromString(BoatTuning::AntifoulingName(BoatTuning::FindAntifouling(B ? B->AntifoulingId : FString()))); }),
+			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { const int32 N = BoatTuning::NumAntifouling(); B.AntifoulingId = BoatTuning::AntifoulingId((BoatTuning::FindAntifouling(B.AntifoulingId) + N + D) % N); }, -1); }),
+			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { const int32 N = BoatTuning::NumAntifouling(); B.AntifoulingId = BoatTuning::AntifoulingId((BoatTuning::FindAntifouling(B.AntifoulingId) + N + D) % N); }, 1); }))];
+	}
+	else if (Tab == 2)
+	{
+		Box->AddSlot().AutoHeight()[BlueCoastUI::IntRow(LOCTEXT("Engines", "Engines"),
+			TAttribute<int32>::CreateLambda([Tune]() { return Tune().Engines; }),
+			[L, Tune, Save](int32 V) { if (FBoatLoadout* B = L()) { const FBoatTuning T = Tune(); if (B->EngineHP <= 0.0f) { B->EngineHP = T.HpEach; } B->EngineCount = V; Save(); } }, 1, 6)];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Hp", "Power per engine"),
+			TAttribute<float>::CreateLambda([Tune]() { return Tune().HpEach; }),
+			[L, Tune, Save](float V) { if (FBoatLoadout* B = L()) { if (B->EngineHP <= 0.0f) { B->EngineCount = Tune().Engines; } B->EngineHP = V; Save(); } }, 2.5f, 5000.0f, 5.0f, LOCTEXT("hp", "hp"))];
+		Box->AddSlot().AutoHeight().Padding(0, 8)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(DimText))
+			.Text(LOCTEXT("PowerHelp", "Hold left/right to change power faster. Anything goes: the capacity plate only warns (see the stats)."))];
+	}
+	else if (Tab == 3)
+	{
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("PropFam", "Prop design"),
+			TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return FText::FromString(BoatTuning::PropFamily(B ? B->PropFamily : 0).Name); }),
+			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { const int32 N = BoatTuning::NumPropFamilies(); B.PropFamily = (B.PropFamily + N + D) % N; }, -1); }),
+			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { const int32 N = BoatTuning::NumPropFamilies(); B.PropFamily = (B.PropFamily + N + D) % N; }, 1); }))];
+		Box->AddSlot().AutoHeight().Padding(10, 0, 0, 6)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(DimText))
+			.Text_Lambda([L]() { const FBoatLoadout* B = L(); return FText::FromString(BoatTuning::PropFamily(B ? B->PropFamily : 0).Use); })];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("PropFin", "Material / finish"),
+			TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return FText::FromString(BoatTuning::PropFinish(B ? B->PropFinish : 4).Name); }),
+			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { const int32 N = BoatTuning::NumPropFinishes(); B.PropFinish = (B.PropFinish + N + D) % N; }, -1); }),
+			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { const int32 N = BoatTuning::NumPropFinishes(); B.PropFinish = (B.PropFinish + N + D) % N; }, 1); }))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::IntRow(LOCTEXT("Pitch", "Pitch (inches)"),
+			TAttribute<int32>::CreateLambda([Tune]() { return FMath::RoundToInt(Tune().PropPitchIn); }),
+			[L, Save](int32 V) { if (FBoatLoadout* B = L()) { B->PropPitchIn = V; Save(); } }, 3, 70)];
+		Box->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("MatchProp", "Match prop to this boat"), FOnClicked::CreateLambda([L, Save]()
+		{
+			if (FBoatLoadout* B = L()) { B->PropPitchIn = 0; B->PropDiameterIn = 0.0f; Save(); }
+			return FReply::Handled();
+		}))];
+	}
+	else
+	{
+		Box->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(DimText))
+			.Text(LOCTEXT("AdvHelp", "For tinkerers. Leave these alone and the boat is set up like it left the dealer."))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Jack", "Jack plate height"),
+			TAttribute<float>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? B->JackPlateIn : 0.0f; }),
+			[L, Save](float V) { if (FBoatLoadout* B = L()) { B->JackPlateIn = V; Save(); } }, 0.0f, 14.0f, 0.25f, LOCTEXT("in", "in"))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Gear", "Gear ratio"),
+			TAttribute<float>::CreateLambda([Tune]() { return Tune().GearRatio; }),
+			[L, Save](float V) { if (FBoatLoadout* B = L()) { B->GearRatio = V; Save(); } }, 1.0f, 3.5f, 0.01f, LOCTEXT("ratio", ":1"))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Dia", "Prop diameter"),
+			TAttribute<float>::CreateLambda([Tune]() { return Tune().PropDiameterIn; }),
+			[L, Save](float V) { if (FBoatLoadout* B = L()) { B->PropDiameterIn = V; Save(); } }, 5.0f, 36.0f, 0.25f, LOCTEXT("in2", "in"))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::IntRow(LOCTEXT("Blades", "Blades (custom prop design)"),
+			TAttribute<int32>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? B->PropBlades : 3; }),
+			[L, Save](int32 V) { if (FBoatLoadout* B = L()) { B->PropBlades = V; Save(); } }, 2, 6)];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::BoolRow(LOCTEXT("Cup", "Cupped blades (custom prop design)"),
+			TAttribute<bool>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B && B->bPropCupped; }),
+			[L, Save](bool V) { if (FBoatLoadout* B = L()) { B->bPropCupped = V; Save(); } })];
+	}
+	return SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll) + SScrollBox::Slot()[Box];
 }
 
 #undef LOCTEXT_NAMESPACE

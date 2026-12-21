@@ -65,6 +65,9 @@ public:
 	void SetBoatIndex(int32 InIndex);
 	/** The player's garage build (colours, engine, prop...). Server sets it; replicated so everyone sees the same boat. */
 	void SetLoadout(const FBoatLoadout& InLoadout);
+	/** Showroom preview (garage/menu stage): no physics, sound, input or replication. Set before FinishSpawning. */
+	void SetShowroom(bool bInShowroom) { bShowroom = bInShowroom; }
+	bool IsShowroom() const { return bShowroom; }
 	const FBoatLoadout& GetLoadout() const { return Loadout; }
 	/** Server setting: whether boats collide with each other. Replicated. */
 	void SetCollidesWithBoats(bool bCollide);
@@ -98,6 +101,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	bool bShowroom = false;
 
 	/** Physics body: a box sized to the hull (length x beam x hull height). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Boat") TObjectPtr<UBoxComponent> Body;

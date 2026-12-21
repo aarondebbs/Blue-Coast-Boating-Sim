@@ -167,6 +167,18 @@ void ABoatPawn::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (bShowroom)
+	{
+		Body->SetSimulatePhysics(false);
+		Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SetBoatIndex(BoatIndex);
+		ApplySpecToComponents();
+		ApplyLoadoutVisuals();
+		BuildProps();
+		SetActorTickEnabled(false);
+		return;
+	}
+
 	SetBoatIndex(BoatIndex);
 	ApplySpecToComponents();
 	ApplyPhysicsSetup();
@@ -1423,7 +1435,10 @@ void ABoatPawn::RefreshBoat()
 	if (HasActorBegunPlay())
 	{
 		ApplySpecToComponents();
-		ApplyPhysicsSetup();
+		if (!bShowroom)
+		{
+			ApplyPhysicsSetup();
+		}
 		ApplyLoadoutVisuals();
 		BuildProps();
 	}

@@ -1,6 +1,7 @@
 #include "BlueCoastHUD.h"
 
 #include "BoatPawn.h"
+#include "BlueCoastPlayerController.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -9,6 +10,13 @@ void ABlueCoastHUD::DrawHUD()
 {
 	Super::DrawHUD();
 
+	if (const ABlueCoastPlayerController* PC = Cast<ABlueCoastPlayerController>(PlayerOwner))
+	{
+		if (PC->IsMenuOpen() || PC->IsInShowroom())
+		{
+			return; // menus and the garage studio are full-screen scenes: no driving HUD
+		}
+	}
 	const ABoatPawn* Boat = Cast<ABoatPawn>(GetOwningPawn());
 	if (!Boat || !Canvas || !GEngine)
 	{
