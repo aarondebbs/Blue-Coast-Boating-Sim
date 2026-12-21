@@ -1,0 +1,3886 @@
+{
+ "version": 1,
+ "engines": [
+  {
+   "id": "OB_Tidewell_25",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 25",
+   "hp": 25,
+   "layout": "I3",
+   "cylinders": 3,
+   "displacement_l": 0.53,
+   "stroke": 4,
+   "weight_kg": 71,
+   "rpm_min": 5000,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 2.08,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_40",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 40",
+   "hp": 40,
+   "layout": "I3",
+   "cylinders": 3,
+   "displacement_l": 0.75,
+   "stroke": 4,
+   "weight_kg": 97,
+   "rpm_min": 5500,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 2.0,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_60",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 60",
+   "hp": 60,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 1.0,
+   "stroke": 4,
+   "weight_kg": 112,
+   "rpm_min": 5500,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 2.33,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_90",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 90",
+   "hp": 90,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 1.6,
+   "stroke": 4,
+   "weight_kg": 163,
+   "rpm_min": 5000,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 2.15,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_115",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 115",
+   "hp": 115,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 2.1,
+   "stroke": 4,
+   "weight_kg": 172,
+   "rpm_min": 5000,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 2.07,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_150",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 150",
+   "hp": 150,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 3.0,
+   "stroke": 4,
+   "weight_kg": 216,
+   "rpm_min": 5000,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 1.92,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_200",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 200",
+   "hp": 200,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 3.4,
+   "stroke": 4,
+   "weight_kg": 230,
+   "rpm_min": 5000,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 1.85,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_250",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 250",
+   "hp": 250,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 4.6,
+   "stroke": 4,
+   "weight_kg": 266,
+   "rpm_min": 5200,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_300",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 300",
+   "hp": 300,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 4.6,
+   "stroke": 4,
+   "weight_kg": 289,
+   "rpm_min": 5200,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_350",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 350",
+   "hp": 350,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 5.6,
+   "stroke": 4,
+   "weight_kg": 318,
+   "rpm_min": 5200,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_400",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 400",
+   "hp": 400,
+   "layout": "V10",
+   "cylinders": 10,
+   "displacement_l": 5.6,
+   "stroke": 4,
+   "weight_kg": 333,
+   "rpm_min": 5800,
+   "rpm_max": 6400,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Tidewell_600",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Tidewell 600",
+   "hp": 600,
+   "layout": "V12",
+   "cylinders": 12,
+   "displacement_l": 7.6,
+   "stroke": 4,
+   "weight_kg": 515,
+   "rpm_min": 5500,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "Dependable all-rounder, smooth V8 burble at idle.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_25",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 25",
+   "hp": 25,
+   "layout": "I3",
+   "cylinders": 3,
+   "displacement_l": 0.53,
+   "stroke": 4,
+   "weight_kg": 67,
+   "rpm_min": 5100,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 2.08,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_40",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 40",
+   "hp": 40,
+   "layout": "I3",
+   "cylinders": 3,
+   "displacement_l": 0.75,
+   "stroke": 4,
+   "weight_kg": 92,
+   "rpm_min": 5600,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 2.0,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_60",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 60",
+   "hp": 60,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 1.0,
+   "stroke": 4,
+   "weight_kg": 106,
+   "rpm_min": 5600,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 2.33,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_90",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 90",
+   "hp": 90,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 1.6,
+   "stroke": 4,
+   "weight_kg": 155,
+   "rpm_min": 5100,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 2.15,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_115",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 115",
+   "hp": 115,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 2.1,
+   "stroke": 4,
+   "weight_kg": 163,
+   "rpm_min": 5100,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 2.07,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_150",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 150",
+   "hp": 150,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 3.0,
+   "stroke": 4,
+   "weight_kg": 205,
+   "rpm_min": 5100,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 1.92,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_175",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 175",
+   "hp": 175,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 3.4,
+   "stroke": 4,
+   "weight_kg": 218,
+   "rpm_min": 5100,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 1.85,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_200",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 200",
+   "hp": 200,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 3.4,
+   "stroke": 4,
+   "weight_kg": 218,
+   "rpm_min": 5100,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 1.85,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_225",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 225",
+   "hp": 225,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 4.2,
+   "stroke": 4,
+   "weight_kg": 241,
+   "rpm_min": 5100,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_300",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 300",
+   "hp": 300,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 4.6,
+   "stroke": 4,
+   "weight_kg": 275,
+   "rpm_min": 5300,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_350",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 350",
+   "hp": 350,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 5.6,
+   "stroke": 4,
+   "weight_kg": 302,
+   "rpm_min": 5300,
+   "rpm_max": 6100,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Kaizen_450",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "outboard",
+   "name": "Kaizen 450",
+   "hp": 450,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 5.6,
+   "stroke": 4,
+   "weight_kg": 314,
+   "rpm_min": 5900,
+   "rpm_max": 6500,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "Light and efficient, quiet and refined.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Velocita_150",
+   "brand": "Velocita",
+   "origin": "Italy",
+   "type": "outboard",
+   "name": "Velocita 150",
+   "hp": 150,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 3.0,
+   "stroke": 4,
+   "weight_kg": 227,
+   "rpm_min": 5300,
+   "rpm_max": 6300,
+   "idle_rpm": 650,
+   "gear_ratio": 1.92,
+   "exhaust": "through_hub",
+   "cowling": "sculpted",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "High-revving performance, aggressive exhaust note.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Velocita_200",
+   "brand": "Velocita",
+   "origin": "Italy",
+   "type": "outboard",
+   "name": "Velocita 200",
+   "hp": 200,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 3.4,
+   "stroke": 4,
+   "weight_kg": 242,
+   "rpm_min": 5300,
+   "rpm_max": 6300,
+   "idle_rpm": 650,
+   "gear_ratio": 1.85,
+   "exhaust": "through_hub",
+   "cowling": "sculpted",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "High-revving performance, aggressive exhaust note.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Velocita_250",
+   "brand": "Velocita",
+   "origin": "Italy",
+   "type": "outboard",
+   "name": "Velocita 250",
+   "hp": 250,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 4.6,
+   "stroke": 4,
+   "weight_kg": 279,
+   "rpm_min": 5500,
+   "rpm_max": 6300,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "sculpted",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "High-revving performance, aggressive exhaust note.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Velocita_300",
+   "brand": "Velocita",
+   "origin": "Italy",
+   "type": "outboard",
+   "name": "Velocita 300",
+   "hp": 300,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 4.6,
+   "stroke": 4,
+   "weight_kg": 303,
+   "rpm_min": 5500,
+   "rpm_max": 6300,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "sculpted",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "High-revving performance, aggressive exhaust note.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Velocita_350",
+   "brand": "Velocita",
+   "origin": "Italy",
+   "type": "outboard",
+   "name": "Velocita 350",
+   "hp": 350,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 5.6,
+   "stroke": 4,
+   "weight_kg": 334,
+   "rpm_min": 5500,
+   "rpm_max": 6300,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "sculpted",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "High-revving performance, aggressive exhaust note.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Velocita_400",
+   "brand": "Velocita",
+   "origin": "Italy",
+   "type": "outboard",
+   "name": "Velocita 400",
+   "hp": 400,
+   "layout": "V10",
+   "cylinders": 10,
+   "displacement_l": 5.6,
+   "stroke": 4,
+   "weight_kg": 350,
+   "rpm_min": 6100,
+   "rpm_max": 6700,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "sculpted",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "High-revving performance, aggressive exhaust note.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Nordkraft_60",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "outboard",
+   "name": "Nordkraft 60",
+   "hp": 60,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 1.0,
+   "stroke": 4,
+   "weight_kg": 123,
+   "rpm_min": 5200,
+   "rpm_max": 5700,
+   "idle_rpm": 650,
+   "gear_ratio": 2.33,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Torque-rich and heavy-duty, built for workboats.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Nordkraft_90",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "outboard",
+   "name": "Nordkraft 90",
+   "hp": 90,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 1.6,
+   "stroke": 4,
+   "weight_kg": 179,
+   "rpm_min": 4700,
+   "rpm_max": 5700,
+   "idle_rpm": 650,
+   "gear_ratio": 2.15,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Torque-rich and heavy-duty, built for workboats.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Nordkraft_115",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "outboard",
+   "name": "Nordkraft 115",
+   "hp": 115,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 2.1,
+   "stroke": 4,
+   "weight_kg": 189,
+   "rpm_min": 4700,
+   "rpm_max": 5700,
+   "idle_rpm": 650,
+   "gear_ratio": 2.07,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Torque-rich and heavy-duty, built for workboats.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Nordkraft_150",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "outboard",
+   "name": "Nordkraft 150",
+   "hp": 150,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 3.0,
+   "stroke": 4,
+   "weight_kg": 238,
+   "rpm_min": 4700,
+   "rpm_max": 5700,
+   "idle_rpm": 650,
+   "gear_ratio": 1.92,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Torque-rich and heavy-duty, built for workboats.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Nordkraft_200",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "outboard",
+   "name": "Nordkraft 200",
+   "hp": 200,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 3.4,
+   "stroke": 4,
+   "weight_kg": 253,
+   "rpm_min": 4700,
+   "rpm_max": 5700,
+   "idle_rpm": 650,
+   "gear_ratio": 1.85,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Torque-rich and heavy-duty, built for workboats.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Nordkraft_250",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "outboard",
+   "name": "Nordkraft 250",
+   "hp": 250,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 4.6,
+   "stroke": 4,
+   "weight_kg": 293,
+   "rpm_min": 4900,
+   "rpm_max": 5700,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Torque-rich and heavy-duty, built for workboats.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Nordkraft_300",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "outboard",
+   "name": "Nordkraft 300",
+   "hp": 300,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 4.6,
+   "stroke": 4,
+   "weight_kg": 318,
+   "rpm_min": 4900,
+   "rpm_max": 5700,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "classic",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "Torque-rich and heavy-duty, built for workboats.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Apex_200_DI",
+   "brand": "Apex",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Apex 200 DI two-stroke",
+   "hp": 200,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 3.4,
+   "stroke": 2,
+   "weight_kg": 199,
+   "rpm_min": 5400,
+   "rpm_max": 6400,
+   "idle_rpm": 750,
+   "gear_ratio": 1.85,
+   "exhaust": "through_hub",
+   "cowling": "racing",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Race-bred, supercharged V8s and direct-injection two-strokes.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Apex_250_DI",
+   "brand": "Apex",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Apex 250 DI two-stroke",
+   "hp": 250,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 3.4,
+   "stroke": 2,
+   "weight_kg": 231,
+   "rpm_min": 5600,
+   "rpm_max": 6400,
+   "idle_rpm": 750,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "racing",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Race-bred, supercharged V8s and direct-injection two-strokes.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Apex_300_DI",
+   "brand": "Apex",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Apex 300 DI two-stroke",
+   "hp": 300,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 3.4,
+   "stroke": 2,
+   "weight_kg": 251,
+   "rpm_min": 5600,
+   "rpm_max": 6400,
+   "idle_rpm": 750,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "racing",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "Race-bred, supercharged V8s and direct-injection two-strokes.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Apex_400",
+   "brand": "Apex",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Apex 400",
+   "hp": 400,
+   "layout": "V10",
+   "cylinders": 10,
+   "displacement_l": 5.6,
+   "stroke": 4,
+   "weight_kg": 340,
+   "rpm_min": 6200,
+   "rpm_max": 6800,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "racing",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": true,
+   "description": "Race-bred, supercharged V8s and direct-injection two-strokes.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_Apex_450",
+   "brand": "Apex",
+   "origin": "USA",
+   "type": "outboard",
+   "name": "Apex 450",
+   "hp": 450,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 5.6,
+   "stroke": 4,
+   "weight_kg": 337,
+   "rpm_min": 6200,
+   "rpm_max": 6800,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "racing",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": true,
+   "description": "Race-bred, supercharged V8s and direct-injection two-strokes.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_SouthernCross_40",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "outboard",
+   "name": "SouthernCross 40",
+   "hp": 40,
+   "layout": "I3",
+   "cylinders": 3,
+   "displacement_l": 0.75,
+   "stroke": 4,
+   "weight_kg": 100,
+   "rpm_min": 5500,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 2.0,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Rugged offshore engines with big low-end torque.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_SouthernCross_60",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "outboard",
+   "name": "SouthernCross 60",
+   "hp": 60,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 1.0,
+   "stroke": 4,
+   "weight_kg": 115,
+   "rpm_min": 5500,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 2.33,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Rugged offshore engines with big low-end torque.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_SouthernCross_90",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "outboard",
+   "name": "SouthernCross 90",
+   "hp": 90,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 1.6,
+   "stroke": 4,
+   "weight_kg": 168,
+   "rpm_min": 5000,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 2.15,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Rugged offshore engines with big low-end torque.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_SouthernCross_115",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "outboard",
+   "name": "SouthernCross 115",
+   "hp": 115,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 2.1,
+   "stroke": 4,
+   "weight_kg": 177,
+   "rpm_min": 5000,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 2.07,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Rugged offshore engines with big low-end torque.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_SouthernCross_150",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "outboard",
+   "name": "SouthernCross 150",
+   "hp": 150,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 3.0,
+   "stroke": 4,
+   "weight_kg": 222,
+   "rpm_min": 5000,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 1.92,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    20,
+    25
+   ],
+   "supercharged": false,
+   "description": "Rugged offshore engines with big low-end torque.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_SouthernCross_175",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "outboard",
+   "name": "SouthernCross 175",
+   "hp": 175,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 3.4,
+   "stroke": 4,
+   "weight_kg": 237,
+   "rpm_min": 5000,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 1.85,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Rugged offshore engines with big low-end torque.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_SouthernCross_225",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "outboard",
+   "name": "SouthernCross 225",
+   "hp": 225,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 4.2,
+   "stroke": 4,
+   "weight_kg": 262,
+   "rpm_min": 5000,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    25,
+    30
+   ],
+   "supercharged": false,
+   "description": "Rugged offshore engines with big low-end torque.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "OB_SouthernCross_300",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "outboard",
+   "name": "SouthernCross 300",
+   "hp": 300,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 4.6,
+   "stroke": 4,
+   "weight_kg": 298,
+   "rpm_min": 5200,
+   "rpm_max": 6000,
+   "idle_rpm": 650,
+   "gear_ratio": 1.75,
+   "exhaust": "through_hub",
+   "cowling": "rounded",
+   "shafts_in": [
+    25,
+    30,
+    35
+   ],
+   "supercharged": false,
+   "description": "Rugged offshore engines with big low-end torque.",
+   "trim_range_deg": [
+    -6,
+    16
+   ],
+   "tilt_max_deg": 70,
+   "power_trim_rate_dps": 3.0,
+   "tilt_rate_dps": 12.0
+  },
+  {
+   "id": "ST_Tidewell_V6200",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "sterndrive",
+   "name": "Tidewell V6 200",
+   "hp": 200,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 4.3,
+   "stroke": 4,
+   "weight_kg": 400,
+   "rpm_min": 4400,
+   "rpm_max": 4800,
+   "idle_rpm": 600,
+   "gear_ratio": 1.81,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V6 4.3 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Tidewell_V8250",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "sterndrive",
+   "name": "Tidewell V8 250",
+   "hp": 250,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 5.0,
+   "stroke": 4,
+   "weight_kg": 440,
+   "rpm_min": 4400,
+   "rpm_max": 4800,
+   "idle_rpm": 600,
+   "gear_ratio": 1.62,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V8 5.0 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Tidewell_V8300",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "sterndrive",
+   "name": "Tidewell V8 300",
+   "hp": 300,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 6.2,
+   "stroke": 4,
+   "weight_kg": 450,
+   "rpm_min": 5000,
+   "rpm_max": 5400,
+   "idle_rpm": 600,
+   "gear_ratio": 1.62,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V8 6.2 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Tidewell_V8350",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "sterndrive",
+   "name": "Tidewell V8 350",
+   "hp": 350,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 6.2,
+   "stroke": 4,
+   "weight_kg": 460,
+   "rpm_min": 5000,
+   "rpm_max": 5400,
+   "idle_rpm": 600,
+   "gear_ratio": 1.62,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V8 6.2 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Tidewell_V8430",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "sterndrive",
+   "name": "Tidewell V8 430",
+   "hp": 430,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 8.2,
+   "stroke": 4,
+   "weight_kg": 520,
+   "rpm_min": 4600,
+   "rpm_max": 5000,
+   "idle_rpm": 600,
+   "gear_ratio": 1.5,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V8 8.2 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Tidewell_V8520Racing",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "sterndrive",
+   "name": "Tidewell V8 520 Racing",
+   "hp": 520,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 8.6,
+   "stroke": 4,
+   "weight_kg": 560,
+   "rpm_min": 5000,
+   "rpm_max": 5600,
+   "idle_rpm": 600,
+   "gear_ratio": 1.36,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V8 8.6 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Tidewell_Diesel300",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "sterndrive",
+   "name": "Tidewell Diesel 300",
+   "hp": 300,
+   "layout": "I6",
+   "cylinders": 6,
+   "displacement_l": 3.0,
+   "stroke": 4,
+   "weight_kg": 480,
+   "rpm_min": 3800,
+   "rpm_max": 4000,
+   "idle_rpm": 600,
+   "gear_ratio": 1.78,
+   "diesel": true,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "I6 3.0 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Nordkraft_V6200",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "sterndrive",
+   "name": "Nordkraft V6 200",
+   "hp": 200,
+   "layout": "V6",
+   "cylinders": 6,
+   "displacement_l": 4.3,
+   "stroke": 4,
+   "weight_kg": 400,
+   "rpm_min": 4400,
+   "rpm_max": 4800,
+   "idle_rpm": 600,
+   "gear_ratio": 1.81,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V6 4.3 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Nordkraft_V8250",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "sterndrive",
+   "name": "Nordkraft V8 250",
+   "hp": 250,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 5.0,
+   "stroke": 4,
+   "weight_kg": 440,
+   "rpm_min": 4400,
+   "rpm_max": 4800,
+   "idle_rpm": 600,
+   "gear_ratio": 1.62,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V8 5.0 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Nordkraft_V8300",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "sterndrive",
+   "name": "Nordkraft V8 300",
+   "hp": 300,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 6.2,
+   "stroke": 4,
+   "weight_kg": 450,
+   "rpm_min": 5000,
+   "rpm_max": 5400,
+   "idle_rpm": 600,
+   "gear_ratio": 1.62,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V8 6.2 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Nordkraft_V8350",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "sterndrive",
+   "name": "Nordkraft V8 350",
+   "hp": 350,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 6.2,
+   "stroke": 4,
+   "weight_kg": 460,
+   "rpm_min": 5000,
+   "rpm_max": 5400,
+   "idle_rpm": 600,
+   "gear_ratio": 1.62,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V8 6.2 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Nordkraft_V8430",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "sterndrive",
+   "name": "Nordkraft V8 430",
+   "hp": 430,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 8.2,
+   "stroke": 4,
+   "weight_kg": 520,
+   "rpm_min": 4600,
+   "rpm_max": 5000,
+   "idle_rpm": 600,
+   "gear_ratio": 1.5,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V8 8.2 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Nordkraft_V8520Racing",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "sterndrive",
+   "name": "Nordkraft V8 520 Racing",
+   "hp": 520,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 8.6,
+   "stroke": 4,
+   "weight_kg": 560,
+   "rpm_min": 5000,
+   "rpm_max": 5600,
+   "idle_rpm": 600,
+   "gear_ratio": 1.36,
+   "diesel": false,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "V8 8.6 L petrol sterndrive."
+  },
+  {
+   "id": "ST_Nordkraft_Diesel300",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "sterndrive",
+   "name": "Nordkraft Diesel 300",
+   "hp": 300,
+   "layout": "I6",
+   "cylinders": 6,
+   "displacement_l": 3.0,
+   "stroke": 4,
+   "weight_kg": 480,
+   "rpm_min": 3800,
+   "rpm_max": 4000,
+   "idle_rpm": 600,
+   "gear_ratio": 1.78,
+   "diesel": true,
+   "exhaust": "through_prop",
+   "trim_range_deg": [
+    -5,
+    10
+   ],
+   "tilt_max_deg": 50,
+   "description": "I6 3.0 L petrol sterndrive."
+  },
+  {
+   "id": "IN_Tidewell_V8355V-Drive",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "inboard",
+   "name": "Tidewell V8 355 V-Drive",
+   "hp": 355,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 6.2,
+   "stroke": 4,
+   "weight_kg": 395,
+   "rpm_min": 5000,
+   "rpm_max": 5600,
+   "idle_rpm": 600,
+   "gear_ratio": 1.25,
+   "diesel": false,
+   "exhaust": "through_transom",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "V8 6.2 L petrol inboard."
+  },
+  {
+   "id": "IN_Tidewell_V8450V-Drive",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "inboard",
+   "name": "Tidewell V8 450 V-Drive",
+   "hp": 450,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 6.2,
+   "stroke": 4,
+   "weight_kg": 410,
+   "rpm_min": 5200,
+   "rpm_max": 5800,
+   "idle_rpm": 600,
+   "gear_ratio": 1.25,
+   "diesel": false,
+   "exhaust": "through_transom",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "V8 6.2 L petrol inboard."
+  },
+  {
+   "id": "IN_Tidewell_V8Classic370",
+   "brand": "Tidewell",
+   "origin": "USA",
+   "type": "inboard",
+   "name": "Tidewell V8 Classic 370",
+   "hp": 370,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 5.7,
+   "stroke": 4,
+   "weight_kg": 430,
+   "rpm_min": 4600,
+   "rpm_max": 5000,
+   "idle_rpm": 600,
+   "gear_ratio": 1.52,
+   "diesel": false,
+   "exhaust": "through_transom",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "V8 5.7 L petrol inboard."
+  },
+  {
+   "id": "IN_Nordkraft_D4220",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "inboard",
+   "name": "Nordkraft D4 220",
+   "hp": 220,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 2.0,
+   "stroke": 4,
+   "weight_kg": 280,
+   "rpm_min": 3800,
+   "rpm_max": 4000,
+   "idle_rpm": 700,
+   "gear_ratio": 1.86,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "I4 2.0 L diesel inboard."
+  },
+  {
+   "id": "IN_Nordkraft_D6320",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "inboard",
+   "name": "Nordkraft D6 320",
+   "hp": 320,
+   "layout": "I6",
+   "cylinders": 6,
+   "displacement_l": 3.7,
+   "stroke": 4,
+   "weight_kg": 560,
+   "rpm_min": 3500,
+   "rpm_max": 3600,
+   "idle_rpm": 700,
+   "gear_ratio": 2.03,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "I6 3.7 L diesel inboard."
+  },
+  {
+   "id": "IN_Nordkraft_D6440",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "inboard",
+   "name": "Nordkraft D6 440",
+   "hp": 440,
+   "layout": "I6",
+   "cylinders": 6,
+   "displacement_l": 5.5,
+   "stroke": 4,
+   "weight_kg": 650,
+   "rpm_min": 3400,
+   "rpm_max": 3500,
+   "idle_rpm": 700,
+   "gear_ratio": 2.03,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "I6 5.5 L diesel inboard."
+  },
+  {
+   "id": "IN_Nordkraft_D6600",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "inboard",
+   "name": "Nordkraft D6 600",
+   "hp": 600,
+   "layout": "I6",
+   "cylinders": 6,
+   "displacement_l": 8.9,
+   "stroke": 4,
+   "weight_kg": 950,
+   "rpm_min": 2400,
+   "rpm_max": 2500,
+   "idle_rpm": 700,
+   "gear_ratio": 2.03,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "I6 8.9 L diesel inboard."
+  },
+  {
+   "id": "IN_Nordkraft_V8800",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "inboard",
+   "name": "Nordkraft V8 800",
+   "hp": 800,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 12.0,
+   "stroke": 4,
+   "weight_kg": 1250,
+   "rpm_min": 2300,
+   "rpm_max": 2400,
+   "idle_rpm": 700,
+   "gear_ratio": 2.5,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "V8 12.0 L diesel inboard."
+  },
+  {
+   "id": "IN_Nordkraft_V121200",
+   "brand": "Nordkraft",
+   "origin": "Sweden",
+   "type": "inboard",
+   "name": "Nordkraft V12 1200",
+   "hp": 1200,
+   "layout": "V12",
+   "cylinders": 12,
+   "displacement_l": 24.0,
+   "stroke": 4,
+   "weight_kg": 2300,
+   "rpm_min": 2300,
+   "rpm_max": 2350,
+   "idle_rpm": 700,
+   "gear_ratio": 2.5,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "V12 24.0 L diesel inboard."
+  },
+  {
+   "id": "IN_Kaizen_D4220",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "inboard",
+   "name": "Kaizen D4 220",
+   "hp": 220,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 2.0,
+   "stroke": 4,
+   "weight_kg": 280,
+   "rpm_min": 3800,
+   "rpm_max": 4000,
+   "idle_rpm": 700,
+   "gear_ratio": 1.86,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "I4 2.0 L diesel inboard."
+  },
+  {
+   "id": "IN_Kaizen_D6320",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "inboard",
+   "name": "Kaizen D6 320",
+   "hp": 320,
+   "layout": "I6",
+   "cylinders": 6,
+   "displacement_l": 3.7,
+   "stroke": 4,
+   "weight_kg": 560,
+   "rpm_min": 3500,
+   "rpm_max": 3600,
+   "idle_rpm": 700,
+   "gear_ratio": 2.03,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "I6 3.7 L diesel inboard."
+  },
+  {
+   "id": "IN_Kaizen_D6440",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "inboard",
+   "name": "Kaizen D6 440",
+   "hp": 440,
+   "layout": "I6",
+   "cylinders": 6,
+   "displacement_l": 5.5,
+   "stroke": 4,
+   "weight_kg": 650,
+   "rpm_min": 3400,
+   "rpm_max": 3500,
+   "idle_rpm": 700,
+   "gear_ratio": 2.03,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "I6 5.5 L diesel inboard."
+  },
+  {
+   "id": "IN_Kaizen_D6600",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "inboard",
+   "name": "Kaizen D6 600",
+   "hp": 600,
+   "layout": "I6",
+   "cylinders": 6,
+   "displacement_l": 8.9,
+   "stroke": 4,
+   "weight_kg": 950,
+   "rpm_min": 2400,
+   "rpm_max": 2500,
+   "idle_rpm": 700,
+   "gear_ratio": 2.03,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "I6 8.9 L diesel inboard."
+  },
+  {
+   "id": "IN_Kaizen_V8800",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "inboard",
+   "name": "Kaizen V8 800",
+   "hp": 800,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 12.0,
+   "stroke": 4,
+   "weight_kg": 1250,
+   "rpm_min": 2300,
+   "rpm_max": 2400,
+   "idle_rpm": 700,
+   "gear_ratio": 2.5,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "V8 12.0 L diesel inboard."
+  },
+  {
+   "id": "IN_Kaizen_V121200",
+   "brand": "Kaizen",
+   "origin": "Japan",
+   "type": "inboard",
+   "name": "Kaizen V12 1200",
+   "hp": 1200,
+   "layout": "V12",
+   "cylinders": 12,
+   "displacement_l": 24.0,
+   "stroke": 4,
+   "weight_kg": 2300,
+   "rpm_min": 2300,
+   "rpm_max": 2350,
+   "idle_rpm": 700,
+   "gear_ratio": 2.5,
+   "diesel": true,
+   "exhaust": "wet_underwater",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "V12 24.0 L diesel inboard."
+  },
+  {
+   "id": "JE_SouthernCross_Jet200",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "jet",
+   "name": "SouthernCross Jet 200",
+   "hp": 200,
+   "layout": "I4",
+   "cylinders": 4,
+   "displacement_l": 1.8,
+   "stroke": 4,
+   "weight_kg": 230,
+   "rpm_min": 7500,
+   "rpm_max": 8000,
+   "idle_rpm": 600,
+   "gear_ratio": 1.0,
+   "diesel": false,
+   "exhaust": "through_transom",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "I4 1.8 L petrol jet."
+  },
+  {
+   "id": "JE_SouthernCross_Jet320",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "jet",
+   "name": "SouthernCross Jet 320",
+   "hp": 320,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 5.7,
+   "stroke": 4,
+   "weight_kg": 420,
+   "rpm_min": 5200,
+   "rpm_max": 5800,
+   "idle_rpm": 600,
+   "gear_ratio": 1.0,
+   "diesel": false,
+   "exhaust": "through_transom",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "V8 5.7 L petrol jet."
+  },
+  {
+   "id": "JE_SouthernCross_Jet450",
+   "brand": "SouthernCross",
+   "origin": "Australia",
+   "type": "jet",
+   "name": "SouthernCross Jet 450",
+   "hp": 450,
+   "layout": "V8",
+   "cylinders": 8,
+   "displacement_l": 6.2,
+   "stroke": 4,
+   "weight_kg": 440,
+   "rpm_min": 5400,
+   "rpm_max": 6000,
+   "idle_rpm": 600,
+   "gear_ratio": 1.0,
+   "diesel": false,
+   "exhaust": "through_transom",
+   "trim_range_deg": [
+    0,
+    0
+   ],
+   "tilt_max_deg": 0,
+   "description": "V8 6.2 L petrol jet."
+  }
+ ],
+ "hulls": [
+  {
+   "id": "Coastline19",
+   "name": "Coastline 19 Bowrider",
+   "style": "bowrider",
+   "origin": "USA",
+   "length_m": 5.8,
+   "beam_m": 2.3,
+   "depth_m": 1.15,
+   "dry_mass_kg": 1150,
+   "deadrise_deg": 19,
+   "drives": [
+    "sterndrive",
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 250,
+   "fuel_l": 110,
+   "seats": 8,
+   "description": "Entry-level family bowrider."
+  },
+  {
+   "id": "Coastline21",
+   "name": "Coastline 21 Bowrider",
+   "style": "bowrider",
+   "origin": "USA",
+   "length_m": 6.4,
+   "beam_m": 2.5,
+   "depth_m": 1.2,
+   "dry_mass_kg": 1450,
+   "deadrise_deg": 20,
+   "drives": [
+    "sterndrive",
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 300,
+   "fuel_l": 140,
+   "seats": 10,
+   "description": "Sporty 21-footer."
+  },
+  {
+   "id": "Coastline23",
+   "name": "Coastline 23 Bowrider",
+   "style": "bowrider",
+   "origin": "USA",
+   "length_m": 7.0,
+   "beam_m": 2.55,
+   "depth_m": 1.3,
+   "dry_mass_kg": 2100,
+   "deadrise_deg": 20,
+   "drives": [
+    "sterndrive",
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 350,
+   "fuel_l": 190,
+   "seats": 12,
+   "description": "Family sport bowrider."
+  },
+  {
+   "id": "Coastline27",
+   "name": "Coastline 27 Surf Sport",
+   "style": "bowrider",
+   "origin": "USA",
+   "length_m": 8.2,
+   "beam_m": 2.6,
+   "depth_m": 1.4,
+   "dry_mass_kg": 3000,
+   "deadrise_deg": 21,
+   "drives": [
+    "sterndrive",
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    2
+   ],
+   "max_hp": 700,
+   "fuel_l": 300,
+   "seats": 14,
+   "description": "Big-water bowrider."
+  },
+  {
+   "id": "Ipanema25",
+   "name": "Ipanema 25 Lancha",
+   "style": "bowrider",
+   "origin": "Brazil",
+   "length_m": 7.6,
+   "beam_m": 2.5,
+   "depth_m": 1.3,
+   "dry_mass_kg": 2300,
+   "deadrise_deg": 20,
+   "drives": [
+    "sterndrive",
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 400,
+   "fuel_l": 200,
+   "seats": 12,
+   "description": "Beach-club speedboat."
+  },
+  {
+   "id": "Setouchi24",
+   "name": "Setouchi 24 Speedboat",
+   "style": "bowrider",
+   "origin": "Japan",
+   "length_m": 7.3,
+   "beam_m": 2.4,
+   "depth_m": 1.3,
+   "dry_mass_kg": 1900,
+   "deadrise_deg": 18,
+   "drives": [
+    "sterndrive",
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 300,
+   "fuel_l": 170,
+   "seats": 10,
+   "description": "Light inland-sea runabout."
+  },
+  {
+   "id": "LagoClassico22",
+   "name": "Lago Classico 22 Runabout",
+   "style": "runabout",
+   "origin": "Italy",
+   "length_m": 6.7,
+   "beam_m": 2.2,
+   "depth_m": 1.1,
+   "dry_mass_kg": 1700,
+   "deadrise_deg": 16,
+   "drives": [
+    "inboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 450,
+   "fuel_l": 160,
+   "seats": 6,
+   "description": "Varnished-wood style single-inboard runabout.",
+   "wood": true
+  },
+  {
+   "id": "LagoClassico27",
+   "name": "Lago Classico 27 Runabout",
+   "style": "runabout",
+   "origin": "Italy",
+   "length_m": 8.3,
+   "beam_m": 2.5,
+   "depth_m": 1.2,
+   "dry_mass_kg": 2900,
+   "deadrise_deg": 16,
+   "drives": [
+    "inboard"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 900,
+   "fuel_l": 300,
+   "seats": 8,
+   "description": "Twin-inboard classic runabout.",
+   "wood": true
+  },
+  {
+   "id": "Wakehaus22",
+   "name": "Wakehaus 22 Ski/Wake",
+   "style": "wake",
+   "origin": "USA",
+   "length_m": 6.8,
+   "beam_m": 2.6,
+   "depth_m": 1.3,
+   "dry_mass_kg": 2200,
+   "deadrise_deg": 14,
+   "drives": [
+    "inboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 450,
+   "fuel_l": 170,
+   "seats": 14,
+   "description": "Tournament ski and wake boat with ballast.",
+   "ballast_kg": 1400
+  },
+  {
+   "id": "Wakehaus25",
+   "name": "Wakehaus 25 Surf",
+   "style": "wake",
+   "origin": "USA",
+   "length_m": 7.6,
+   "beam_m": 2.6,
+   "depth_m": 1.4,
+   "dry_mass_kg": 2700,
+   "deadrise_deg": 14,
+   "drives": [
+    "inboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 450,
+   "fuel_l": 220,
+   "seats": 16,
+   "description": "Big-wake surf boat.",
+   "ballast_kg": 2000
+  },
+  {
+   "id": "Deckline24",
+   "name": "Deckline 24 Deck Boat",
+   "style": "deck",
+   "origin": "USA",
+   "length_m": 7.3,
+   "beam_m": 2.6,
+   "depth_m": 1.15,
+   "dry_mass_kg": 1800,
+   "deadrise_deg": 14,
+   "drives": [
+    "outboard",
+    "sterndrive"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 300,
+   "fuel_l": 180,
+   "seats": 14,
+   "description": "Wide-bow deck boat for crowds."
+  },
+  {
+   "id": "Flatline17",
+   "name": "Flatline 17 Skiff",
+   "style": "skiff",
+   "origin": "USA",
+   "length_m": 5.2,
+   "beam_m": 2.0,
+   "depth_m": 0.8,
+   "dry_mass_kg": 450,
+   "deadrise_deg": 8,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 90,
+   "fuel_l": 70,
+   "seats": 4,
+   "description": "Shallow-draft flats skiff with poling platform.",
+   "poling_platform": true
+  },
+  {
+   "id": "Baywater22",
+   "name": "Baywater 22 Bay Boat",
+   "style": "bay",
+   "origin": "USA",
+   "length_m": 6.7,
+   "beam_m": 2.5,
+   "depth_m": 1.0,
+   "dry_mass_kg": 1100,
+   "deadrise_deg": 14,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 250,
+   "fuel_l": 190,
+   "seats": 8,
+   "description": "Shallow bay boat with trolling motor."
+  },
+  {
+   "id": "Reefrunner21",
+   "name": "Reefrunner 21 CC",
+   "style": "center_console",
+   "origin": "Australia",
+   "length_m": 6.4,
+   "beam_m": 2.5,
+   "depth_m": 1.3,
+   "dry_mass_kg": 1300,
+   "deadrise_deg": 20,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 200,
+   "fuel_l": 250,
+   "seats": 7,
+   "description": "Compact offshore console."
+  },
+  {
+   "id": "Reefrunner26",
+   "name": "Reefrunner 26 CC",
+   "style": "center_console",
+   "origin": "Australia",
+   "length_m": 7.9,
+   "beam_m": 2.7,
+   "depth_m": 1.45,
+   "dry_mass_kg": 2300,
+   "deadrise_deg": 22,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    2
+   ],
+   "max_hp": 600,
+   "fuel_l": 500,
+   "seats": 10,
+   "description": "Twin-capable offshore console."
+  },
+  {
+   "id": "Reefrunner30",
+   "name": "Reefrunner 30 CC",
+   "style": "center_console",
+   "origin": "Australia",
+   "length_m": 9.2,
+   "beam_m": 2.9,
+   "depth_m": 1.6,
+   "dry_mass_kg": 3600,
+   "deadrise_deg": 22,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 800,
+   "fuel_l": 800,
+   "seats": 12,
+   "description": "Twin-outboard offshore fishing console."
+  },
+  {
+   "id": "Gulf34",
+   "name": "Gulf 34 Tri Console",
+   "style": "center_console",
+   "origin": "UAE",
+   "length_m": 10.4,
+   "beam_m": 3.1,
+   "depth_m": 1.75,
+   "dry_mass_kg": 5200,
+   "deadrise_deg": 23,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    2,
+    3
+   ],
+   "max_hp": 1350,
+   "fuel_l": 1100,
+   "seats": 14,
+   "description": "Triple-capable tournament console."
+  },
+  {
+   "id": "Gulf42",
+   "name": "Gulf 42 Quad Console",
+   "style": "center_console",
+   "origin": "UAE",
+   "length_m": 12.8,
+   "beam_m": 3.7,
+   "depth_m": 2.0,
+   "dry_mass_kg": 8600,
+   "deadrise_deg": 24,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    3,
+    4
+   ],
+   "max_hp": 2400,
+   "fuel_l": 2200,
+   "seats": 18,
+   "description": "Quad-outboard big-water console."
+  },
+  {
+   "id": "Gulf53",
+   "name": "Gulf 53 Penta Console",
+   "style": "center_console",
+   "origin": "UAE",
+   "length_m": 16.1,
+   "beam_m": 4.3,
+   "depth_m": 2.3,
+   "dry_mass_kg": 14500,
+   "deadrise_deg": 24,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    4,
+    5
+   ],
+   "max_hp": 3000,
+   "fuel_l": 3400,
+   "seats": 22,
+   "description": "Flagship five-outboard superconsole."
+  },
+  {
+   "id": "Kaikoura29",
+   "name": "Kaikoura 29 Catamaran CC",
+   "style": "cat_console",
+   "origin": "New Zealand",
+   "length_m": 8.8,
+   "beam_m": 2.9,
+   "depth_m": 1.5,
+   "dry_mass_kg": 3000,
+   "deadrise_deg": 18,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 600,
+   "fuel_l": 700,
+   "seats": 10,
+   "description": "Power-cat console, soft ride.",
+   "catamaran": true
+  },
+  {
+   "id": "Harbour23",
+   "name": "Harbour 23 Dual Console",
+   "style": "dual_console",
+   "origin": "Canada",
+   "length_m": 7.0,
+   "beam_m": 2.6,
+   "depth_m": 1.3,
+   "dry_mass_kg": 1900,
+   "deadrise_deg": 19,
+   "drives": [
+    "outboard",
+    "sterndrive"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 350,
+   "fuel_l": 250,
+   "seats": 10,
+   "description": "Fish-and-ski dual console."
+  },
+  {
+   "id": "Harbour28",
+   "name": "Harbour 28 Dual Console",
+   "style": "dual_console",
+   "origin": "Canada",
+   "length_m": 8.5,
+   "beam_m": 2.7,
+   "depth_m": 1.45,
+   "dry_mass_kg": 2900,
+   "deadrise_deg": 20,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 600,
+   "fuel_l": 450,
+   "seats": 12,
+   "description": "Twin outboard dual console."
+  },
+  {
+   "id": "Nordfjord24",
+   "name": "Nordfjord 24 Walkaround",
+   "style": "walkaround",
+   "origin": "Norway",
+   "length_m": 7.3,
+   "beam_m": 2.6,
+   "depth_m": 1.6,
+   "dry_mass_kg": 2400,
+   "deadrise_deg": 21,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 350,
+   "fuel_l": 300,
+   "seats": 8,
+   "description": "Fjord walkaround with cuddy cabin."
+  },
+  {
+   "id": "Nordfjord28",
+   "name": "Nordfjord 28 Day Cruiser",
+   "style": "day_cruiser",
+   "origin": "Norway",
+   "length_m": 8.6,
+   "beam_m": 2.9,
+   "depth_m": 1.8,
+   "dry_mass_kg": 3800,
+   "deadrise_deg": 23,
+   "drives": [
+    "outboard",
+    "sterndrive"
+   ],
+   "engine_count": [
+    1,
+    2
+   ],
+   "max_hp": 700,
+   "fuel_l": 400,
+   "seats": 10,
+   "description": "Deep-V day cruiser for rough water."
+  },
+  {
+   "id": "Pilothaus26",
+   "name": "Pilothaus 26 Pilothouse",
+   "style": "pilothouse",
+   "origin": "Finland",
+   "length_m": 7.9,
+   "beam_m": 2.6,
+   "depth_m": 2.4,
+   "dry_mass_kg": 3200,
+   "deadrise_deg": 21,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 350,
+   "fuel_l": 350,
+   "seats": 6,
+   "description": "Enclosed pilothouse for all weathers."
+  },
+  {
+   "id": "Stormline32",
+   "name": "Stormline 32 Offshore",
+   "style": "offshore",
+   "origin": "USA",
+   "length_m": 9.8,
+   "beam_m": 2.4,
+   "depth_m": 1.3,
+   "dry_mass_kg": 3300,
+   "deadrise_deg": 24,
+   "drives": [
+    "sterndrive"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 1100,
+   "fuel_l": 450,
+   "seats": 4,
+   "description": "Stepped-hull V-bottom offshore boat.",
+   "steps": 2
+  },
+  {
+   "id": "Stormline39",
+   "name": "Stormline 39 Offshore",
+   "style": "offshore",
+   "origin": "USA",
+   "length_m": 11.9,
+   "beam_m": 2.6,
+   "depth_m": 1.4,
+   "dry_mass_kg": 4700,
+   "deadrise_deg": 24,
+   "drives": [
+    "sterndrive"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 2100,
+   "fuel_l": 680,
+   "seats": 5,
+   "description": "Stepped-hull offshore performance boat.",
+   "steps": 2
+  },
+  {
+   "id": "Stormline44Cat",
+   "name": "Stormline 44 Cat",
+   "style": "offshore_cat",
+   "origin": "USA",
+   "length_m": 13.4,
+   "beam_m": 3.4,
+   "depth_m": 1.5,
+   "dry_mass_kg": 7000,
+   "deadrise_deg": 0,
+   "drives": [
+    "sterndrive"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 2700,
+   "fuel_l": 1000,
+   "seats": 5,
+   "description": "Offshore tunnel catamaran.",
+   "catamaran": true
+  },
+  {
+   "id": "Velocita36",
+   "name": "Velocita 36 Corsa",
+   "style": "offshore",
+   "origin": "Italy",
+   "length_m": 11.0,
+   "beam_m": 2.7,
+   "depth_m": 1.4,
+   "dry_mass_kg": 4900,
+   "deadrise_deg": 24,
+   "drives": [
+    "sterndrive",
+    "outboard"
+   ],
+   "engine_count": [
+    2,
+    3
+   ],
+   "max_hp": 1200,
+   "fuel_l": 600,
+   "seats": 6,
+   "description": "Italian open performance boat."
+  },
+  {
+   "id": "Cote30",
+   "name": "Cote 30 Sport Coupe",
+   "style": "sport_cruiser",
+   "origin": "France",
+   "length_m": 9.2,
+   "beam_m": 3.0,
+   "depth_m": 2.1,
+   "dry_mass_kg": 5000,
+   "deadrise_deg": 19,
+   "drives": [
+    "sterndrive"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 700,
+   "fuel_l": 520,
+   "seats": 8,
+   "description": "Hardtop sport coupe."
+  },
+  {
+   "id": "Cote33",
+   "name": "Cote 33 Sport Coupe",
+   "style": "sport_cruiser",
+   "origin": "France",
+   "length_m": 10.1,
+   "beam_m": 3.3,
+   "depth_m": 2.2,
+   "dry_mass_kg": 6200,
+   "deadrise_deg": 19,
+   "drives": [
+    "sterndrive"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 860,
+   "fuel_l": 650,
+   "seats": 10,
+   "description": "Hardtop Riviera-coast sport coupe."
+  },
+  {
+   "id": "Marmara31",
+   "name": "Marmara 31 Sport Cruiser",
+   "style": "sport_cruiser",
+   "origin": "Turkey",
+   "length_m": 9.6,
+   "beam_m": 3.0,
+   "depth_m": 2.1,
+   "dry_mass_kg": 5200,
+   "deadrise_deg": 19,
+   "drives": [
+    "sterndrive"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 640,
+   "fuel_l": 500,
+   "seats": 8,
+   "description": "Overnight sport cruiser."
+  },
+  {
+   "id": "Marmara40",
+   "name": "Marmara 40 Open",
+   "style": "sport_cruiser",
+   "origin": "Turkey",
+   "length_m": 12.2,
+   "beam_m": 3.8,
+   "depth_m": 2.4,
+   "dry_mass_kg": 10500,
+   "deadrise_deg": 18,
+   "drives": [
+    "inboard"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 1200,
+   "fuel_l": 1100,
+   "seats": 12,
+   "description": "Large open express cruiser."
+  },
+  {
+   "id": "Solent36",
+   "name": "Solent 36 Cabin Cruiser",
+   "style": "cabin_cruiser",
+   "origin": "UK",
+   "length_m": 11.0,
+   "beam_m": 3.6,
+   "depth_m": 2.6,
+   "dry_mass_kg": 9500,
+   "deadrise_deg": 17,
+   "drives": [
+    "inboard"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 900,
+   "fuel_l": 1000,
+   "seats": 8,
+   "description": "Twin-diesel semi-planing cruiser."
+  },
+  {
+   "id": "Baltic46",
+   "name": "Baltic 46 Flybridge",
+   "style": "flybridge",
+   "origin": "Finland",
+   "length_m": 14.2,
+   "beam_m": 4.4,
+   "depth_m": 3.4,
+   "dry_mass_kg": 17500,
+   "deadrise_deg": 16,
+   "drives": [
+    "inboard"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 1400,
+   "fuel_l": 2000,
+   "seats": 12,
+   "description": "Heavy flybridge motor yacht."
+  },
+  {
+   "id": "Baltic58",
+   "name": "Baltic 58 Flybridge",
+   "style": "flybridge",
+   "origin": "Finland",
+   "length_m": 17.8,
+   "beam_m": 4.9,
+   "depth_m": 3.8,
+   "dry_mass_kg": 32000,
+   "deadrise_deg": 15,
+   "drives": [
+    "inboard"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 2400,
+   "fuel_l": 4000,
+   "seats": 16,
+   "description": "Flagship flybridge yacht."
+  },
+  {
+   "id": "Adriatic72",
+   "name": "Adriatic 72 Sport Yacht",
+   "style": "sport_yacht",
+   "origin": "Croatia",
+   "length_m": 22.0,
+   "beam_m": 5.3,
+   "depth_m": 3.6,
+   "dry_mass_kg": 48000,
+   "deadrise_deg": 17,
+   "drives": [
+    "inboard"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 3000,
+   "fuel_l": 6000,
+   "seats": 18,
+   "description": "Hardtop sport yacht."
+  },
+  {
+   "id": "Trawlhaven42",
+   "name": "Trawlhaven 42 Trawler",
+   "style": "trawler",
+   "origin": "Netherlands",
+   "length_m": 12.8,
+   "beam_m": 4.3,
+   "depth_m": 3.2,
+   "dry_mass_kg": 16000,
+   "deadrise_deg": 8,
+   "drives": [
+    "inboard"
+   ],
+   "engine_count": [
+    1,
+    2
+   ],
+   "max_hp": 600,
+   "fuel_l": 2400,
+   "seats": 8,
+   "description": "Displacement long-range trawler.",
+   "displacement": true
+  },
+  {
+   "id": "Waitemata55",
+   "name": "Waitemata 5.5 RIB",
+   "style": "rib",
+   "origin": "New Zealand",
+   "length_m": 5.5,
+   "beam_m": 2.3,
+   "depth_m": 1.0,
+   "dry_mass_kg": 650,
+   "deadrise_deg": 21,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 115,
+   "fuel_l": 80,
+   "seats": 6,
+   "description": "Tender-size RIB."
+  },
+  {
+   "id": "Waitemata65",
+   "name": "Waitemata 6.5 RIB",
+   "style": "rib",
+   "origin": "New Zealand",
+   "length_m": 6.5,
+   "beam_m": 2.5,
+   "depth_m": 1.1,
+   "dry_mass_kg": 1100,
+   "deadrise_deg": 22,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 250,
+   "fuel_l": 150,
+   "seats": 8,
+   "description": "Soft-riding fast RIB."
+  },
+  {
+   "id": "Waitemata9",
+   "name": "Waitemata 9 Patrol RIB",
+   "style": "rib",
+   "origin": "New Zealand",
+   "length_m": 9.0,
+   "beam_m": 3.0,
+   "depth_m": 1.3,
+   "dry_mass_kg": 2600,
+   "deadrise_deg": 24,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    2,
+    2
+   ],
+   "max_hp": 700,
+   "fuel_l": 400,
+   "seats": 10,
+   "description": "Twin-engine patrol RIB."
+  },
+  {
+   "id": "CanterburyJet21",
+   "name": "Canterbury Jet 21",
+   "style": "jet",
+   "origin": "New Zealand",
+   "length_m": 6.4,
+   "beam_m": 2.2,
+   "depth_m": 1.0,
+   "dry_mass_kg": 1150,
+   "deadrise_deg": 12,
+   "drives": [
+    "jet"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 450,
+   "fuel_l": 150,
+   "seats": 8,
+   "description": "Shallow-water jet boat."
+  },
+  {
+   "id": "CanterburyJet6",
+   "name": "Canterbury Jet 6.0 Sprint",
+   "style": "jet",
+   "origin": "New Zealand",
+   "length_m": 6.0,
+   "beam_m": 2.1,
+   "depth_m": 0.95,
+   "dry_mass_kg": 950,
+   "deadrise_deg": 10,
+   "drives": [
+    "jet"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 450,
+   "fuel_l": 100,
+   "seats": 4,
+   "description": "Sprint jet boat, extreme turns."
+  },
+  {
+   "id": "Bayou20",
+   "name": "Bayou 20 Bass Boat",
+   "style": "bass",
+   "origin": "USA",
+   "length_m": 6.1,
+   "beam_m": 2.4,
+   "depth_m": 0.85,
+   "dry_mass_kg": 900,
+   "deadrise_deg": 12,
+   "drives": [
+    "outboard"
+   ],
+   "engine_count": [
+    1,
+    1
+   ],
+   "max_hp": 250,
+   "fuel_l": 190,
+   "seats": 3,
+   "description": "Pad-hull bass boat with metalflake gelcoat.",
+   "pad_hull": true,
+   "metalflake": true
+  }
+ ],
+ "propellers": {
+  "designs": [
+   {
+    "id": "3blade_aluminium",
+    "name": "Aluminium 3-blade",
+    "blades": 3,
+    "cupped": false,
+    "material": "aluminium",
+    "accel_mult": 1.0,
+    "top_mult": 1.0,
+    "ventilation_resist": 0.1,
+    "slip": 0.15,
+    "duoprop": false
+   },
+   {
+    "id": "3blade_stainless",
+    "name": "Stainless 3-blade",
+    "blades": 3,
+    "cupped": false,
+    "material": "stainless",
+    "accel_mult": 1.03,
+    "top_mult": 1.02,
+    "ventilation_resist": 0.12,
+    "slip": 0.12,
+    "duoprop": false
+   },
+   {
+    "id": "3blade_nibral",
+    "name": "Nibral 3-blade",
+    "blades": 3,
+    "cupped": false,
+    "material": "nibral",
+    "accel_mult": 1.02,
+    "top_mult": 1.02,
+    "ventilation_resist": 0.15,
+    "slip": 0.11,
+    "duoprop": false
+   },
+   {
+    "id": "4blade_aluminium",
+    "name": "Aluminium 4-blade",
+    "blades": 4,
+    "cupped": false,
+    "material": "aluminium",
+    "accel_mult": 1.1,
+    "top_mult": 0.97,
+    "ventilation_resist": 0.25,
+    "slip": 0.15,
+    "duoprop": false
+   },
+   {
+    "id": "4blade_stainless",
+    "name": "Stainless 4-blade",
+    "blades": 4,
+    "cupped": false,
+    "material": "stainless",
+    "accel_mult": 1.1330000000000002,
+    "top_mult": 0.9894,
+    "ventilation_resist": 0.27,
+    "slip": 0.12,
+    "duoprop": false
+   },
+   {
+    "id": "4blade_nibral",
+    "name": "Nibral 4-blade",
+    "blades": 4,
+    "cupped": false,
+    "material": "nibral",
+    "accel_mult": 1.122,
+    "top_mult": 0.9894,
+    "ventilation_resist": 0.3,
+    "slip": 0.11,
+    "duoprop": false
+   },
+   {
+    "id": "5blade_cleaver_stainless",
+    "name": "Stainless 5-blade cleaver",
+    "blades": 5,
+    "cupped": true,
+    "material": "stainless",
+    "accel_mult": 0.9476000000000001,
+    "top_mult": 1.0608,
+    "ventilation_resist": 0.16999999999999998,
+    "slip": 0.09999999999999999,
+    "duoprop": false
+   },
+   {
+    "id": "5blade_cleaver_nibral",
+    "name": "Nibral 5-blade cleaver",
+    "blades": 5,
+    "cupped": true,
+    "material": "nibral",
+    "accel_mult": 0.9384,
+    "top_mult": 1.0608,
+    "ventilation_resist": 0.2,
+    "slip": 0.09,
+    "duoprop": false
+   },
+   {
+    "id": "4blade_highrake_aluminium",
+    "name": "Aluminium 4-blade high-rake",
+    "blades": 4,
+    "cupped": true,
+    "material": "aluminium",
+    "accel_mult": 1.05,
+    "top_mult": 1.0,
+    "ventilation_resist": 0.35,
+    "slip": 0.13,
+    "duoprop": false
+   },
+   {
+    "id": "4blade_highrake_stainless",
+    "name": "Stainless 4-blade high-rake",
+    "blades": 4,
+    "cupped": true,
+    "material": "stainless",
+    "accel_mult": 1.0815000000000001,
+    "top_mult": 1.02,
+    "ventilation_resist": 0.37,
+    "slip": 0.09999999999999999,
+    "duoprop": false
+   },
+   {
+    "id": "4blade_highrake_nibral",
+    "name": "Nibral 4-blade high-rake",
+    "blades": 4,
+    "cupped": true,
+    "material": "nibral",
+    "accel_mult": 1.0710000000000002,
+    "top_mult": 1.02,
+    "ventilation_resist": 0.4,
+    "slip": 0.09,
+    "duoprop": false
+   },
+   {
+    "id": "duoprop_aluminium",
+    "name": "Aluminium duoprop",
+    "blades": 4,
+    "cupped": false,
+    "material": "aluminium",
+    "accel_mult": 1.15,
+    "top_mult": 1.0,
+    "ventilation_resist": 0.4,
+    "slip": 0.15,
+    "duoprop": true
+   },
+   {
+    "id": "duoprop_stainless",
+    "name": "Stainless duoprop",
+    "blades": 4,
+    "cupped": false,
+    "material": "stainless",
+    "accel_mult": 1.1844999999999999,
+    "top_mult": 1.02,
+    "ventilation_resist": 0.42,
+    "slip": 0.12,
+    "duoprop": true
+   },
+   {
+    "id": "duoprop_nibral",
+    "name": "Nibral duoprop",
+    "blades": 4,
+    "cupped": false,
+    "material": "nibral",
+    "accel_mult": 1.1729999999999998,
+    "top_mult": 1.02,
+    "ventilation_resist": 0.44999999999999996,
+    "slip": 0.11,
+    "duoprop": true
+   }
+  ],
+  "pitch_range_in": [
+   11,
+   32
+  ],
+  "diameter_range_in": [
+   10,
+   28
+  ]
+ },
+ "options": {
+  "antifouling": [
+   {
+    "id": "none",
+    "name": "Bare gelcoat (freshwater)",
+    "color": null,
+    "drag_mult": 1.0,
+    "fouling_rate_per_day": 1.0
+   },
+   {
+    "id": "ablative_black",
+    "name": "Ablative antifouling - Black",
+    "color": [
+     0.01,
+     0.01,
+     0.012
+    ],
+    "drag_mult": 1.012,
+    "fouling_rate_per_day": 0.04
+   },
+   {
+    "id": "ablative_blue",
+    "name": "Ablative antifouling - Navy",
+    "color": [
+     0.01,
+     0.02,
+     0.08
+    ],
+    "drag_mult": 1.012,
+    "fouling_rate_per_day": 0.04
+   },
+   {
+    "id": "ablative_red",
+    "name": "Ablative antifouling - Red",
+    "color": [
+     0.25,
+     0.02,
+     0.015
+    ],
+    "drag_mult": 1.012,
+    "fouling_rate_per_day": 0.04
+   },
+   {
+    "id": "hard_racing",
+    "name": "Hard racing (burnished)",
+    "color": [
+     0.03,
+     0.05,
+     0.12
+    ],
+    "drag_mult": 0.985,
+    "fouling_rate_per_day": 0.08
+   },
+   {
+    "id": "copper_epoxy",
+    "name": "Copper-epoxy (long life)",
+    "color": [
+     0.35,
+     0.12,
+     0.05
+    ],
+    "drag_mult": 1.0,
+    "fouling_rate_per_day": 0.02
+   },
+   {
+    "id": "silicone_foul_release",
+    "name": "Silicone foul-release",
+    "color": [
+     0.02,
+     0.02,
+     0.025
+    ],
+    "drag_mult": 0.98,
+    "fouling_rate_per_day": 0.03
+   }
+  ],
+  "fouling": {
+   "note": "Growth level 0..1 builds up per day in salt water and raises drag up to +35%; clean at a port.",
+   "max_drag_increase": 0.35
+  },
+  "paints": [
+   [
+    "Arctic White",
+    [
+     0.85,
+     0.86,
+     0.86
+    ]
+   ],
+   [
+    "Navy",
+    [
+     0.005,
+     0.02,
+     0.12
+    ]
+   ],
+   [
+    "Racing Red",
+    [
+     0.55,
+     0.01,
+     0.01
+    ]
+   ],
+   [
+    "Gloss Black",
+    [
+     0.008,
+     0.008,
+     0.009
+    ]
+   ],
+   [
+    "Ocean Teal",
+    [
+     0.0,
+     0.25,
+     0.28
+    ]
+   ],
+   [
+    "Sunburst Yellow",
+    [
+     0.85,
+     0.55,
+     0.0
+    ]
+   ],
+   [
+    "Metallic Silver",
+    [
+     0.45,
+     0.47,
+     0.5
+    ]
+   ],
+   [
+    "Forest Green",
+    [
+     0.01,
+     0.15,
+     0.04
+    ]
+   ],
+   [
+    "Electric Blue",
+    [
+     0.0,
+     0.12,
+     0.7
+    ]
+   ],
+   [
+    "Sea Foam",
+    [
+     0.45,
+     0.7,
+     0.62
+    ]
+   ],
+   [
+    "Sand",
+    [
+     0.6,
+     0.5,
+     0.33
+    ]
+   ],
+   [
+    "Orange",
+    [
+     0.9,
+     0.22,
+     0.0
+    ]
+   ],
+   [
+    "Varnished Mahogany",
+    [
+     0.18,
+     0.05,
+     0.015
+    ]
+   ],
+   [
+    "Metalflake Purple",
+    [
+     0.18,
+     0.0,
+     0.35
+    ]
+   ],
+   [
+    "Metalflake Red",
+    [
+     0.6,
+     0.0,
+     0.02
+    ]
+   ]
+  ],
+  "stripes": [
+   "None",
+   "Single",
+   "Double",
+   "Sweep",
+   "Boot stripe",
+   "Full wrap"
+  ],
+  "deck": [
+   "Arctic White nonskid",
+   "Grey nonskid",
+   "Teak",
+   "Synthetic teak",
+   "EVA foam - Grey",
+   "EVA foam - Tan"
+  ],
+  "upholstery": [
+   "Bone White",
+   "Sand",
+   "Charcoal",
+   "Navy",
+   "Cognac Leather",
+   "Red",
+   "Two-tone White/Navy",
+   "Two-tone White/Red"
+  ],
+  "stitching": [
+   "Matching",
+   "White",
+   "Navy",
+   "Red",
+   "Orange",
+   "Yellow",
+   "Contrast Black"
+  ],
+  "seat_styles": [
+   "Bench",
+   "Bucket",
+   "Flip-up bolster",
+   "Captain's chair",
+   "Leaning post"
+  ],
+  "steering_wheels": [
+   "Stainless 5-spoke",
+   "Sport 3-spoke",
+   "Classic wood",
+   "Racing carbon",
+   "Destroyer"
+  ],
+  "glass_tint": [
+   "Clear",
+   "Light smoke",
+   "Dark smoke",
+   "Blue"
+  ],
+  "tops": [
+   "None",
+   "Bimini",
+   "T-top",
+   "Hardtop",
+   "Radar arch"
+  ],
+  "electronics": [
+   "Basic gauges",
+   "Single 9in chartplotter",
+   "Dual 16in glass helm",
+   "Triple 24in glass helm"
+  ],
+  "accessories": [
+   "Trim tabs",
+   "Jack plate (hydraulic)",
+   "Power-assist steering",
+   "Joystick docking (multi-engine)",
+   "Bow thruster",
+   "Trolling motor",
+   "Shallow-water anchor",
+   "Underwater LEDs",
+   "Spotlight",
+   "Radar",
+   "Outriggers",
+   "Livewell",
+   "Swim platform extension",
+   "Tower speakers",
+   "Wake shaper",
+   "Ballast tanks"
+  ],
+  "jack_plate_in": [
+   0,
+   10
+  ],
+  "trim_tabs": true
+ }
+}
