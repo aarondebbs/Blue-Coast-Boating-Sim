@@ -10,6 +10,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
 #include "IImageWrapper.h"
+#include "LandscapeProxy.h"
 #include "IImageWrapperModule.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -87,6 +88,18 @@ void ABlueCoastTerrain::BeginPlay()
 	Super::BeginPlay();
 	const double Cells = (BlueCoastTerrainLayout::FullPx - 1) / BlueCoastTerrainLayout::Step;
 	CellCm = BlueCoastTerrainLayout::WorldSizeCm / Cells;
+	// An older manually imported Landscape would double (or misplace) the land: hide it and turn its collision off.
+	int32 Hidden = 0;
+	for (TActorIterator<ALandscapeProxy> It(GetWorld()); It; ++It)
+	{
+		It->SetActorHiddenInGame(true);
+		It->SetActorEnableCollision(false);
+		++Hidden;
+	}
+	if (Hidden > 0)
+	{
+		UE_LOG(LogBlueCoastTerrain, Log, TEXT("Terrain: hid %d old Landscape actor(s); the game builds its own land."), Hidden);
+	}
 	StartLoading();
 }
 
