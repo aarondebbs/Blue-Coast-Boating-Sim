@@ -79,6 +79,9 @@ private:
 	TSharedPtr<SWidgetSwitcher> Switcher;
 	TArray<TSharedPtr<SWidget>> Pages;
 	FString JoinAddress;
+	/** Animation clocks (Slate time): when the menu opened and when the current page was shown. */
+	double OpenedAt = 0.0;
+	double ShownAt = 0.0;
 };
 
 /**
