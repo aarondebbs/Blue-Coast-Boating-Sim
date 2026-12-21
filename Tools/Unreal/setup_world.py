@@ -128,6 +128,58 @@ else:
     except Exception as e:
         log.append(f"could not create paint material: {e}")
 
+# Realistic boat surfaces (ABoatPawn::ApplySurfaceMaterials): every factory material slot gets one of these with its
+# own Color / Metallic / Roughness / ClearCoat, so gelcoat is glossy, stainless is chrome and windscreens are glass.
+def make_boat_material(name, glass):
+    path = "/Game/Boats/" + name
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        log.append(f"kept existing {name}")
+        return
+    try:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game/Boats", unreal.Material, unreal.MaterialFactoryNew())
+        def param(cls, pname, default, y):
+            e = mel.create_material_expression(mat, cls, -500, y)
+            e.set_editor_property("parameter_name", pname)
+            e.set_editor_property("default_value", default)
+            return e
+        col = param(unreal.MaterialExpressionVectorParameter, "Color", unreal.LinearColor(0.8, 0.8, 0.8, 1.0), -250)
+        met = param(unreal.MaterialExpressionScalarParameter, "Metallic", 0.0, -50)
+        rough = param(unreal.MaterialExpressionScalarParameter, "Roughness", 0.3, 100)
+        mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        mel.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
+        mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        if glass:
+            mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+            mat.set_editor_property("two_sided", True)
+            try_set(mat, "translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_FORWARD_SHADING)
+            op = param(unreal.MaterialExpressionScalarParameter, "Opacity", 0.25, 250)
+            # glass reflects more at grazing angles: opacity rises toward the edges
+            fres = mel.create_material_expression(mat, unreal.MaterialExpressionFresnel, -500, 400)
+            add = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -250, 300)
+            sat = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, -100, 300)
+            mel.connect_material_expressions(op, "", add, "A")
+            mel.connect_material_expressions(fres, "", add, "B")
+            mel.connect_material_expressions(add, "", sat, "")
+            mel.connect_material_property(sat, "", unreal.MaterialProperty.MP_OPACITY)
+            spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -250, 450)
+            spec.set_editor_property("r", 1.0)
+            mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+        else:
+            mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
+            cc = param(unreal.MaterialExpressionScalarParameter, "ClearCoat", 0.0, 250)
+            ccr = param(unreal.MaterialExpressionScalarParameter, "ClearCoatRoughness", 0.03, 400)
+            mel.connect_material_property(cc, "", unreal.MaterialProperty.MP_CUSTOM_DATA0)
+            mel.connect_material_property(ccr, "", unreal.MaterialProperty.MP_CUSTOM_DATA1)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+        log.append(f"created {name}")
+    except Exception as e:
+        log.append(f"could not create {name}: {e}")
+
+make_boat_material("M_BlueCoastPBR", False)
+make_boat_material("M_BlueCoastGlass", True)
+
 # Spray and foam materials for the boat splash effects (UBoatSprayComponent). Simple, unlit, translucent white:
 #  M_SprayDrop: soft-edged puff for spheres (edges fade with fresnel)
 #  M_SprayFoam: round soft patch for flat planes on the water (radial gradient from the UVs)

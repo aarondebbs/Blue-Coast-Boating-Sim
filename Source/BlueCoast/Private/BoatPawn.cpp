@@ -1552,6 +1552,7 @@ void ABoatPawn::BuildProps()
 				E->SetGenerateOverlapEvents(false);
 				E->SetRelativeLocation(FVector(Mount.X - Setback, (e - (Tuning.Engines - 1) * 0.5f) * Spacing, Z));
 				E->RegisterComponent();
+				ApplySurfaceMaterials(E);
 				EngineComps.Add(E);
 			}
 			UpdateEngines();
@@ -1721,48 +1722,118 @@ void ABoatPawn::UpdateProps(float Dt)
 	}
 }
 
+namespace
+{
+	struct FBoatSurface
+	{
+		FLinearColor Color = FLinearColor::White;
+		float Metallic = 0.0f;
+		float Roughness = 0.4f;
+		float ClearCoat = 0.0f;
+		float Opacity = 1.0f;   // < 1: glass
+	};
+
+	/** Real-world surface for each material the boat factory (Tools/BoatFactory) puts on its models. */
+	bool SurfaceForSlot(const FString& S, const FBoatLoadout& L, FBoatSurface& O)
+	{
+		auto Set = [&O](FLinearColor C, float Met, float Rough, float Coat, float Opacity = 1.0f)
+		{
+			O.Color = C; O.Metallic = Met; O.Roughness = Rough; O.ClearCoat = Coat; O.Opacity = Opacity;
+			return true;
+		};
+		if (S.Contains(TEXT("Decal"))) { return false; }   // keep the imported textured decals
+		if (S.Contains(TEXT("M_Paint"))) { return Set(L.HullColor, 0.0f, 0.18f, 1.0f); }                 // gloss gelcoat
+		if (S.Contains(TEXT("VinylAccent"))) { return Set(L.AccentColor, 0.0f, 0.5f, 0.0f); }
+		if (S.Contains(TEXT("Antifouling")))
+		{
+			const bool bRace = L.AntifoulingId == TEXT("racing_vinyl");
+			return Set(BoatTuning::AntifoulingColor(BoatTuning::FindAntifouling(L.AntifoulingId)), 0.0f, bRace ? 0.15f : 0.8f, bRace ? 1.0f : 0.0f);
+		}
+		if (S.Contains(TEXT("BootStripe"))) { return Set(FLinearColor(0.01f, 0.01f, 0.012f), 0.0f, 0.15f, 1.0f); }
+		if (S.Contains(TEXT("M_White")) || S.Contains(TEXT("SeatBase"))) { return Set(FLinearColor(0.85f, 0.85f, 0.84f), 0.0f, 0.2f, 1.0f); }
+		if (S.Contains(TEXT("M_Deck"))) { return Set(FLinearColor(0.78f, 0.78f, 0.76f), 0.0f, 0.7f, 0.0f); }   // non-skid
+		if (S.Contains(TEXT("M_Vinyl"))) { return Set(FLinearColor(0.8f, 0.76f, 0.66f), 0.0f, 0.45f, 0.0f); }   // marine upholstery
+		if (S.Contains(TEXT("Stitch"))) { return Set(FLinearColor(0.7f, 0.7f, 0.72f), 0.0f, 0.8f, 0.0f); }
+		if (S.Contains(TEXT("Stainless")) || S.Contains(TEXT("M_Prop"))) { return Set(FLinearColor(0.9f, 0.91f, 0.92f), 1.0f, 0.1f, 0.0f); }
+		if (S.Contains(TEXT("JackPlate"))) { return Set(FLinearColor(0.55f, 0.56f, 0.58f), 1.0f, 0.35f, 0.0f); }
+		if (S.Contains(TEXT("CanopyTint")) || S.Contains(TEXT("WindowTint"))) { return Set(FLinearColor(0.02f, 0.03f, 0.05f), 0.0f, 0.03f, 0.0f, 0.75f); }
+		if (S.Contains(TEXT("Glass"))) { return Set(FLinearColor(0.55f, 0.65f, 0.68f), 0.0f, 0.02f, 0.0f, 0.25f); }
+		if (S.Contains(TEXT("Grip")) || S.Contains(TEXT("Rubber"))) { return Set(FLinearColor(0.02f, 0.02f, 0.022f), 0.0f, 0.85f, 0.0f); }
+		if (S.Contains(TEXT("Hypalon"))) { return Set(FLinearColor(0.035f, 0.037f, 0.04f), 0.0f, 0.65f, 0.0f); }
+		if (S.Contains(TEXT("Carbon"))) { return Set(FLinearColor(0.02f, 0.02f, 0.022f), 0.0f, 0.3f, 1.0f); }
+		if (S.Contains(TEXT("Mahogany")) || S.Contains(TEXT("M_Wood"))) { return Set(FLinearColor(0.22f, 0.06f, 0.02f), 0.0f, 0.25f, 1.0f); }  // varnished
+		if (S.Contains(TEXT("NavRed"))) { return Set(FLinearColor(0.6f, 0.02f, 0.02f), 0.0f, 0.05f, 1.0f, 0.85f); }
+		if (S.Contains(TEXT("NavGreen"))) { return Set(FLinearColor(0.02f, 0.45f, 0.08f), 0.0f, 0.05f, 1.0f, 0.85f); }
+		if (S.Contains(TEXT("M_Dash"))) { return Set(FLinearColor(0.015f, 0.015f, 0.017f), 0.0f, 0.6f, 0.0f); }
+		if (S.Contains(TEXT("M_Engine_")))
+		{
+			// outboard cowlings: automotive paint with clear coat, colour by brand
+			static const TMap<FString, FLinearColor> Brands = {
+				{TEXT("Tidewell"), FLinearColor(0.85f, 0.86f, 0.87f)}, {TEXT("Kaizen"), FLinearColor(0.25f, 0.26f, 0.28f)},
+				{TEXT("Velocita"), FLinearColor(0.42f, 0.01f, 0.01f)}, {TEXT("Nordkraft"), FLinearColor(0.04f, 0.1f, 0.22f)},
+				{TEXT("Apex"), FLinearColor(0.015f, 0.015f, 0.017f)}, {TEXT("SouthernCross"), FLinearColor(0.02f, 0.08f, 0.04f)}};
+			FLinearColor C(0.85f, 0.86f, 0.87f);
+			for (const TPair<FString, FLinearColor>& B : Brands)
+			{
+				if (S.Contains(B.Key)) { C = B.Value; break; }
+			}
+			return Set(C, 0.0f, 0.25f, 1.0f);
+		}
+		return false;
+	}
+}
+
+bool ABoatPawn::ApplySurfaceMaterials(UStaticMeshComponent* Comp)
+{
+	if (!Comp)
+	{
+		return false;
+	}
+	// Prefer the clear-coat master (setup_world.py); fall back to the plain paint master of older setups.
+	UMaterialInterface* Opaque = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastPBR.M_BlueCoastPBR"));
+	if (!Opaque)
+	{
+		Opaque = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastPaint.M_BlueCoastPaint"));
+	}
+	UMaterialInterface* Glass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastGlass.M_BlueCoastGlass"));
+	if (!Opaque)
+	{
+		return false;
+	}
+	const TArray<FName> Slots = Comp->GetMaterialSlotNames();
+	bool bAny = false;
+	for (int32 i = 0; i < Slots.Num(); ++i)
+	{
+		FBoatSurface Surf;
+		if (!SurfaceForSlot(Slots[i].ToString(), Loadout, Surf))
+		{
+			continue;
+		}
+		UMaterialInterface* Parent = (Surf.Opacity < 1.0f && Glass) ? Glass : Opaque;
+		if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Parent, this))
+		{
+			MID->SetVectorParameterValue(TEXT("Color"), Surf.Color);
+			MID->SetScalarParameterValue(TEXT("Metallic"), Surf.Metallic);
+			MID->SetScalarParameterValue(TEXT("Roughness"), Surf.Roughness);
+			MID->SetScalarParameterValue(TEXT("ClearCoat"), Surf.ClearCoat);
+			MID->SetScalarParameterValue(TEXT("Opacity"), Surf.Opacity);
+			Comp->SetMaterial(i, MID);
+			bAny = true;
+		}
+	}
+	return bAny;
+}
+
 void ABoatPawn::ApplyLoadoutVisuals()
 {
-	// Factory boat models: paint the hull, accent vinyl and antifouling slots through the master material.
-	if (UMaterialInterface* Master = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastPaint.M_BlueCoastPaint")))
+	// Factory boat models: every slot gets its real surface; hull and accent colours come from the loadout.
+	if (ApplySurfaceMaterials(Hull))
 	{
-		const TArray<FName> Slots = Hull->GetMaterialSlotNames();
-		bool bAny = false;
-		for (int32 i = 0; i < Slots.Num(); ++i)
+		for (UStaticMeshComponent* E : EngineComps)
 		{
-			const FString S = Slots[i].ToString();
-			FLinearColor Color;
-			float Metallic = 0.0f, Roughness = 0.2f;
-			if (S.Contains(TEXT("M_Paint")))
-			{
-				Color = Loadout.HullColor; Roughness = 0.12f; // gloss gelcoat
-			}
-			else if (S.Contains(TEXT("VinylAccent")))
-			{
-				Color = Loadout.AccentColor; Roughness = 0.55f;
-			}
-			else if (S.Contains(TEXT("Antifouling")))
-			{
-				const int32 A = BoatTuning::FindAntifouling(Loadout.AntifoulingId);
-				Color = BoatTuning::AntifoulingColor(A); Roughness = Loadout.AntifoulingId == TEXT("racing_vinyl") ? 0.15f : 0.75f;
-			}
-			else
-			{
-				continue;
-			}
-			if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Master, this))
-			{
-				MID->SetVectorParameterValue(TEXT("Color"), Color);
-				MID->SetScalarParameterValue(TEXT("Metallic"), Metallic);
-				MID->SetScalarParameterValue(TEXT("Roughness"), Roughness);
-				Hull->SetMaterial(i, MID);
-				bAny = true;
-			}
+			ApplySurfaceMaterials(E);
 		}
-		if (bAny)
-		{
-			return;
-		}
+		return;
 	}
 	if (!Hull || !Hull->GetMaterial(0))
 	{

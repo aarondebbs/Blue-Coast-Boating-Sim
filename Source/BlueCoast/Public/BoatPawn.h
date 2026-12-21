@@ -201,6 +201,8 @@ private:
 	UFUNCTION(Server, Reliable) void ServerSwitchBoat(int32 Direction);
 	void DoResetBoat();
 	void ApplyLoadoutVisuals();
+	/** Gives every factory material slot of a mesh a real surface (gloss gelcoat, chrome, glass, vinyl ...). */
+	bool ApplySurfaceMaterials(class UStaticMeshComponent* Comp);
 	void ApplyWind();
 
 	/** Stock boat + loadout -> Spec and Tuning (length, power, prop). */

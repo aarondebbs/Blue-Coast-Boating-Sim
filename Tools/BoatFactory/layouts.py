@@ -511,6 +511,67 @@ def jet_boat(L, B, H, mats, **kw):
     return spec
 
 
+def rub_rail(spec, mats, t_end=0.995):
+    """Black rubber rub rail with a stainless insert, round the sheer from transom to bow to transom."""
+    pts, ins = [], []
+    n = 40
+    ts = [0.045 + (t_end - 0.045) * (k / n) ** 0.85 for k in range(n + 1)]
+    for side in (-1, 1):
+        seq = ts if side < 0 else ts[::-1]
+        for t in seq:
+            b = spec.half_beam(t)
+            if side > 0 and t == t_end:
+                continue  # the bow point is shared
+            z = spec.sheer_z(t) - spec.sheer_round * 0.7
+            pts.append((spec.x(t) + (0.02 if t == t_end else 0.0), side * (b + 0.022), z))
+            ins.append((spec.x(t) + (0.035 if t == t_end else 0.0), side * (b + 0.046), z))
+    parts.smooth_tube("RubRail", pts, 0.032, mats["grip"])
+    parts.smooth_tube("RubRailInsert", ins, 0.011, mats["stainless"])
+
+
+def nav_lights(spec, mats, stern_pole=True):
+    """Bow sidelights (red port, green starboard) and the white all-round stern light."""
+    red = M.painted_metal("M_NavRed", (0.6, 0.02, 0.02), 0.1)
+    green = M.painted_metal("M_NavGreen", (0.02, 0.45, 0.08), 0.1)
+    t = 0.9
+    for side, m in ((1, red), (-1, green)):
+        y = side * max(spec.gunwale_y(t) * 0.55, 0.06)
+        parts.rounded_box("NavLight", (0.09, 0.05, 0.035), m, 0.012, 2, (spec.x(t), y, spec.sheer_z(t) + 0.03))
+    if stern_pole:
+        x = spec.x(0.03)
+        y = -spec.gunwale_y(0.03) * 0.75
+        z0 = spec.sheer_z(0.03)
+        parts.tube_path("SternLightPole", [(x, y, z0), (x, y, z0 + 0.75)], 0.012, mats["stainless"])
+        parts.rounded_box("SternLight", (0.05, 0.05, 0.07), mats["white"], 0.02, 3, (x, y, z0 + 0.79))
+
+
+def trim_tabs(spec, mats):
+    """Hydraulic trim tabs on the transom bottom, port and starboard."""
+    zk = spec.keel_z(0.0)
+    tan_d = math.tan(math.radians(spec.deadrise_at(0.0)))
+    for side in (1, -1):
+        y = side * spec.half_beam(0.0) * 0.62
+        z = zk + abs(y) * tan_d
+        parts.rounded_box("TrimTab", (0.24, 0.3, 0.012), mats["stainless"], 0.004, 1, (spec.x(0.0) - 0.12, y, z + 0.01))
+        parts.rounded_box("TrimTabRam", (0.18, 0.05, 0.05), mats["jackplate"], 0.015, 2, (spec.x(0.0) - 0.07, y, z + 0.14))
+
+
+def bow_eye(spec, mats):
+    t = 0.985
+    parts.smooth_tube("BowEye", [(spec.x(t) - 0.01, 0.0, spec.waterline_z(t) + 0.32), (spec.x(t) + 0.05, 0.0, spec.waterline_z(t) + 0.36),
+                                 (spec.x(t) - 0.01, 0.0, spec.waterline_z(t) + 0.40)], 0.012, mats["stainless"])
+
+
+def finish(cat, spec, mats):
+    """Details every real boat has: rub rail, navigation lights, bow eye, trim tabs (no outboards)."""
+    if cat != "RIB":
+        rub_rail(spec, mats)
+        bow_eye(spec, mats)
+    nav_lights(spec, mats, stern_pole=cat not in ("CabinCruiser", "Offshore"))
+    if cat in ("SportCruiser", "CabinCruiser"):
+        trim_tabs(spec, mats)
+
+
 BUILDERS = {"Bowrider": bowrider, "Runabout": runabout, "Offshore": offshore, "DayCruiser": day_cruiser,
             "SportCruiser": sport_cruiser, "CabinCruiser": cabin_cruiser, "RIB": rib, "JetBoat": jet_boat}
 
@@ -519,9 +580,11 @@ def build(cat, L, B, H, engines, hp, brand, decal_dir, paint, mount):
     """Build a whole boat of type cat. Returns (spec, has_outboards)."""
     if cat == "CenterConsole" or cat not in BUILDERS:
         spec = boats.center_console(L=L, B=B, H=H, engines=engines, hp=hp, brand=brand, decal_dir=decal_dir, paint=paint, mount=mount)
+        finish(cat, spec, boats.make_materials(paint=paint, brand=brand))
         return spec, True
     mats = boats.make_materials(paint=paint, brand=brand)
     spec = BUILDERS[cat](L, B, H, mats)
+    finish(cat, spec, mats)
     if cat in INBOARD_TYPES:
         if cat != "JetBoat":
             inboard_running_gear(spec, engines, mats)
