@@ -12,10 +12,16 @@ log = []
 
 
 def have(cls):
-    return any(isinstance(a, cls) for a in existing)
+    # cls is either a Python wrapper type (unreal.SkyLight) or an unreal.Class loaded by path (our C++ classes)
+    if isinstance(cls, type):
+        return any(isinstance(a, cls) for a in existing)
+    return any(a.get_class().get_name() == cls.get_name() for a in existing)
 
 
 def spawn(cls, label, loc=(0, 0, 0), rot=(0, 0, 0)):
+    if cls is None:
+        log.append(f"could not find class for {label} - build the C++ code first (SETUP.md)")
+        return None
     if have(cls):
         log.append(f"kept existing {label}")
         return None
@@ -65,7 +71,7 @@ spawn(unreal.load_class(None, "/Script/BlueCoast.BlueCoastLocations"), "World Lo
 
 # Engine sound loop (the boat plays it, pitch follows rpm)
 import os
-wav = os.path.join(unreal.Paths.project_content_dir(), "Audio", "Source", "Engine_Loop.wav")
+wav = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Audio", "Source", "Engine_Loop.wav")
 if unreal.EditorAssetLibrary.does_asset_exist("/Game/Audio/Engine_Loop"):
     log.append("kept existing engine sound")
 elif os.path.exists(wav):
@@ -110,7 +116,7 @@ else:
 
 # Boat models (built by Tools/BoatFactory/export_game_boats.py)
 import glob
-content = unreal.Paths.project_content_dir()
+content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
 jobs = [(f, "/Game/Boats") for f in sorted(glob.glob(os.path.join(content, "Boats", "Source", "SM_*.fbx")))]
 jobs += [(f, "/Game/Boats/Props") for f in sorted(glob.glob(os.path.join(content, "Boats", "Props", "Source", "SM_*.fbx")))]
 imported = 0
