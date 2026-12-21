@@ -118,6 +118,41 @@ else:
     except Exception as e:
         log.append(f"could not create paint material: {e}")
 
+# Spray / foam material for the boat splash effects: unlit translucent white, soft edges (fresnel) and
+# soft where it meets the water (depth fade). Used by UBoatSprayComponent.
+if unreal.EditorAssetLibrary.does_asset_exist("/Game/FX/M_Spray"):
+    log.append("kept existing spray material")
+else:
+    try:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Spray", "/Game/FX", unreal.Material, unreal.MaterialFactoryNew())
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        mat.set_editor_property("two_sided", True)
+        col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -600, -200)
+        col.set_editor_property("constant", unreal.LinearColor(0.95, 0.97, 1.0, 1.0))
+        fres = mel.create_material_expression(mat, unreal.MaterialExpressionFresnel, -800, 0)
+        fres.set_editor_property("exponent", 1.6)
+        inv = mel.create_material_expression(mat, unreal.MaterialExpressionOneMinus, -600, 0)
+        k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -600, 120)
+        k.set_editor_property("r", 0.7)
+        mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -400, 0)
+        fade = mel.create_material_expression(mat, unreal.MaterialExpressionDepthFade, -400, 160)
+        try_set(fade, "fade_distance_default", 25.0)
+        mul2 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -200, 60)
+        mel.connect_material_expressions(fres, "", inv, "")
+        mel.connect_material_expressions(inv, "", mul, "A")
+        mel.connect_material_expressions(k, "", mul, "B")
+        mel.connect_material_expressions(mul, "", mul2, "A")
+        mel.connect_material_expressions(fade, "", mul2, "B")
+        mel.connect_material_property(col, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        mel.connect_material_property(mul2, "", unreal.MaterialProperty.MP_OPACITY)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+        log.append("created spray material (bow spray, wash, wake foam)")
+    except Exception as e:
+        log.append(f"could not create spray material: {e}")
+
 # Boat models (built by Tools/BoatFactory/export_game_boats.py)
 content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
 jobs = [(f, "/Game/Boats") for f in sorted(glob.glob(os.path.join(content, "Boats", "Source", "SM_*.fbx")))]

@@ -97,6 +97,8 @@ public:
 	const FBoatTuning& GetTuning() const { return Tuning; }
 	float GetPropRPM() const { return EngineRPM / FMath::Max(Tuning.GearRatio, 1.0f); }
 	bool HasWaterBody() const { return WaterBody.IsValid(); }
+	/** Sea surface height (world Z, cm) at a point, waves included. */
+	float GetWaterHeightAt(const FVector& WorldPos) const { return SampleWaterZ(WorldPos); }
 	float GetSubmergedFraction() const { return SubmergedFraction; }
 
 protected:
@@ -116,6 +118,8 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Boat") TObjectPtr<UAudioComponent> TrimAudio;
 	/** One-shots (key chime, gear clunk/grind, catch, stop): a small pool so they can overlap. */
 	UPROPERTY(VisibleAnywhere, Category = "Boat") TArray<TObjectPtr<UAudioComponent>> OneShotAudio;
+	/** Bow spray, wave slap, prop wash / rooster tail and the foam trail. */
+	UPROPERTY(VisibleAnywhere, Category = "Boat") TObjectPtr<class UBoatSprayComponent> Spray;
 
 	/** Index into UBoatCatalog. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_BoatIndex, Category = "Boat") int32 BoatIndex = 0;

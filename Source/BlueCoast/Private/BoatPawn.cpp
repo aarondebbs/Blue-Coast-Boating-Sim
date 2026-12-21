@@ -1,4 +1,5 @@
 #include "BoatPawn.h"
+#include "BoatSprayComponent.h"
 
 #include "BlueCoastGameMode.h"
 #include "BlueCoastGameInstance.h"
@@ -97,6 +98,9 @@ ABoatPawn::ABoatPawn()
 		A->bAutoActivate = false;
 		OneShotAudio.Add(A);
 	}
+
+	Spray = CreateDefaultSubobject<UBoatSprayComponent>(TEXT("Spray"));
+	Spray->SetupAttachment(Body);
 }
 
 void ABoatPawn::SetBoatIndex(int32 InIndex)
