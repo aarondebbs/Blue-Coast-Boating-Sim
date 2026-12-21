@@ -6,6 +6,7 @@
 #include "BoatPawn.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerState.h"
 #include "InputCoreTypes.h"
@@ -143,7 +144,8 @@ void ABlueCoastPlayerController::AcknowledgePossession(APawn* P)
 	if (!bLoadoutSent)
 	{
 		bLoadoutSent = true;
-		SendSelectedLoadout();
+		// Next frame: on a listen server the respawn would otherwise destroy the pawn mid-possession.
+		GetWorldTimerManager().SetTimerForNextTick(this, &ABlueCoastPlayerController::SendSelectedLoadout);
 	}
 }
 

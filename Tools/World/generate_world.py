@@ -325,7 +325,7 @@ def main():
                        scale_z=round((Z_MAX - Z_MIN) * 100 / 512.0, 3),   # UE: 100% Z scale = 512 m range
                        location_z_cm=round((Z_MAX + Z_MIN) / 2 * 100, 1), world_partition=True,
                        water_ocean_z_cm=0.0,
-                       note="Landscape > Import from File, Section Size 255x255, 4x4 sections/component; place a Water Ocean body at Z=0."),
+                       note="Landscape > Import from File (pick height_x0_y0.png), Section Size 63x63 quads, 4x4 sections per component, then set the Landscape actor Location to (-6000000, -6000000, location_z_cm). Water Body Ocean at Z=0."),
         crossing_time_h_at_35kn=round(km * math.sqrt(2) * 1000 / (35 * 0.5144) / 3600, 2),
         locations=[{k: v for k, v in l.items() if k != "_px"} for l in locs],
     )

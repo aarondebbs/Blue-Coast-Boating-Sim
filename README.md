@@ -1,5 +1,7 @@
 # Blue Coast Boating Sim
 
+> **To get the game running on your PC, follow [SETUP.md](SETUP.md).** The setup section further down is from an older version.
+
 A realistic free-roam boating game for **Windows PC**, built on **Unreal Engine 5.4+**. It uses:
 
 - **Water plugin ocean** with Gerstner waves, and boats that float on those exact waves.

@@ -14,7 +14,7 @@
   "location_z_cm": 37500.0,
   "world_partition": true,
   "water_ocean_z_cm": 0.0,
-  "note": "Landscape > Import from File, Section Size 255x255, 4x4 sections/component; place a Water Ocean body at Z=0."
+  "note": "Landscape > Import from File (pick height_x0_y0.png), Section Size 63x63 quads, 4x4 sections per component, then set the Landscape actor Location to (-6000000, -6000000, location_z_cm). Water Body Ocean at Z=0."
  },
  "crossing_time_h_at_35kn": 2.62,
  "locations": [

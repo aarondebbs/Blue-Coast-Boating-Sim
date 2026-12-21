@@ -172,6 +172,11 @@ void ABoatPawn::BeginPlay()
 	{
 		Sound = DefaultEngineSound;
 	}
+	if (!Sound)
+	{
+		// Imported by Tools/Unreal/setup_world.py from Content/Audio/Source/Engine_Loop.wav
+		Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/Engine_Loop.Engine_Loop"));
+	}
 	if (Sound)
 	{
 		EngineAudio->SetSound(Sound);

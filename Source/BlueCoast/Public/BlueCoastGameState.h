@@ -10,7 +10,7 @@
  * sun angle (time of day), fog, and the wind field boats feel. Wave height is applied to the ocean water body
  * by swapping its wave asset to the closest sea-state preset (assets listed in SeaStateWaveAssets).
  */
-UCLASS()
+UCLASS(Config = Game)
 class BLUECOAST_API ABlueCoastGameState : public AGameStateBase
 {
 	GENERATED_BODY()
