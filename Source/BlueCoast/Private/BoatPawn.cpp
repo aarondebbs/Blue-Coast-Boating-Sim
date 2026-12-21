@@ -1266,10 +1266,13 @@ void ABoatPawn::ApplyHydrodynamics()
 		const FVector Vs = Body->GetPhysicsLinearVelocityAtPoint(Stern) / MetresToCm;
 		const float Us = FMath::Abs(FVector::DotProduct(Vs, LegFwd));
 		const float Vy = FVector::DotProduct(Vs, LegSide);
-		const float Area = 0.06f * FMath::Max(Spec.EngineCount, 1) * FMath::Clamp(Spec.LengthM / 7.0f, 0.7f, 2.0f);
-		const float C = 0.5f * WaterDensity * Area * (5.5f * Us + 1.2f * FMath::Abs(Vy));
+		const float Area = 0.04f * FMath::Max(Spec.EngineCount, 1) * FMath::Clamp(Spec.LengthM / 7.0f, 0.7f, 2.0f);
+		// lift slope ~3.5 per rad (low aspect-ratio leg, stalls past ~20 deg: the side force levels off)
+		const float C = 0.5f * WaterDensity * Area * (SteerLiftSlope * Us + 1.2f * FMath::Abs(Vy));
 		const float CEff = FMath::Min(C, 0.3f * Spec.MassKg / Dt);
-		Body->AddForceAtLocation(-LegSide * CEff * Vy * MetresToCm, Stern);
+		const float MaxSide = 0.35f * Spec.MassKg * 9.81f; // stall: the leg can't pull harder than this
+		const float Side = FMath::Clamp(CEff * Vy, -MaxSide, MaxSide);
+		Body->AddForceAtLocation(-LegSide * Side * MetresToCm, Stern);
 
 		// Trim: the gearcase / anti-ventilation plate meet the flow at the trim angle. Trimmed out it presses the
 		// stern down and the bow rises; trimmed in it lifts the stern and the bow drops.

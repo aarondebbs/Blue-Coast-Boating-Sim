@@ -177,6 +177,8 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float PlaningLiftCoeff = 0.6f;
 	/** Longitudinal centre of gravity, as a fraction of length aft of midships (0.2 = 30% of L from the transom). */
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float LCGAftFraction = 0.2f;
+	/** Steering grip of the drive leg (lift per radian of angle of attack). Lower = less twitchy steering. */
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float SteerLiftSlope = 3.0f;
 	/** Impact (slam) pressure coefficient: p = 0.5 rho Cs vn^2. */
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float SlamCoeff = 0.55f;
 	/** Heave damping ratio from wave radiation, at rest. */
@@ -186,7 +188,7 @@ protected:
 
 	/** Keyboard throttle lever speed (full range per second). */
 	UPROPERTY(EditAnywhere, Category = "Boat|Input") float KeyboardThrottleRate = 0.6f;
-	UPROPERTY(EditAnywhere, Category = "Boat|Input") float KeyboardSteerRate = 2.0f;
+	UPROPERTY(EditAnywhere, Category = "Boat|Input") float KeyboardSteerRate = 1.2f;
 	UPROPERTY(EditAnywhere, Category = "Boat|Input") float LookSensitivity = 1.5f;
 	UPROPERTY(EditAnywhere, Category = "Boat|Input") float LookAutoCenterDelay = 2.5f;
 	/** Wheel pedals: axis reports -1..1 over the pedal's travel (most wheels). Set false if it reports 0..1. */
