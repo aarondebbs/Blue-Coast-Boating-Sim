@@ -13,7 +13,7 @@ class ABoatPawn;
  *  - slap bursts when the bow drops into a wave,
  *  - prop wash at the stern under power, and a rooster tail when trimmed up at speed,
  *  - a foam trail on the water that spreads and fades behind the boat.
- * Drawn as instanced soft white puffs (material /Game/FX/M_Spray, made by Tools/Unreal/setup_world.py).
+ * Drawn as instanced soft white puffs (materials /Game/FX/M_SprayDrop and M_SprayFoam, made by Tools/Unreal/setup_world.py).
  */
 UCLASS(ClassGroup = (BlueCoast))
 class BLUECOAST_API UBoatSprayComponent : public USceneComponent
@@ -46,6 +46,8 @@ private:
 	void EmitRate(float& Accum, float Rate, float Dt, TFunctionRef<void()> Fn);
 
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Puffs;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoamPatches;
+	TArray<FTransform> FoamXforms;
 
 	TArray<FParticle> Particles;
 	TArray<FTransform> Xforms;

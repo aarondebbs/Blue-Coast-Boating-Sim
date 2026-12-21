@@ -269,6 +269,18 @@ void ABoatPawn::ApplyAudioAttenuation(UAudioComponent* Comp, float FalloffCm) co
 	A.FalloffDistance = FalloffCm;
 }
 
+float ABoatPawn::VolumeScale(bool bEngine) const
+{
+	float Master = 1.0f, Engine = 1.0f;
+	if (UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>())
+	{
+		Master = FMath::Clamp(GI->GetOptions().MasterVolume, 0.0f, 1.0f);
+		Engine = FMath::Clamp(GI->GetOptions().EngineVolume, 0.0f, 1.0f);
+	}
+	// Base mix: engine at 45%, helm sounds at 55% of the raw recordings.
+	return Master * (bEngine ? 0.45f * Engine : 0.55f);
+}
+
 void ABoatPawn::PlayOneShot(USoundBase* Sound, float Volume)
 {
 	if (!Sound || OneShotAudio.Num() == 0)
@@ -294,7 +306,7 @@ void ABoatPawn::PlayOneShot(USoundBase* Sound, float Volume)
 	if (Use)
 	{
 		Use->SetSound(Sound);
-		Use->SetVolumeMultiplier(Volume);
+		Use->SetVolumeMultiplier(Volume * VolumeScale(false));
 		Use->Play();
 	}
 }
@@ -706,7 +718,7 @@ void ABoatPawn::UpdateHelmAudio(float Dt)
 		if (!StarterAudio->IsPlaying())
 		{
 			StarterAudio->SetSound(SndStarterLoop);
-			StarterAudio->SetVolumeMultiplier(0.9f);
+			StarterAudio->SetVolumeMultiplier(0.9f * VolumeScale(false));
 			StarterAudio->Play();
 		}
 	}
@@ -730,7 +742,7 @@ void ABoatPawn::UpdateHelmAudio(float Dt)
 		if (TrimAudio->Sound != Want || !TrimAudio->IsPlaying())
 		{
 			TrimAudio->SetSound(Want);
-			TrimAudio->SetVolumeMultiplier(0.7f);
+			TrimAudio->SetVolumeMultiplier(0.7f * VolumeScale(false));
 			TrimAudio->Play();
 		}
 	}
@@ -993,7 +1005,7 @@ void ABoatPawn::UpdateAudio()
 	}
 	const float RpmFrac = Spec.MaxRPM > 0.0f ? EngineRPM / Spec.MaxRPM : 0.0f;
 	EngineAudio->SetPitchMultiplier(FMath::Max(0.6f + 1.4f * RpmFrac, 0.2f));
-	EngineAudio->SetVolumeMultiplier((0.4f + 0.6f * EngineLoad) * RunFade);
+	EngineAudio->SetVolumeMultiplier((0.4f + 0.6f * EngineLoad) * RunFade * VolumeScale(true));
 }
 
 // ---------------------------------------------------------------- Input

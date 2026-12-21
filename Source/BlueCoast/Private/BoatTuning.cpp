@@ -1,4 +1,5 @@
 #include "BoatTuning.h"
+#include "EngineCatalog.h"
 
 namespace
 {
@@ -85,14 +86,30 @@ FBoatTuning BoatTuning::Compute(const FBoatSpec& Base, const FBoatLoadout& L, FB
 	// planing speed follows the Froude number: ~sqrt(length)
 	Out.PlaningSpeedKnots = Base.PlaningSpeedKnots * FMath::Sqrt(S);
 
-	// --- engines (extreme allowed: 1-6 engines, 2.5-5000 hp each)
-	// Engine count and power are customised together: with EngineHP = 0 the boat keeps its stock power plant.
-	T.Engines = L.EngineHP > 0.0f ? FMath::Clamp(L.EngineCount, 1, 6) : FMath::Clamp(Base.EngineCount, 1, 6);
-	T.HpEach = L.EngineHP > 0.0f ? FMath::Clamp(L.EngineHP, 2.5f, 5000.0f) : BaseHpEach;
+	// --- engines: a catalog engine model (garage ENGINE tab), or a custom power (ADVANCED), or the stock power plant.
+	const int32 Model = EngineCatalog::Find(L.EngineId);
+	const bool bCustomHp = L.EngineHP > 0.0f;
+	T.EngineModel = bCustomHp ? INDEX_NONE : Model;
+	if (bCustomHp)
+	{
+		T.Engines = FMath::Clamp(L.EngineCount, 1, 6);
+		T.HpEach = FMath::Clamp(L.EngineHP, 2.5f, 5000.0f);
+	}
+	else if (Model != INDEX_NONE)
+	{
+		T.Engines = FMath::Clamp(L.EngineCount, 1, 6);
+		T.HpEach = EngineCatalog::Get(Model).HP;
+	}
+	else
+	{
+		T.Engines = FMath::Clamp(Base.EngineCount, 1, 6);
+		T.HpEach = BaseHpEach;
+	}
 	Out.EngineCount = T.Engines;
 	Out.EnginePowerHP = T.HpEach * T.Engines;
-	// engine weight ~ 1.1 kg/hp + 60 kg rigging each (outboards 2.5 hp ~ 15 kg .. 600 hp ~ 600 kg)
-	Out.MassKg = HullMass + T.Engines * (FMath::Max(T.HpEach * 1.1f, 13.0f) + 60.0f * FMath::Clamp(T.HpEach / 100.0f, 0.1f, 1.0f));
+	// engine weight: the model's dry weight, else ~1.1 kg/hp; plus rigging (controls, cables, battery, fuel system)
+	const float EngineKg = T.EngineModel != INDEX_NONE ? EngineCatalog::Get(T.EngineModel).WeightKg : FMath::Max(T.HpEach * 1.1f, 13.0f);
+	Out.MassKg = HullMass + T.Engines * (EngineKg + 60.0f * FMath::Clamp(T.HpEach / 100.0f, 0.1f, 1.0f));
 
 	// --- hull-limited top speed: drag coefficient from the stock boat, wetted area ~ mass^(2/3)
 	const float BaseV = FMath::Max(Base.TopSpeedKnots * KnotsToMps, 1.0f);
@@ -106,7 +123,8 @@ FBoatTuning BoatTuning::Compute(const FBoatSpec& Base, const FBoatLoadout& L, FB
 	Out.TopSpeedKnots = T.HullTopKnots;
 
 	// --- propeller
-	T.GearRatio = FMath::Clamp(L.GearRatio > 0.0f ? L.GearRatio : 1.85f, 1.0f, 3.5f);
+	// Catalog engines use their real lower-unit ratio; custom engines may set one in ADVANCED.
+	T.GearRatio = T.EngineModel != INDEX_NONE ? EngineCatalog::Get(T.EngineModel).GearRatio : FMath::Clamp(L.GearRatio > 0.0f ? L.GearRatio : 1.85f, 1.0f, 3.5f);
 	T.Family = FMath::Clamp(L.PropFamily, 0, (int32)UE_ARRAY_COUNT(Families) - 1);
 	T.Finish = FMath::Clamp(L.PropFinish, 0, (int32)UE_ARRAY_COUNT(Finishes) - 1);
 	const FPropFamily& Fam = Families[T.Family];
@@ -118,7 +136,9 @@ FBoatTuning BoatTuning::Compute(const FBoatSpec& Base, const FBoatLoadout& L, FB
 	T.Slip = Fam.Slip + Fin.Flex * 0.3f - 0.04f; // flexible materials slip more
 	T.RecommendedDiameterIn = 6.5f * FMath::Pow(T.HpEach, 0.16f);
 	// pitch that lets the engine just reach rated rpm at the hull's top speed
-	const float RatedRPM = Base.MaxRPM;
+	const float RatedRPM = T.EngineModel != INDEX_NONE ? EngineCatalog::Get(T.EngineModel).RatedRPM : Base.MaxRPM;
+	T.RatedRPM = RatedRPM;
+	Out.MaxRPM = RatedRPM;
 	const float PropRevPerSec = RatedRPM * 0.97f / T.GearRatio / 60.0f;
 	T.RecommendedPitchIn = HullV / ((1.0f - T.Slip) * PropRevPerSec) / InchToM;
 	if (T.bPair)
@@ -190,4 +210,46 @@ FString BoatTuning::Describe(const FBoatTuning& T)
 			T.HpEach * T.Engines, T.PlateMaxHP);
 	}
 	return S;
+}
+
+const TArray<float>& BoatTuning::JackPlateOptions()
+{
+	static const TArray<float> Options = { 0.0f, 2.0f, 4.0f, 6.0f, 8.0f, 10.0f, 12.0f };
+	return Options;
+}
+
+TArray<float> BoatTuning::LengthOptions(float StockLengthM)
+{
+	// Builders stretch a mould in ~1-2 ft steps: offer the stock length and three sizes either side, in whole feet.
+	TArray<float> Out;
+	const float StockFt = StockLengthM / 0.3048f;
+	const float StepFt = StockFt < 25.0f ? 1.0f : 2.0f;
+	for (int32 i = -3; i <= 3; ++i)
+	{
+		const float Ft = i == 0 ? StockFt : FMath::RoundToFloat(StockFt + i * StepFt);
+		Out.Add(Ft * 0.3048f);
+	}
+	return Out;
+}
+
+FString BoatTuning::Inches(float In)
+{
+	const int32 Whole = FMath::FloorToInt(In + 0.001f);
+	const int32 Quarters = FMath::RoundToInt((In - Whole) * 4.0f) % 4;
+	static const TCHAR* Frac[] = { TEXT(""), TEXT(" 1/4"), TEXT(" 1/2"), TEXT(" 3/4") };
+	return FString::Printf(TEXT("%d%s"), Whole, Frac[Quarters]);
+}
+
+TArray<FVector2f> BoatTuning::PropSizes(const FBoatTuning& T)
+{
+	// A prop maker's range for this engine: whole-inch pitches around the matched pitch, diameter getting a little
+	// smaller as pitch goes up (as in real catalogues), in quarter inches.
+	TArray<FVector2f> Out;
+	const int32 Mid = FMath::RoundToInt(T.RecommendedPitchIn);
+	for (int32 P = FMath::Max(Mid - 8, 3); P <= Mid + 8; ++P)
+	{
+		const float Dia = FMath::RoundToFloat((T.RecommendedDiameterIn - (P - T.RecommendedPitchIn) * 0.12f) * 4.0f) / 4.0f;
+		Out.Add(FVector2f(FMath::Clamp(Dia, 5.0f, 36.0f), static_cast<float>(P)));
+	}
+	return Out;
 }

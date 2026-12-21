@@ -23,31 +23,42 @@ void UBoatSprayComponent::BeginPlay()
 		return;
 	}
 	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FX/M_Spray.M_Spray"));
-	if (!Sphere || !Mat)
+	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+	UMaterialInterface* DropMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FX/M_SprayDrop.M_SprayDrop"));
+	UMaterialInterface* FoamMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FX/M_SprayFoam.M_SprayFoam"));
+	if (!Sphere || !Plane || !DropMat || !FoamMat)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Boat spray off: run Tools/Unreal/setup_world.py to create /Game/FX/M_Spray."));
+		UE_LOG(LogTemp, Warning, TEXT("Boat spray off: run Tools/Unreal/setup_world.py to create /Game/FX/M_SprayDrop and M_SprayFoam."));
 		SetComponentTickEnabled(false);
 		return;
 	}
 
-	// World-space instances: the puffs stay where they were thrown, they don't move with the boat.
-	Puffs = NewObject<UInstancedStaticMeshComponent>(GetOwner(), TEXT("SprayPuffs"));
-	Puffs->SetUsingAbsoluteLocation(true);
-	Puffs->SetUsingAbsoluteRotation(true);
-	Puffs->SetUsingAbsoluteScale(true);
-	Puffs->SetupAttachment(this);
-	Puffs->SetStaticMesh(Sphere);
-	Puffs->SetMaterial(0, Mat);
-	Puffs->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Puffs->SetCastShadow(false);
-	Puffs->SetGenerateOverlapEvents(false);
-	Puffs->RegisterComponent();
-	Puffs->SetWorldTransform(FTransform::Identity);
+	// World-space instances: puffs stay where they were thrown, they don't move with the boat.
+	auto MakeIsm = [this](const TCHAR* Name, UStaticMesh* Mesh, UMaterialInterface* Mat)
+	{
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner(), Name);
+		C->SetUsingAbsoluteLocation(true);
+		C->SetUsingAbsoluteRotation(true);
+		C->SetUsingAbsoluteScale(true);
+		C->SetupAttachment(this);
+		C->SetStaticMesh(Mesh);
+		C->SetMaterial(0, Mat);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(false);
+		C->SetGenerateOverlapEvents(false);
+		C->RegisterComponent();
+		C->SetWorldTransform(FTransform::Identity);
+		return C;
+	};
+	Puffs = MakeIsm(TEXT("SprayPuffs"), Sphere, DropMat);
+	FoamPatches = MakeIsm(TEXT("SprayFoam"), Plane, FoamMat);
 
 	Particles.SetNum(MaxParticles);
-	Xforms.Init(FTransform(FQuat::Identity, FVector(0, 0, -100000.0f), FVector::ZeroVector), MaxParticles);
+	const FTransform Hidden(FQuat::Identity, FVector(0, 0, -100000.0f), FVector::ZeroVector);
+	Xforms.Init(Hidden, MaxParticles);
+	FoamXforms.Init(Hidden, MaxParticles);
 	Puffs->AddInstances(Xforms, false, true);
+	FoamPatches->AddInstances(FoamXforms, false, true);
 	bReady = true;
 }
 
@@ -180,7 +191,8 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 	for (int32 i = 0; i < Num; ++i)
 	{
 		FParticle& P = Particles[i];
-		FTransform& X = Xforms[i];
+		FTransform& X = P.bFoam ? FoamXforms[i] : Xforms[i];
+		(P.bFoam ? Xforms[i] : FoamXforms[i]).SetScale3D(FVector::ZeroVector);
 		if (P.Life <= 0.0f)
 		{
 			X.SetScale3D(FVector::ZeroVector);
@@ -208,7 +220,7 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 			const float Spread = P.Size * (1.0f + 1.5f * A);
 			const float Fade = 1.0f - A * A;
 			X.SetLocation(P.P);
-			X.SetScale3D(FVector(Spread * Fade, Spread * Fade, 0.03f));
+			X.SetScale3D(FVector(Spread * Fade * 1.6f, Spread * Fade * 1.6f, 1.0f)); // plane is 1 m: soft patch
 		}
 		else
 		{
@@ -230,4 +242,5 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 	}
 	FoamSampleCursor = (FoamSampleCursor + FoamSamples) % Num;
 	Puffs->BatchUpdateInstancesTransforms(0, Xforms, true, true, true);
+	FoamPatches->BatchUpdateInstancesTransforms(0, FoamXforms, true, true, true);
 }

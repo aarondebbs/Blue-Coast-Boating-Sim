@@ -118,40 +118,71 @@ else:
     except Exception as e:
         log.append(f"could not create paint material: {e}")
 
-# Spray / foam material for the boat splash effects: unlit translucent white, soft edges (fresnel) and
-# soft where it meets the water (depth fade). Used by UBoatSprayComponent.
-if unreal.EditorAssetLibrary.does_asset_exist("/Game/FX/M_Spray"):
-    log.append("kept existing spray material")
-else:
+# Spray and foam materials for the boat splash effects (UBoatSprayComponent). Simple, unlit, translucent white:
+#  M_SprayDrop: soft-edged puff for spheres (edges fade with fresnel)
+#  M_SprayFoam: round soft patch for flat planes on the water (radial gradient from the UVs)
+def make_fx_material(name, build):
+    path = "/Game/FX/" + name
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        log.append(f"kept existing {name}")
+        return
     try:
         mel = unreal.MaterialEditingLibrary
-        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Spray", "/Game/FX", unreal.Material, unreal.MaterialFactoryNew())
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game/FX", unreal.Material, unreal.MaterialFactoryNew())
         mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
         mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
         mat.set_editor_property("two_sided", True)
-        col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -600, -200)
-        col.set_editor_property("constant", unreal.LinearColor(0.95, 0.97, 1.0, 1.0))
-        fres = mel.create_material_expression(mat, unreal.MaterialExpressionFresnel, -800, 0)
-        fres.set_editor_property("exponent", 1.6)
-        inv = mel.create_material_expression(mat, unreal.MaterialExpressionOneMinus, -600, 0)
-        k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -600, 120)
-        k.set_editor_property("r", 0.7)
-        mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -400, 0)
-        fade = mel.create_material_expression(mat, unreal.MaterialExpressionDepthFade, -400, 160)
-        try_set(fade, "fade_distance_default", 25.0)
-        mul2 = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -200, 60)
-        mel.connect_material_expressions(fres, "", inv, "")
-        mel.connect_material_expressions(inv, "", mul, "A")
-        mel.connect_material_expressions(k, "", mul, "B")
-        mel.connect_material_expressions(mul, "", mul2, "A")
-        mel.connect_material_expressions(fade, "", mul2, "B")
+        col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -600, -250)
+        col.set_editor_property("constant", unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
         mel.connect_material_property(col, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-        mel.connect_material_property(mul2, "", unreal.MaterialProperty.MP_OPACITY)
+        build(mel, mat)
         mel.recompile_material(mat)
         unreal.EditorAssetLibrary.save_loaded_asset(mat)
-        log.append("created spray material (bow spray, wash, wake foam)")
+        log.append(f"created {name}")
     except Exception as e:
-        log.append(f"could not create spray material: {e}")
+        log.append(f"could not create {name}: {e}")
+
+def build_drop(mel, mat):
+    fres = mel.create_material_expression(mat, unreal.MaterialExpressionFresnel, -800, 0)
+    fres.set_editor_property("exponent", 1.5)
+    inv = mel.create_material_expression(mat, unreal.MaterialExpressionOneMinus, -600, 0)
+    k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -600, 120)
+    k.set_editor_property("r", 0.75)
+    mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -400, 0)
+    mel.connect_material_expressions(fres, "", inv, "")
+    mel.connect_material_expressions(inv, "", mul, "A")
+    mel.connect_material_expressions(k, "", mul, "B")
+    mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_OPACITY)
+
+def build_foam(mel, mat):
+    uv = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1000, 0)
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant2Vector, -1000, 120)
+    c.set_editor_property("r", 0.5)
+    c.set_editor_property("g", 0.5)
+    dist = mel.create_material_expression(mat, unreal.MaterialExpressionDistance, -850, 40)
+    two = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -850, 160)
+    two.set_editor_property("r", 2.0)
+    mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -700, 40)
+    inv = mel.create_material_expression(mat, unreal.MaterialExpressionOneMinus, -560, 40)
+    sat = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, -430, 40)
+    sq = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, 40)
+    k = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 160)
+    k.set_editor_property("r", 0.55)
+    out = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -150, 60)
+    mel.connect_material_expressions(uv, "", dist, "A")
+    mel.connect_material_expressions(c, "", dist, "B")
+    mel.connect_material_expressions(dist, "", mul, "A")
+    mel.connect_material_expressions(two, "", mul, "B")
+    mel.connect_material_expressions(mul, "", inv, "")
+    mel.connect_material_expressions(inv, "", sat, "")
+    mel.connect_material_expressions(sat, "", sq, "A")
+    mel.connect_material_expressions(sat, "", sq, "B")
+    mel.connect_material_expressions(sq, "", out, "A")
+    mel.connect_material_expressions(k, "", out, "B")
+    mel.connect_material_property(out, "", unreal.MaterialProperty.MP_OPACITY)
+
+make_fx_material("M_SprayDrop", build_drop)
+make_fx_material("M_SprayFoam", build_foam)
 
 # Boat models (built by Tools/BoatFactory/export_game_boats.py)
 content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())

@@ -6,6 +6,7 @@
 #include "BlueCoastShowroom.h"
 #include "BoatCatalog.h"
 #include "BoatTuning.h"
+#include "EngineCatalog.h"
 #include "Brushes/SlateImageBrush.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
@@ -1156,9 +1157,38 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 			TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? UBoatCatalog::GetBoat(B->BoatIndex).DisplayName : FText::GetEmpty(); }),
 			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { B.BoatIndex = UBoatCatalog::WrapIndex(B.BoatIndex + D); B.LengthM = 0.0f; }, -1); }),
 			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { B.BoatIndex = UBoatCatalog::WrapIndex(B.BoatIndex + D); B.LengthM = 0.0f; }, 1); }))];
-		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Len", "Hull length"),
-			TAttribute<float>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? (B->LengthM > 0.5f ? B->LengthM : UBoatCatalog::GetBoat(B->BoatIndex).LengthM) : 0.0f; }),
-			[L, Save](float V) { if (FBoatLoadout* B = L()) { B->LengthM = V; Save(); } }, 2.0f, 45.0f, 0.1f, LOCTEXT("mLen", "m"))];
+		auto LengthIndex = [](const FBoatLoadout& B, const TArray<float>& Opts)
+		{
+			const float Cur = B.LengthM > 0.5f ? B.LengthM : UBoatCatalog::GetBoat(B.BoatIndex).LengthM;
+			int32 Best = 0;
+			for (int32 i = 1; i < Opts.Num(); ++i)
+			{
+				if (FMath::Abs(Opts[i] - Cur) < FMath::Abs(Opts[Best] - Cur)) { Best = i; }
+			}
+			return Best;
+		};
+		auto StepLength = [L, Save, LengthIndex](int32 Dir)
+		{
+			if (FBoatLoadout* B = L())
+			{
+				const float Stock = UBoatCatalog::GetBoat(B->BoatIndex).LengthM;
+				const TArray<float> Opts = BoatTuning::LengthOptions(Stock);
+				const int32 I = FMath::Clamp(LengthIndex(*B, Opts) + Dir, 0, Opts.Num() - 1);
+				B->LengthM = I == 3 ? 0.0f : Opts[I]; // the middle option is the stock length
+				Save();
+			}
+			return FReply::Handled();
+		};
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Len", "Hull length (factory sizes)"),
+			TAttribute<FText>::CreateLambda([L]()
+			{
+				const FBoatLoadout* B = L();
+				if (!B) { return FText::GetEmpty(); }
+				const float M = B->LengthM > 0.5f ? B->LengthM : UBoatCatalog::GetBoat(B->BoatIndex).LengthM;
+				return FText::FromString(FString::Printf(TEXT("%.0f ft  (%.1f m)%s"), M / 0.3048f, M, B->LengthM > 0.5f ? TEXT("") : TEXT("  stock")));
+			}),
+			FOnClicked::CreateLambda([StepLength]() { return StepLength(-1); }),
+			FOnClicked::CreateLambda([StepLength]() { return StepLength(1); }))];
 		Box->AddSlot().AutoHeight().Padding(0, 10, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("NewBoat", "Copy as new boat"), FOnClicked::CreateLambda([W, L, Self]()
 		{
 			if (W.IsValid() && W->GetGarage().Num() < 40)
@@ -1218,14 +1248,83 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 	}
 	else if (Tab == 2)
 	{
-		Box->AddSlot().AutoHeight()[BlueCoastUI::IntRow(LOCTEXT("Engines", "Engines"),
+		// Engines are real models from the catalog: HP, weight, rpm and gear ratio come with the engine.
+		auto CurModel = [L, Tune]() -> int32
+		{
+			const FBoatLoadout* B = L();
+			const int32 M = B ? EngineCatalog::Find(B->EngineId) : INDEX_NONE;
+			return M != INDEX_NONE ? M : EngineCatalog::Closest(EEngineKind::Outboard, Tune().HpEach);
+		};
+		auto Fit = [L, Tune, Save](int32 Model)
+		{
+			if (FBoatLoadout* B = L())
+			{
+				if (B->EngineId.IsEmpty() && B->EngineHP <= 0.0f) { B->EngineCount = Tune().Engines; } // keep the stock count
+				B->EngineId = EngineCatalog::Get(Model).Id;
+				B->EngineHP = 0.0f;   // back to a catalog engine
+				B->GearRatio = 0.0f;
+				Save();
+			}
+			return FReply::Handled();
+		};
+		auto StepBrand = [](int32 Cur, int32 Dir)
+		{
+			const FEngineModel& E = EngineCatalog::Get(Cur);
+			// next brand (catalog is sorted by kind, brand, hp) with the closest power
+			int32 i = Cur;
+			FString Brand = E.Brand;
+			for (int32 n = 0; n < EngineCatalog::Num(); ++n)
+			{
+				i = EngineCatalog::Step(i, Dir);
+				if (Brand != EngineCatalog::Get(i).Brand) { Brand = EngineCatalog::Get(i).Brand; break; }
+			}
+			int32 Best = i;
+			for (int32 j = 0; j < EngineCatalog::Num(); ++j)
+			{
+				const FEngineModel& C = EngineCatalog::Get(j);
+				if (C.Kind == E.Kind && Brand == C.Brand && FMath::Abs(C.HP - E.HP) < FMath::Abs(EngineCatalog::Get(Best).HP - E.HP)) { Best = j; }
+			}
+			return Best;
+		};
+		auto StepModel = [](int32 Cur, int32 Dir)
+		{
+			// same brand and drive type, next power up/down
+			const FEngineModel& E = EngineCatalog::Get(Cur);
+			const int32 Next = EngineCatalog::Step(Cur, Dir);
+			const FEngineModel& N = EngineCatalog::Get(Next);
+			return FString(N.Brand) == E.Brand ? Next : Cur;
+		};
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("DriveType", "Drive type"),
+			TAttribute<FText>::CreateLambda([CurModel]() { return FText::FromString(EngineCatalog::KindName(EngineCatalog::Get(CurModel()).Kind)); }),
+			FOnClicked::CreateLambda([CurModel, Fit]() { return Fit(EngineCatalog::StepKind(CurModel(), -1)); }),
+			FOnClicked::CreateLambda([CurModel, Fit]() { return Fit(EngineCatalog::StepKind(CurModel(), 1)); }))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Brand", "Brand"),
+			TAttribute<FText>::CreateLambda([CurModel]() { return FText::FromString(EngineCatalog::Get(CurModel()).Brand); }),
+			FOnClicked::CreateLambda([CurModel, Fit, StepBrand]() { return Fit(StepBrand(CurModel(), -1)); }),
+			FOnClicked::CreateLambda([CurModel, Fit, StepBrand]() { return Fit(StepBrand(CurModel(), 1)); }))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Model", "Engine"),
+			TAttribute<FText>::CreateLambda([CurModel]() { return FText::FromString(EngineCatalog::Get(CurModel()).Name); }),
+			FOnClicked::CreateLambda([CurModel, Fit, StepModel]() { return Fit(StepModel(CurModel(), -1)); }),
+			FOnClicked::CreateLambda([CurModel, Fit, StepModel]() { return Fit(StepModel(CurModel(), 1)); }))];
+		Box->AddSlot().AutoHeight().Padding(10, 0, 0, 6)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(DimText))
+			.Text_Lambda([L, CurModel]()
+			{
+				const FBoatLoadout* B = L();
+				if (B && B->EngineHP > 0.0f) { return FText::FromString(FString::Printf(TEXT("Custom engine: %.0f hp (ADVANCED tab). Pick an engine above to go back to a real model."), B->EngineHP)); }
+				if (B && B->EngineId.IsEmpty()) { return LOCTEXT("StockEng", "Stock power - pick an engine above to choose your own."); }
+				return FText::FromString(EngineCatalog::Summary(EngineCatalog::Get(CurModel())));
+			})];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::IntRow(LOCTEXT("Engines", "Number of engines"),
 			TAttribute<int32>::CreateLambda([Tune]() { return Tune().Engines; }),
-			[L, Tune, Save](int32 V) { if (FBoatLoadout* B = L()) { const FBoatTuning T = Tune(); if (B->EngineHP <= 0.0f) { B->EngineHP = T.HpEach; } B->EngineCount = V; Save(); } }, 1, 6)];
-		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Hp", "Power per engine"),
-			TAttribute<float>::CreateLambda([Tune]() { return Tune().HpEach; }),
-			[L, Tune, Save](float V) { if (FBoatLoadout* B = L()) { if (B->EngineHP <= 0.0f) { B->EngineCount = Tune().Engines; } B->EngineHP = V; Save(); } }, 2.5f, 5000.0f, 5.0f, LOCTEXT("hp", "hp"))];
-		Box->AddSlot().AutoHeight().Padding(0, 8)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(DimText))
-			.Text(LOCTEXT("PowerHelp", "Hold left/right to change power faster. Anything goes: the capacity plate only warns (see the stats)."))];
+			[L, Tune, CurModel, Save](int32 V)
+			{
+				if (FBoatLoadout* B = L())
+				{
+					if (B->EngineId.IsEmpty() && B->EngineHP <= 0.0f) { B->EngineId = EngineCatalog::Get(CurModel()).Id; } // stock -> matching model
+					B->EngineCount = V;
+					Save();
+				}
+			}, 1, 6)];
 	}
 	else if (Tab == 3)
 	{
@@ -1239,9 +1338,30 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 			TAttribute<FText>::CreateLambda([L]() { const FBoatLoadout* B = L(); return FText::FromString(BoatTuning::PropFinish(B ? B->PropFinish : 4).Name); }),
 			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { const int32 N = BoatTuning::NumPropFinishes(); B.PropFinish = (B.PropFinish + N + D) % N; }, -1); }),
 			FOnClicked::CreateLambda([Cycle]() { return Cycle([](FBoatLoadout& B, int32 D) { const int32 N = BoatTuning::NumPropFinishes(); B.PropFinish = (B.PropFinish + N + D) % N; }, 1); }))];
-		Box->AddSlot().AutoHeight()[BlueCoastUI::IntRow(LOCTEXT("Pitch", "Pitch (inches)"),
-			TAttribute<int32>::CreateLambda([Tune]() { return FMath::RoundToInt(Tune().PropPitchIn); }),
-			[L, Save](int32 V) { if (FBoatLoadout* B = L()) { B->PropPitchIn = V; Save(); } }, 3, 70)];
+		auto StepProp = [L, Tune, Save](int32 Dir)
+		{
+			if (FBoatLoadout* B = L())
+			{
+				const FBoatTuning T = Tune();
+				const TArray<FVector2f> Sizes = BoatTuning::PropSizes(T);
+				int32 Cur = 0;
+				for (int32 i = 1; i < Sizes.Num(); ++i)
+				{
+					if (FMath::Abs(Sizes[i].Y - T.PropPitchIn) < FMath::Abs(Sizes[Cur].Y - T.PropPitchIn)) { Cur = i; }
+				}
+				const int32 I = FMath::Clamp(Cur + Dir, 0, Sizes.Num() - 1);
+				B->PropDiameterIn = Sizes[I].X;
+				B->PropPitchIn = FMath::RoundToInt(Sizes[I].Y);
+				Save();
+			}
+			return FReply::Handled();
+		};
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("PropSize", "Prop size (diameter x pitch)"),
+			TAttribute<FText>::CreateLambda([Tune]() { const FBoatTuning T = Tune(); return FText::FromString(FString::Printf(TEXT("%s x %.0f"), *BoatTuning::Inches(T.PropDiameterIn), T.PropPitchIn)); }),
+			FOnClicked::CreateLambda([StepProp]() { return StepProp(-1); }),
+			FOnClicked::CreateLambda([StepProp]() { return StepProp(1); }))];
+		Box->AddSlot().AutoHeight().Padding(10, 0, 0, 6)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(DimText))
+			.Text(LOCTEXT("PropHelp", "More pitch = more top speed but fewer rpm. Aim for the engine to reach its rated rpm (see the stats)."))];
 		Box->AddSlot().AutoHeight().Padding(0, 8, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("MatchProp", "Match prop to this boat"), FOnClicked::CreateLambda([L, Save]()
 		{
 			if (FBoatLoadout* B = L()) { B->PropPitchIn = 0; B->PropDiameterIn = 0.0f; Save(); }
@@ -1252,15 +1372,33 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 	{
 		Box->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(12)).ColorAndOpacity(FSlateColor(DimText))
 			.Text(LOCTEXT("AdvHelp", "For tinkerers. Leave these alone and the boat is set up like it left the dealer."))];
-		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Jack", "Jack plate height"),
-			TAttribute<float>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? B->JackPlateIn : 0.0f; }),
-			[L, Save](float V) { if (FBoatLoadout* B = L()) { B->JackPlateIn = V; Save(); } }, 0.0f, 14.0f, 0.25f, LOCTEXT("in", "in"))];
-		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Gear", "Gear ratio"),
-			TAttribute<float>::CreateLambda([Tune]() { return Tune().GearRatio; }),
-			[L, Save](float V) { if (FBoatLoadout* B = L()) { B->GearRatio = V; Save(); } }, 1.0f, 3.5f, 0.01f, LOCTEXT("ratio", ":1"))];
-		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("Dia", "Prop diameter"),
-			TAttribute<float>::CreateLambda([Tune]() { return Tune().PropDiameterIn; }),
-			[L, Save](float V) { if (FBoatLoadout* B = L()) { B->PropDiameterIn = V; Save(); } }, 5.0f, 36.0f, 0.25f, LOCTEXT("in2", "in"))];
+		auto StepJack = [L, Save](int32 Dir)
+		{
+			if (FBoatLoadout* B = L())
+			{
+				const TArray<float>& Opts = BoatTuning::JackPlateOptions();
+				int32 Cur = 0;
+				for (int32 i = 1; i < Opts.Num(); ++i)
+				{
+					if (FMath::Abs(Opts[i] - B->JackPlateIn) < FMath::Abs(Opts[Cur] - B->JackPlateIn)) { Cur = i; }
+				}
+				B->JackPlateIn = Opts[FMath::Clamp(Cur + Dir, 0, Opts.Num() - 1)];
+				Save();
+			}
+			return FReply::Handled();
+		};
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Jack", "Jack plate (engine raised by)"),
+			TAttribute<FText>::CreateLambda([L]()
+			{
+				const FBoatLoadout* B = L();
+				const float In = B ? B->JackPlateIn : 0.0f;
+				return In < 0.5f ? LOCTEXT("NoJack", "None (bolted to transom)") : FText::FromString(FString::Printf(TEXT("%.0f in  (%.0f cm)"), In, In * 2.54f));
+			}),
+			FOnClicked::CreateLambda([StepJack]() { return StepJack(-1); }),
+			FOnClicked::CreateLambda([StepJack]() { return StepJack(1); }))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("CustomHp", "Custom engine power (0 = catalog engine)"),
+			TAttribute<float>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? B->EngineHP : 0.0f; }),
+			[L, Tune, Save](float V) { if (FBoatLoadout* B = L()) { if (B->EngineHP <= 0.0f) { B->EngineCount = Tune().Engines; } B->EngineHP = V < 2.5f ? 0.0f : V; Save(); } }, 0.0f, 5000.0f, 5.0f, LOCTEXT("hp", "hp"))];
 		Box->AddSlot().AutoHeight()[BlueCoastUI::IntRow(LOCTEXT("Blades", "Blades (custom prop design)"),
 			TAttribute<int32>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? B->PropBlades : 3; }),
 			[L, Save](int32 V) { if (FBoatLoadout* B = L()) { B->PropBlades = V; Save(); } }, 2, 6)];

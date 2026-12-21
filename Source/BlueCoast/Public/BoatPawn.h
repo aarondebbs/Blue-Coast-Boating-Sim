@@ -343,6 +343,8 @@ private:
 	float Power = 0.0f;            // 0..1 engine power demand
 	int32 RequestedGear = 0;       // gear the lever / buttons ask for
 	bool bManualGears = false;
+	/** This machine's Settings volumes (master x engine), with a base mix level so boats are not deafening. */
+	float VolumeScale(bool bEngine) const;
 	float ShiftDelay = 0.0f;       // > 0 while the dogs are grinding instead of engaging
 	bool bKeyHeld = false;
 	float KeyHeldTime = 0.0f;

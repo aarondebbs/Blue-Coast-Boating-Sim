@@ -74,6 +74,9 @@ struct FBoatTuning
 	bool bPair = false;
 	bool bSurfacing = false;
 	float Slip = 0.08f;
+	/** Fitted engine model (EngineCatalog index), INDEX_NONE for the stock or a custom-hp engine. */
+	int32 EngineModel = INDEX_NONE;
+	float RatedRPM = 6000.0f;
 
 	float TopKnots() const { return FMath::Min(HullTopKnots, PropTopKnots); }
 	bool IsOverPlate() const { return HpEach * Engines > PlateMaxHP * 1.001f; }
@@ -96,4 +99,12 @@ namespace BoatTuning
 	BLUECOAST_API float AntifoulingDrag(int32 Index);
 	/** One-line summary for the garage, e.g. "Est. 54 kn @ 5900 rpm - prop matched". */
 	BLUECOAST_API FString Describe(const FBoatTuning& T);
+	/** Standard jack plate settings (inches) the garage offers. */
+	BLUECOAST_API const TArray<float>& JackPlateOptions();
+	/** Factory lengths offered for a hull (metres), around its stock length. */
+	BLUECOAST_API TArray<float> LengthOptions(float StockLengthM);
+	/** Stock prop sizes for this setup: pairs of (diameter in, pitch in), sorted by pitch. */
+	BLUECOAST_API TArray<FVector2f> PropSizes(const FBoatTuning& T);
+	/** "14 1/4" */
+	BLUECOAST_API FString Inches(float In);
 }
