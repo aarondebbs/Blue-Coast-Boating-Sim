@@ -50,7 +50,11 @@ def write_sockets(fbx_path, sockets):
     """Socket positions next to the FBX (Unreal cm, Y flipped): UE 5.9's Interchange importer drops SOCKET_ empties,
     so Tools/Unreal/setup_world.py adds the sockets from this file after the import."""
     data = {n: [round(p[0] * 100, 2), round(-p[1] * 100, 2), round(p[2] * 100, 2)] for n, p in sockets}
-    with open(os.path.splitext(fbx_path)[0] + ".sockets.json", "w") as f:
+    # kept outside Content/ (the editor would offer to import a .json there as a DataTable)
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Data", "BoatSockets")
+    os.makedirs(folder, exist_ok=True)
+    name = os.path.splitext(os.path.basename(fbx_path))[0]
+    with open(os.path.join(folder, name + ".sockets.json"), "w") as f:
         json.dump(data, f, indent=1)
 
 

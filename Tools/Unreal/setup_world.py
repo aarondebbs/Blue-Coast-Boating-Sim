@@ -327,7 +327,7 @@ if failed:
 sock_fixed, sock_err = 0, ""
 for fbx, dest in jobs:
     name = os.path.splitext(os.path.basename(fbx))[0]
-    sj = os.path.splitext(fbx)[0] + ".sockets.json"
+    sj = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Data", "BoatSockets", name + ".sockets.json")
     a = unreal.load_asset(dest + "/" + name)
     if not os.path.exists(sj) or not isinstance(a, unreal.StaticMesh):
         continue
