@@ -12,9 +12,18 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "..", "Data", "catalog.json"
 # --------------------------------------------------------------------------------- engines
 # class: hp -> (layout, cylinders, displacement L, dry weight kg, rated RPM band (min,max), gear ratio)
 OUTBOARD_CLASSES = {
+    2.5: ("I1", 1, 0.07, 13, (5250, 5750), 2.08),
+    4:   ("I1", 1, 0.12, 25, (4500, 5500), 2.15),
+    6:   ("I1", 1, 0.14, 26, (4500, 5500), 2.15),
+    9.9: ("I2", 2, 0.21, 42, (5000, 6000), 2.08),
+    15:  ("I2", 2, 0.33, 47, (5000, 6000), 2.08),
+    20:  ("I2", 2, 0.33, 49, (5000, 6000), 2.08),
     25:  ("I3", 3, 0.53, 71, (5000, 6000), 2.08),
+    30:  ("I3", 3, 0.53, 73, (5250, 6000), 2.08),
     40:  ("I3", 3, 0.75, 97, (5500, 6000), 2.00),
+    50:  ("I3", 3, 0.75, 99, (5500, 6000), 1.85),
     60:  ("I4", 4, 1.00, 112, (5500, 6000), 2.33),
+    75:  ("I4", 4, 1.60, 159, (5000, 6000), 2.33),
     90:  ("I4", 4, 1.60, 163, (5000, 6000), 2.15),
     115: ("I4", 4, 2.10, 172, (5000, 6000), 2.07),
     150: ("I4", 4, 3.00, 216, (5000, 6000), 1.92),
@@ -26,24 +35,48 @@ OUTBOARD_CLASSES = {
     350: ("V8", 8, 5.60, 318, (5200, 6000), 1.75),
     400: ("V10", 10, 5.60, 333, (5800, 6400), 1.75),
     450: ("V8", 8, 5.60, 330, (5800, 6400), 1.75),
+    500: ("V8", 8, 7.30, 410, (5400, 6000), 1.75),
     600: ("V12", 12, 7.60, 515, (5500, 6000), 1.75),
+}
+ALL_HP = list(OUTBOARD_CLASSES)
+
+# two-stroke engine classes (carbureted 'classic' and direct-injection): hp -> layout, cyl, disp, weight
+TWO_STROKE_CLASSES = {
+    2.5: ("I1", 1, 0.07, 10), 4: ("I1", 1, 0.10, 16), 6: ("I2", 2, 0.17, 25), 9.9: ("I2", 2, 0.25, 34),
+    15: ("I2", 2, 0.25, 36), 20: ("I2", 2, 0.43, 50), 25: ("I2", 2, 0.43, 52), 30: ("I3", 3, 0.49, 60),
+    40: ("I3", 3, 0.69, 82), 50: ("I3", 3, 0.69, 84), 60: ("I3", 3, 0.85, 95), 75: ("V4", 4, 1.30, 125),
+    90: ("V4", 4, 1.30, 127), 115: ("V4", 4, 1.73, 143), 140: ("V4", 4, 2.60, 165), 150: ("V6", 6, 2.50, 175),
+    175: ("V6", 6, 2.50, 182), 200: ("V6", 6, 3.00, 195), 225: ("V6", 6, 3.30, 200), 250: ("V6", 6, 3.40, 222),
+    300: ("V6", 6, 3.40, 230),
 }
 
 # brand: (origin, line-up hp, weight factor, rpm offset, character, exhaust type, cowling shape, 2-stroke models)
 BRANDS = {
-    "Tidewell":      ("USA", [25, 40, 60, 90, 115, 150, 200, 250, 300, 350, 400, 600], 1.00, 0,
+    "Tidewell":      ("USA", [2.5, 4, 6, 9.9, 15, 20, 25, 30, 40, 50, 60, 75, 90, 115, 150, 175, 200, 225, 250, 300, 350, 400, 500, 600], 1.00, 0,
                       "Dependable all-rounder, smooth V8 burble at idle.", "through_hub", "classic", []),
-    "Kaizen":        ("Japan", [25, 40, 60, 90, 115, 150, 175, 200, 225, 300, 350, 450], 0.95, 100,
+    "Kaizen":        ("Japan", [2.5, 4, 6, 9.9, 15, 20, 25, 30, 40, 50, 60, 75, 90, 115, 150, 175, 200, 225, 250, 300, 350, 450], 0.95, 100,
                       "Light and efficient, quiet and refined.", "through_hub", "rounded", []),
-    "Velocita":      ("Italy", [150, 200, 250, 300, 350, 400], 1.05, 300,
+    "Velocita":      ("Italy", [60, 90, 115, 150, 200, 250, 300, 350, 400, 450, 500], 1.05, 300,
                       "High-revving performance, aggressive exhaust note.", "through_hub", "sculpted", []),
-    "Nordkraft":     ("Sweden", [60, 90, 115, 150, 200, 250, 300], 1.10, -300,
+    "Nordkraft":     ("Sweden", [9.9, 15, 20, 25, 40, 60, 75, 90, 115, 150, 200, 250, 300, 350], 1.10, -300,
                       "Torque-rich and heavy-duty, built for workboats.", "through_hub", "classic", []),
-    "Apex":          ("USA", [200, 250, 300, 400, 450], 1.02, 400,
-                      "Race-bred, supercharged V8s and direct-injection two-strokes.", "through_hub", "racing", [200, 250, 300]),
-    "SouthernCross": ("Australia", [40, 60, 90, 115, 150, 175, 225, 300], 1.03, 0,
+    "Apex":          ("USA", [200, 250, 300, 400, 450, 500], 1.02, 400,
+                      "Race-bred, supercharged V8s and direct-injection two-strokes.", "through_hub", "racing", []),
+    "SouthernCross": ("Australia", [6, 9.9, 15, 20, 25, 30, 40, 50, 60, 75, 90, 115, 150, 175, 200, 225, 250, 300], 1.03, 0,
                       "Rugged offshore engines with big low-end torque.", "through_hub", "rounded", []),
 }
+
+# two-stroke makers: brand -> (origin, fuel system, line-up, cowling, character)
+TWO_STROKE_BRANDS = {
+    "Riptide": ("USA", "carb", [2.5, 4, 6, 9.9, 15, 20, 25, 30, 40, 50, 60, 75, 90, 115, 140, 150, 175, 200, 225, 250],
+                  "classic", "Vintage carbureted two-strokes: smoky start, ring-ding idle, loud and light."),
+    "Kaizen":    ("Japan", "carb", [2.5, 4, 6, 9.9, 15, 25, 30, 40, 50, 60, 90, 115, 150, 200, 225, 250],
+                  "rounded", "Classic Kaizen two-strokes: tough, simple, still sold for remote coasts."),
+    "Apex":      ("USA", "di", [25, 40, 60, 75, 90, 115, 150, 175, 200, 225, 250, 300],
+                  "racing", "Direct-injection two-strokes: two-stroke punch, cleaner and quieter idle."),
+}
+# electric outboards: hp-equivalent -> weight kg, battery kWh typical
+ELECTRIC = {"Voltara": ("Norway", {3: (18, 1.0), 6: (30, 2.0), 9.9: (55, 5.0), 25: (80, 10.0), 40: (120, 30.0), 80: (180, 60.0), 180: (300, 120.0)})}
 
 STERNDRIVES = [  # name, hp, layout, cyl, disp, weight, (rpm), ratio, exhaust
     ("V6 200", 200, "V6", 6, 4.3, 400, (4400, 4800), 1.81),
@@ -80,6 +113,19 @@ INBOARD_MAKERS = {
 }
 
 
+def _shafts(hp):
+    """Available shaft lengths (inches): 15 short, 20 long, 25 extra-long, 30/35 for big offshore engines."""
+    if hp <= 9.9:
+        return [15, 20, 25]
+    if hp <= 60:
+        return [15, 20, 25]
+    if hp <= 150:
+        return [20, 25]
+    if hp < 300:
+        return [20, 25, 30]
+    return [25, 30, 35]
+
+
 def engines():
     out = []
     for brand, (origin, lineup, wf, rpm_off, desc, exhaust, shape, two_strokes) in BRANDS.items():
@@ -92,10 +138,37 @@ def engines():
                 cylinders=6 if two else cyl, displacement_l=3.4 if two else disp, stroke=2 if two else 4,
                 weight_kg=round(wt * wf * (0.85 if two else 1.0)), rpm_min=r0 + rpm_off, rpm_max=r1 + rpm_off,
                 idle_rpm=650 if not two else 750, gear_ratio=ratio, exhaust=exhaust, cowling=shape,
-                shafts_in=[20, 25] if hp <= 150 else [25, 30, 35] if hp >= 300 else [25, 30],
+                shafts_in=_shafts(hp), tiller=hp <= 50, power_trim=hp >= 40,
                 supercharged=(brand == "Apex" and not two), description=desc,
-                trim_range_deg=[-6, 16], tilt_max_deg=70, power_trim_rate_dps=3.0, tilt_rate_dps=12.0,
+                trim_range_deg=[-6, 16], tilt_max_deg=70, power_trim_rate_dps=3.0 if hp >= 40 else 0.0,
+                tilt_rate_dps=12.0 if hp >= 40 else 0.0, stroke_type="four-stroke",
             ))
+    for brand, (origin, fuel, lineup, shape, desc) in TWO_STROKE_BRANDS.items():
+        for hp in lineup:
+            layout, cyl, disp, wt = TWO_STROKE_CLASSES[hp]
+            four = OUTBOARD_CLASSES.get(hp) or OUTBOARD_CLASSES[min(OUTBOARD_CLASSES, key=lambda k: abs(k - hp))]
+            tag = "DI" if fuel == "di" else "2S"
+            out.append(dict(
+                id=f"OB_{brand}_{hp}_{tag}", brand=brand, origin=origin, type="outboard",
+                name=f"{brand} {hp} {'DI two-stroke' if fuel == 'di' else 'two-stroke'}", hp=hp, layout=layout,
+                cylinders=cyl, displacement_l=disp, stroke=2, fuel_system=fuel, carbureted=fuel == "carb",
+                weight_kg=round(wt * (1.08 if fuel == "di" else 1.0)), rpm_min=4500 if hp < 150 else 5000,
+                rpm_max=5500 if hp < 150 else 5800, idle_rpm=750 if fuel == "carb" else 650, gear_ratio=four[5],
+                exhaust="through_hub" if hp >= 9.9 else "through_hub_small", cowling=shape,
+                tiller=hp <= 50, shafts_in=_shafts(hp), description=desc,
+                trim_range_deg=[-6, 16], tilt_max_deg=70, power_trim=hp >= 40,
+                power_trim_rate_dps=3.0 if hp >= 40 else 0.0, tilt_rate_dps=12.0 if hp >= 40 else 0.0,
+            ))
+    for brand, (origin, table) in ELECTRIC.items():
+        for hp, (wt, kwh) in table.items():
+            out.append(dict(id=f"OB_{brand}_{hp}_EL", brand=brand, origin=origin, type="outboard", electric=True,
+                            name=f"{brand} {hp} electric", hp=hp, layout="E", cylinders=0, displacement_l=0, stroke=0,
+                            weight_kg=wt, battery_kwh=kwh, rpm_min=0, rpm_max=2000 if hp < 25 else 4000, idle_rpm=0,
+                            gear_ratio=1.0 if hp < 25 else 2.0, exhaust="none", cowling="rounded", tiller=hp <= 25,
+                            shafts_in=_shafts(hp), description="Silent electric outboard; range depends on battery.",
+                            trim_range_deg=[-6, 16], tilt_max_deg=70, power_trim=hp >= 25,
+                            power_trim_rate_dps=3.0 if hp >= 25 else 0.0, tilt_rate_dps=12.0 if hp >= 25 else 0.0))
+
     def inboard_set(kind, table, drive):
         for brand in INBOARD_MAKERS[kind]:
             for (name, hp, layout, cyl, disp, wt, (r0, r1), ratio) in table:
@@ -136,7 +209,6 @@ def hulls():
         hull("Coastline27", "Coastline 27 Surf Sport", "bowrider", "USA", 8.2, 2.6, 1.4, 3000, 21, [SD, OB], [1, 2], 700, 300, 14, "Big-water bowrider."),
         hull("Ipanema25", "Ipanema 25 Lancha", "bowrider", "Brazil", 7.6, 2.5, 1.3, 2300, 20, [SD, OB], [1, 1], 400, 200, 12, "Beach-club speedboat."),
         hull("Setouchi24", "Setouchi 24 Speedboat", "bowrider", "Japan", 7.3, 2.4, 1.3, 1900, 18, [SD, OB], [1, 1], 300, 170, 10, "Light inland-sea runabout."),
-        hull("Riva? ", "", "", "", 0, 0, 0, 0, 0, [], [0, 0], 0, 0, 0, ""),
     ]
     H.pop()  # placeholder removed (no real brand names)
     H += [
@@ -187,6 +259,10 @@ def hulls():
     ]
     # RIBs and jets
     H += [
+        hull("Waitemata29", "Waitemata 2.9 Tender RIB", "rib", "New Zealand", 2.9, 1.5, 0.55, 75, 10, [OB], [1, 1], 15, 12, 3, "Inflatable tender, tiller outboard."),
+        hull("Waitemata42", "Waitemata 4.2 RIB", "rib", "New Zealand", 4.2, 1.9, 0.75, 220, 16, [OB], [1, 1], 50, 40, 5, "Compact RIB for tiller or console."),
+        hull("Prairie14", "Prairie 14 Jon Boat", "jon", "USA", 4.3, 1.5, 0.5, 110, 0, [OB], [1, 1], 25, 25, 3, "Flat-bottom aluminium jon boat.", aluminium=True),
+        hull("Fjord16", "Fjord 16 Aluminium Open", "skiff", "Norway", 4.9, 1.95, 0.75, 380, 14, [OB], [1, 1], 70, 60, 5, "Welded aluminium tiller/console boat.", aluminium=True),
         hull("Waitemata55", "Waitemata 5.5 RIB", "rib", "New Zealand", 5.5, 2.3, 1.0, 650, 21, [OB], [1, 1], 115, 80, 6, "Tender-size RIB."),
         hull("Waitemata65", "Waitemata 6.5 RIB", "rib", "New Zealand", 6.5, 2.5, 1.1, 1100, 22, [OB], [1, 1], 250, 150, 8, "Soft-riding fast RIB."),
         hull("Waitemata9", "Waitemata 9 Patrol RIB", "rib", "New Zealand", 9.0, 3.0, 1.3, 2600, 24, [OB], [2, 2], 700, 400, 10, "Twin-engine patrol RIB."),
@@ -255,7 +331,13 @@ OPTIONS = dict(
 
 
 def main():
-    cat = dict(version=1, engines=engines(), hulls=hulls(), propellers=props(), options=OPTIONS)
+    import rules
+    hs = hulls()
+    for h in hs:
+        h["length_options_m"] = rules.length_options(h)
+        p = rules.capacity(h)
+        h["plate"] = dict(max_hp=p["max_hp"], max_engine_weight_kg=p["max_engine_weight_kg"], max_engines=p["max_engines"])
+    cat = dict(version=2, engines=engines(), hulls=hs, propellers=props(), options=OPTIONS, rules=rules.rules_json())
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w") as f:
         json.dump(cat, f, indent=1)

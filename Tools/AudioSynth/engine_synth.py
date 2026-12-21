@@ -20,7 +20,7 @@ import wave
 
 import numpy as np
 
-SR = 44100
+SR = 48000
 
 
 def biquad_lowpass(x, fc, q=0.707):
@@ -160,19 +160,77 @@ def render_engine(cfg, rpm_curve, load_curve, exhaust_wet_curve, seed=1):
     return mixed + relief
 
 
+def _modal(x, modes):
+    """Excite a bank of resonant modes (freq Hz, Q, gain) - metal parts ringing."""
+    y = np.zeros_like(x)
+    for f, q, g in modes:
+        if f < SR / 2 * 0.95:
+            y += g * biquad_bandpass(x, f, q)
+    return y
+
+
 def starter_sound(cfg, start, dur, N, rng):
-    """Electric starter: pinion whine + compression load cycles while cranking."""
+    """Electric starter cranking, modelled mechanically:
+    * crank speed is not constant: each compression stroke brakes the crank, it then accelerates again
+      -> the characteristic 'rr-rr-rr' rhythm (faster and lighter on small engines)
+    * pinion -> flywheel ring gear mesh: tooth frequency = crank rev/s x ring teeth, rich harmonics + jitter
+    * DC motor: armature spins ring/pinion ratio faster; commutator buzz and brush noise, current-modulated
+    * Bendix engagement clunk at start, disengage clank at catch, everything rings through block/cowl modes
+    """
     s = np.zeros(N)
-    i0, i1 = int(start * SR), int((start + dur) * SR)
-    t = np.arange(i1 - i0) / SR
-    crank_rpm = 220 if cfg["starter"] == "big" else 300
-    comp_hz = crank_rpm / 60.0 * cfg["cyl"] / (2 if cfg["stroke"] == 4 else 1)
-    load = 0.5 + 0.5 * np.sin(2 * math.pi * comp_hz * t) ** 8  # compression strokes slow the starter
-    whine_hz = (900 if cfg["starter"] == "big" else 1300) * (1 - 0.12 * load)
-    whine = np.sin(2 * math.pi * np.cumsum(whine_hz) / SR) * 0.15 + np.sin(2 * math.pi * np.cumsum(whine_hz * 2.02) / SR) * 0.05
-    grind = biquad_bandpass(rng.standard_normal(len(t)), 2500, 1.2) * 0.12
-    env = np.minimum(t / 0.03, 1) * np.minimum((dur - t) / 0.05, 1)
-    s[i0:i1] = (whine * (1.2 - 0.4 * load) + grind + 0.25 * np.sin(2 * math.pi * comp_hz * t) * load) * env
+    i0, i1 = int(start * SR), min(int((start + dur) * SR), N)
+    n = i1 - i0
+    t = np.arange(n) / SR
+    big = cfg["starter"] == "big"
+    teeth, pinion = (141, 11) if big else (104, 9)
+    comp_per_rev = cfg["cyl"] / (2 if cfg["stroke"] == 4 else 1)
+    base_rpm = (230 if big else 320) * (1 + 0.1 * np.minimum(t / 0.6, 1))      # spins up a little as oil films form
+    # integrate crank angle with compression braking (speed dips sharply near each TDC)
+    ang = np.zeros(n)
+    rpm = np.zeros(n)
+    a = 0.0
+    depth = 0.55 if cfg["disp"] / cfg["cyl"] > 0.4 else 0.4
+    jit = 1 + 0.03 * biquad_lowpass(rng.standard_normal(n), 8)
+    for k in range(n):
+        ph = (a * comp_per_rev) % 1.0
+        dip = depth * math.exp(-((ph - 0.92) / 0.07) ** 2) - 0.18 * math.exp(-((ph - 0.12) / 0.1) ** 2)
+        r = base_rpm[k] * (1 - dip) * jit[k]
+        rpm[k] = r
+        a += r / 60.0 / SR
+        ang[k] = a
+    load = np.clip(1 - rpm / base_rpm, 0, 1)            # high when braking on compression
+    # ring-gear mesh: tooth-pass phase, shaped pulse train (not a sine) with harmonics
+    tooth_phase = (ang * teeth) % 1.0
+    mesh = (np.exp(-tooth_phase / 0.08) - 0.25) * (0.6 + 0.8 * load)
+    mesh += 0.3 * rng.standard_normal(n) * np.exp(-tooth_phase / 0.04)   # tooth impact noise
+    mesh = _modal(mesh, [(1150, 6, 0.6), (2350, 8, 0.5), (3900, 10, 0.35), (5600, 12, 0.25), (780, 4, 0.4)]) + 0.25 * mesh
+    # armature: ratio faster; commutator segments buzz; brush noise follows current
+    arm_rev = ang * teeth / pinion
+    comm = (arm_rev * 24) % 1.0
+    commutator = (np.abs(comm - 0.5) * 2 - 0.5) * 0.25 * (0.5 + load)
+    brush = biquad_bandpass(rng.standard_normal(n), 5200, 0.8) * (0.12 + 0.2 * load)
+    hum = 0.08 * ((arm_rev % 1.0) - 0.5) * (1 + load)
+    motor = commutator + brush + biquad_lowpass(hum, 1200)
+    # compression chuff (air through the carb/intake) and crank 'thump'
+    chuff = biquad_bandpass(rng.standard_normal(n), 900, 0.7) * load ** 2 * 0.35
+    thump = biquad_lowpass(load - load.mean(), 120) * 0.8
+    sig = mesh * 0.55 + motor * 0.6 + chuff + thump
+    # Bendix engage clunk
+    clunk_n = int(0.12 * SR)
+    imp = np.zeros(n)
+    imp[0] = 1.0
+    imp[int(0.004 * SR)] = 0.5
+    clunk = _modal(imp, [(420, 12, 5.0), (1250, 25, 4.0), (2780, 35, 3.0), (4400, 40, 2.0), (7300, 50, 1.2)])
+    sig[:clunk_n] += clunk[:clunk_n] * 1.0
+    env = np.minimum(t / 0.015, 1) * np.minimum((n - 1 - np.arange(n)) / (0.02 * SR), 1)
+    s[i0:i1] = sig * env
+    # disengage clank as the engine catches
+    if i1 + int(0.15 * SR) < N:
+        imp2 = np.zeros(int(0.15 * SR))
+        imp2[0] = 0.7
+        s[i1:i1 + len(imp2)] += _modal(imp2, [(1600, 30, 3.0), (3400, 40, 2.0), (6100, 50, 1.0)])
+    # body: cowling/block resonances colour everything
+    s = 0.7 * s + 0.3 * _modal(s, [(240, 3, 1.0), (610, 4, 0.8), (1450, 5, 0.6)])
     return s
 
 
@@ -206,12 +264,14 @@ def startup_clip(name, seconds=9.0, seed=3):
 
 
 def write_wav(path, x):
-    x16 = (np.clip(x, -1, 1) * 32767).astype(np.int16)
-    with wave.open(path, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes(x16.tobytes())
+    """32-bit IEEE float WAV (all synthesis runs in 64-bit float)."""
+    import struct
+    data = np.asarray(x, dtype="<f4").tobytes()
+    with open(path, "wb") as f:
+        f.write(b"RIFF" + struct.pack("<I", 36 + 14 + 12 + len(data)) + b"WAVE")
+        f.write(b"fmt " + struct.pack("<IHHIIHHH", 18, 3, 1, SR, SR * 4, 4, 32, 0))
+        f.write(b"fact" + struct.pack("<II", 4, len(x)))
+        f.write(b"data" + struct.pack("<I", len(data)) + data)
 
 
 if __name__ == "__main__":
