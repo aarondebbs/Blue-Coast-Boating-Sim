@@ -10,6 +10,7 @@ class UMaterialInterface;
 class UCameraComponent;
 class USpotLightComponent;
 class UPointLightComponent;
+class URectLightComponent;
 class ABoatPawn;
 
 /**
@@ -36,7 +37,7 @@ public:
 	void AddOrbit(float DeltaYawDeg) { ManualYaw += DeltaYawDeg; }
 
 private:
-	UStaticMeshComponent* AddSlab(const FName& Name, const FVector& Loc, const FVector& SizeM, const FLinearColor& Color, UStaticMesh* Mesh);
+	UStaticMeshComponent* AddSlab(const FName& Name, const FVector& Loc, const FVector& SizeM, const FLinearColor& Color, UStaticMesh* Mesh, float Roughness = 0.85f, float Metallic = 0.0f);
 	void RefreshPreview();
 	void FrameCamera(float Dt, bool bSnap);
 
@@ -46,6 +47,11 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Slabs;
 	UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> Spots;
 	UPROPERTY() TObjectPtr<UPointLightComponent> Fill;
+	UPROPERTY() TArray<TObjectPtr<URectLightComponent>> Softboxes;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> TurntableRim;
+	/** World sun, sky light and fog hidden while the studio is up (they leak into the closed room and wash it out). */
+	TArray<TWeakObjectPtr<USceneComponent>> HiddenWorldLighting;
+	void HideWorldLighting(bool bHide);
 	UPROPERTY() TObjectPtr<UStaticMesh> CubeMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> CylinderMesh;
 	UPROPERTY() TObjectPtr<UMaterialInterface> BaseMaterial;

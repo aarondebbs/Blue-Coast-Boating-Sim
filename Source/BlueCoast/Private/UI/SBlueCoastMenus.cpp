@@ -1669,6 +1669,11 @@ void SBlueCoastMap::SetWaypointAt(const FVector2D& Chart)
 
 void SBlueCoastMap::Tick(const FGeometry& Geometry, const double CurrentTime, const float DeltaTime)
 {
+	if (!FSlateApplication::Get().IsActive())
+	{
+		Pan = FVector2D::ZeroVector;
+		ZoomRate = 0.0f;
+	}
 	if (!Pan.IsNearlyZero() || ZoomRate != 0.0f)
 	{
 		Center += Pan * Zoom * 0.9 * DeltaTime;
@@ -1808,6 +1813,21 @@ FReply SBlueCoastMap::OnMouseMove(const FGeometry& Geometry, const FPointerEvent
 	bMouseHover = true;
 	Hover = LocalToChart(Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition()), O, Side);
 	return FReply::Handled();
+}
+
+void SBlueCoastMap::OnFocusLost(const FFocusEvent& InFocusEvent)
+{
+	// Window lost focus (Alt+Tab, overlay): key/stick release events never arrive, so stop panning and zooming.
+	SLeafWidget::OnFocusLost(InFocusEvent);
+	Pan = FVector2D::ZeroVector;
+	ZoomRate = 0.0f;
+	bDragging = false;
+}
+
+void SBlueCoastMap::OnMouseLeave(const FPointerEvent& Event)
+{
+	SLeafWidget::OnMouseLeave(Event);
+	bMouseHover = false;
 }
 
 int32 SBlueCoastMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Culling, FSlateWindowElementList& Out, int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const

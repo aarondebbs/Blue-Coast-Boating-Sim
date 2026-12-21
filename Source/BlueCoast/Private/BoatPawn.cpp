@@ -403,6 +403,14 @@ void ABoatPawn::Tick(float DeltaSeconds)
 
 	if (!Body->IsSimulatingPhysics() || DeltaSeconds <= 0.0f)
 	{
+		// Other players' boats on a client are not physics-simulated here, but their outboards must still
+		// steer, trim and spin with the replicated helm.
+		if (!IsLocallyControlled() && !bShowroom && DeltaSeconds > 0.0f)
+		{
+			Power = RepPower;
+			Steer = RepSteer;
+			UpdateProps(DeltaSeconds);
+		}
 		return;
 	}
 
