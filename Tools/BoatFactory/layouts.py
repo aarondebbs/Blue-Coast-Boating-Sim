@@ -147,13 +147,17 @@ def bench(spec, t, mats, name="Bench", frac=1.7, depth=0.5, height=0.45, back=Tr
 
 
 def side_bench(spec, t0, t1, mats, name="SideBench"):
-    """Upholstered seats along both cockpit sides between t0 and t1 (bow U-lounge, cockpit L-seats)."""
+    """Upholstered seats along both cockpit sides between t0 and t1 (bow U-lounge, cockpit L-seats).
+    Each bench follows the hull side (angled in toward the bow) so its ends never poke through the topsides."""
     for side in (1, -1):
-        t = (t0 + t1) / 2
-        length = abs(spec.x(t1) - spec.x(t0))
+        x0, x1 = spec.x(t0), spec.x(t1)
+        y0, y1 = spec.gunwale_y(t0) - 0.26, spec.gunwale_y(t1) - 0.26
+        if y1 < 0.25:          # bow too narrow for the forward end: stop where there is room
+            y1 = 0.25
+        length = math.hypot(x1 - x0, y1 - y0) * 0.94
         s = parts.seat(name, length, 0.42, 0.42, mats, style="bench", back=False)
-        s.location = (spec.x(t), side * (spec.gunwale_y(t) - 0.24), spec.sole_z(t))
-        s.rotation_euler = (0, 0, math.pi / 2)
+        s.location = ((x0 + x1) / 2, side * (y0 + y1) / 2, max(spec.sole_z(t0), spec.sole_z(t1)))
+        s.rotation_euler = (0, 0, math.pi / 2 + side * math.atan2(y1 - y0, x1 - x0))
 
 
 def sunpad(spec, t0, t1, mats, z_lift=0.02, name="SunPad"):
@@ -557,9 +561,49 @@ def trim_tabs(spec, mats):
 
 
 def bow_eye(spec, mats):
-    t = 0.985
-    parts.smooth_tube("BowEye", [(spec.x(t) - 0.01, 0.0, spec.waterline_z(t) + 0.32), (spec.x(t) + 0.05, 0.0, spec.waterline_z(t) + 0.36),
-                                 (spec.x(t) - 0.01, 0.0, spec.waterline_z(t) + 0.40)], 0.012, mats["stainless"])
+    """Towing eye on the stem, at the height where the raked stem really is."""
+    t = 0.997
+    zs, zk = spec.sheer_z(t), spec.keel_z(t)
+    z = spec.waterline_z(t) + 0.36
+    rake = spec.L * spec.rake * hull.smoothstep(0.6, 1.0, t) ** 1.4
+    x = spec.x(t) - rake * min(max((zs - z) / max(zs - zk, 0.01), 0.0), 1.0)
+    parts.smooth_tube("BowEye", [(x - 0.02, 0.0, z - 0.04), (x + 0.04, 0.0, z), (x - 0.02, 0.0, z + 0.04)], 0.012, mats["stainless"])
+
+
+def coaming_pads(spec, mats, t0, t1):
+    """Padded vinyl bolsters along the inside of the cockpit sides (thigh pads), with a stainless grab rail above,
+    and a pair of marine speakers set into the side walls."""
+    for side in (1, -1):
+        pts, grab = [], []
+        for k in range(13):
+            t = t0 + (t1 - t0) * k / 12
+            y = side * (spec.gunwale_y(t) - 0.045)
+            pts.append((spec.x(t), y, spec.sheer_z(t) - 0.17))
+            grab.append((spec.x(t), side * (spec.gunwale_y(t) + 0.03), spec.sheer_z(t) + 0.06))
+        bol = parts.smooth_tube("CoamingPad", pts, 0.055, mats["vinyl"])
+        bol.scale = (1.0, 1.0, 1.0)
+        # stern-most third of the cockpit: speaker in each side wall
+        ts = t0 + (t1 - t0) * 0.3
+        floor = spec.sole_z(ts)
+        y = side * (spec.gunwale_y(ts) - 0.012)
+        z = floor + (spec.sheer_z(ts) - floor) * 0.45
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.08, depth=0.02, location=(spec.x(ts), y, z), rotation=(math.pi / 2, 0, 0))
+        spk = bpy.context.active_object
+        spk.name = "Speaker"
+        spk.data.materials.append(mats["grip"])
+        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.088, depth=0.012, location=(spec.x(ts), y + side * 0.004, z), rotation=(math.pi / 2, 0, 0))
+        ring = bpy.context.active_object
+        ring.name = "SpeakerRing"
+        ring.data.materials.append(mats["stainless"])
+        # short grab rail on the gunwale near the stern
+        tg0, tg1 = t0 + (t1 - t0) * 0.05, t0 + (t1 - t0) * 0.25
+        gx0, gx1 = spec.x(tg0), spec.x(tg1)
+        gy = side * (spec.gunwale_y((tg0 + tg1) / 2) + 0.05)
+        gz = spec.sheer_z((tg0 + tg1) / 2) + 0.01
+        parts.tube_path("GrabRail", [(gx0, gy, gz), (gx0 + 0.05, gy, gz + 0.12), (gx1 - 0.05, gy, gz + 0.12), (gx1, gy, gz)], 0.013, mats["stainless"])
+
+
+OPEN_COCKPIT = ("Bowrider", "Offshore", "DayCruiser", "SportCruiser", "JetBoat", "CenterConsole", "Runabout")
 
 
 def finish(cat, spec, mats):
@@ -568,6 +612,9 @@ def finish(cat, spec, mats):
         rub_rail(spec, mats)
         bow_eye(spec, mats)
     nav_lights(spec, mats, stern_pole=cat not in ("CabinCruiser", "Offshore"))
+    if cat in OPEN_COCKPIT:
+        a, e = spec.cockpit
+        coaming_pads(spec, mats, a + 0.05, min(e - 0.04, a + 0.5))
     if cat in ("SportCruiser", "CabinCruiser"):
         trim_tabs(spec, mats)
 
