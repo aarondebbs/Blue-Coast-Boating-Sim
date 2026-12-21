@@ -258,14 +258,9 @@ try:
     stamps = json.load(open(stamp_path))
 except Exception:
     stamps = {}
-imported = 0
-for fbx, dest in jobs:
-    name = os.path.splitext(os.path.basename(fbx))[0]
-    key = dest + "/" + name
-    size = os.path.getsize(fbx)
-    if unreal.EditorAssetLibrary.does_asset_exist(key) and stamps.get(key) == size:
-        continue
-    stamps[key] = size
+failed = []
+
+def legacy_options():
     opts = unreal.FbxImportUI()
     opts.set_editor_property("import_mesh", True)
     opts.set_editor_property("import_as_skeletal", False)
@@ -276,6 +271,9 @@ for fbx, dest in jobs:
     sm.set_editor_property("combine_meshes", True)
     sm.set_editor_property("auto_generate_collision", False)   # physics uses the boat's own body
     try_set(sm, "build_nanite", True)
+    return opts
+
+def run_import(fbx, dest, name, opts):
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", fbx)
     task.set_editor_property("destination_path", dest)
@@ -283,14 +281,57 @@ for fbx, dest in jobs:
     task.set_editor_property("automated", True)
     task.set_editor_property("replace_existing", True)
     task.set_editor_property("save", True)
-    task.set_editor_property("options", opts)
+    if opts is not None:
+        task.set_editor_property("options", opts)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-    imported += 1
+    return [str(p) for p in (task.get_editor_property("imported_object_paths") or [])]
+
+def import_model(fbx, dest, name, key):
+    """UE 5.9 imports FBX through Interchange, which rejects the old FbxImportUI options ("nothing to import").
+    1) Interchange with its default pipeline (static mesh, materials, SOCKET_ empties become sockets).
+    2) If that gives no static mesh, the legacy FBX importer (Interchange FBX switched off for this import)."""
+    def mesh_ok():
+        a = unreal.load_asset(key)
+        return isinstance(a, unreal.StaticMesh)
+    run_import(fbx, dest, name, None)
+    if mesh_ok():
+        return True
+    try:
+        unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX false")
+        run_import(fbx, dest, name, legacy_options())
+    finally:
+        unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX true")
+    return mesh_ok()
+
+imported = 0
+for fbx, dest in jobs:
+    name = os.path.splitext(os.path.basename(fbx))[0]
+    key = dest + "/" + name
+    size = os.path.getsize(fbx)
+    if unreal.EditorAssetLibrary.does_asset_exist(key) and stamps.get(key) == size:
+        continue
+    if import_model(fbx, dest, name, key):
+        stamps[key] = size      # only remember models that really imported, so a failure is retried next run
+        imported += 1
+    else:
+        failed.append(name)
 try:
     json.dump(stamps, open(stamp_path, "w"), indent=1)
 except Exception:
     pass
-log.append(f"imported {imported} boat and prop models" if imported else "boat and prop models already imported (or none found)")
+log.append(f"imported {imported} boat, outboard and prop models" if imported else "boat, outboard and prop models already imported (or none found)")
+if failed:
+    log.append(f"FAILED to import {len(failed)} models: {', '.join(failed[:8])}{' ...' if len(failed) > 8 else ''}")
+# sockets drive the engine/prop/eye placement in game: report a boat that lost them in the import
+for fbx, dest in jobs:
+    name = os.path.splitext(os.path.basename(fbx))[0]
+    if dest != "/Game/Boats":
+        continue
+    a = unreal.load_asset(dest + "/" + name)
+    if isinstance(a, unreal.StaticMesh):
+        socks = [str(s.get_editor_property("socket_name")) for s in (a.get_editor_property("sockets") or [])]
+        if not socks:
+            log.append(f"WARNING {name}: imported without sockets")
 
 # Terrain look: a landscape material that paints the coast by height and slope (no textures needed):
 # wet/dry sand at the waterline, grass and scrub inland, rock on cliffs and high ground.
