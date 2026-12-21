@@ -31,7 +31,7 @@ void ABlueCoastGameState::BeginPlay()
 	ApplyEnvironmentToWorld();
 }
 
-void ABlueCoastGameState::SetEnvironment(const FEnvironmentSettings& NewEnv)
+void ABlueCoastGameState::SetEnvironment(const FBlueCoastEnvironment& NewEnv)
 {
 	if (!HasAuthority())
 	{

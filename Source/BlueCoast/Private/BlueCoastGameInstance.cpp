@@ -120,7 +120,7 @@ void UBlueCoastGameInstance::ApplyOptions()
 	}
 }
 
-FString UBlueCoastGameInstance::BuildTravelOptions(const FServerSettings& Settings, bool bListen) const
+FString UBlueCoastGameInstance::BuildTravelOptions(const FBlueCoastServerSettings& Settings, bool bListen) const
 {
 	FString Opt = bListen ? TEXT("listen") : TEXT("");
 	Opt += FString::Printf(TEXT("?MaxPlayers=%d"), FMath::Clamp(Settings.MaxPlayers, 1, 64));
@@ -131,7 +131,7 @@ FString UBlueCoastGameInstance::BuildTravelOptions(const FServerSettings& Settin
 	return Opt;
 }
 
-void UBlueCoastGameInstance::HostGame(const FServerSettings& Settings)
+void UBlueCoastGameInstance::HostGame(const FBlueCoastServerSettings& Settings)
 {
 	ServerSettings = Settings;
 	bShowMainMenu = false;
@@ -141,7 +141,7 @@ void UBlueCoastGameInstance::HostGame(const FServerSettings& Settings)
 	UGameplayStatics::OpenLevel(this, FName(*WorldMap), true, BuildTravelOptions(Settings, true));
 }
 
-void UBlueCoastGameInstance::PlayOffline(const FServerSettings& Settings)
+void UBlueCoastGameInstance::PlayOffline(const FBlueCoastServerSettings& Settings)
 {
 	ServerSettings = Settings;
 	bShowMainMenu = false;

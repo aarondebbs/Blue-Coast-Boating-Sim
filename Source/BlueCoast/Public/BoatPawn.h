@@ -59,7 +59,7 @@ public:
 	/** Server setting: whether boats collide with each other. Replicated. */
 	void SetCollidesWithBoats(bool bCollide);
 	/** Field of view / wheel inversion from the player's options. */
-	void ApplyPlayerOptions(const FPlayerOptions& Options);
+	void ApplyPlayerOptions(const FBlueCoastPlayerOptions& Options);
 
 	int32 GetBoatIndex() const { return BoatIndex; }
 	const FBoatSpec& GetSpec() const { return Spec; }

@@ -1,4 +1,4 @@
-#include "WorldLocations.h"
+#include "BlueCoastLocations.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -8,16 +8,16 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogWorldLocations, Log, All);
+DEFINE_LOG_CATEGORY_STATIC(LogBlueCoastLocations, Log, All);
 
-AWorldLocations::AWorldLocations()
+ABlueCoastLocations::ABlueCoastLocations()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	bReplicates = false; // every machine loads the same file
 }
 
-void AWorldLocations::BeginPlay()
+void ABlueCoastLocations::BeginPlay()
 {
 	Super::BeginPlay();
 	if (Load() && bShowMarkers && GetNetMode() != NM_DedicatedServer)
@@ -36,7 +36,7 @@ static FVector ReadVec2(const TSharedPtr<FJsonObject>& Obj, const FString& Field
 	return Offset;
 }
 
-bool AWorldLocations::Load()
+bool ABlueCoastLocations::Load()
 {
 	Locations.Reset();
 	// Packaged builds: Content/Data/World/world.json (staged as a plain file). Editor: <Project>/Data/World/world.json.
@@ -48,13 +48,13 @@ bool AWorldLocations::Load()
 	FString Text;
 	if (!FFileHelper::LoadFileToString(Text, *Path))
 	{
-		UE_LOG(LogWorldLocations, Warning, TEXT("No world locations file at %s (run Tools/World/generate_world.py)"), *Path);
+		UE_LOG(LogBlueCoastLocations, Warning, TEXT("No world locations file at %s (run Tools/World/generate_world.py)"), *Path);
 		return false;
 	}
 	TSharedPtr<FJsonObject> Root;
 	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
 	{
-		UE_LOG(LogWorldLocations, Error, TEXT("Could not parse %s"), *Path);
+		UE_LOG(LogBlueCoastLocations, Error, TEXT("Could not parse %s"), *Path);
 		return false;
 	}
 	const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
@@ -69,7 +69,7 @@ bool AWorldLocations::Load()
 		{
 			continue;
 		}
-		FWorldLocation L;
+		FBlueCoastLocation L;
 		L.Id = O->GetStringField(TEXT("id"));
 		L.Name = O->GetStringField(TEXT("name"));
 		L.Type = O->GetStringField(TEXT("type"));
@@ -88,13 +88,13 @@ bool AWorldLocations::Load()
 		}
 		Locations.Add(L);
 	}
-	UE_LOG(LogWorldLocations, Log, TEXT("Loaded %d world locations"), Locations.Num());
+	UE_LOG(LogBlueCoastLocations, Log, TEXT("Loaded %d world locations"), Locations.Num());
 	return Locations.Num() > 0;
 }
 
-void AWorldLocations::SpawnMarkers()
+void ABlueCoastLocations::SpawnMarkers()
 {
-	for (const FWorldLocation& L : Locations)
+	for (const FBlueCoastLocation& L : Locations)
 	{
 		if (!MarkerTypes.Contains(L.Type))
 		{
@@ -114,10 +114,10 @@ void AWorldLocations::SpawnMarkers()
 	}
 }
 
-TArray<const FWorldLocation*> AWorldLocations::FindNearest(const FVector& From, int32 Count, const FString& TypeFilter) const
+TArray<const FBlueCoastLocation*> ABlueCoastLocations::FindNearest(const FVector& From, int32 Count, const FString& TypeFilter) const
 {
-	TArray<const FWorldLocation*> Out;
-	for (const FWorldLocation& L : Locations)
+	TArray<const FBlueCoastLocation*> Out;
+	for (const FBlueCoastLocation& L : Locations)
 	{
 		if (TypeFilter.IsEmpty() || L.Type == TypeFilter)
 		{
@@ -125,7 +125,7 @@ TArray<const FWorldLocation*> AWorldLocations::FindNearest(const FVector& From, 
 		}
 	}
 	const FVector2D P(From);
-	Out.Sort([P](const FWorldLocation& A, const FWorldLocation& B) { return FVector2D::DistSquared(P, FVector2D(A.Location)) < FVector2D::DistSquared(P, FVector2D(B.Location)); });
+	Out.Sort([P](const FBlueCoastLocation& A, const FBlueCoastLocation& B) { return FVector2D::DistSquared(P, FVector2D(A.Location)) < FVector2D::DistSquared(P, FVector2D(B.Location)); });
 	if (Out.Num() > Count)
 	{
 		Out.SetNum(Count);
@@ -133,10 +133,10 @@ TArray<const FWorldLocation*> AWorldLocations::FindNearest(const FVector& From, 
 	return Out;
 }
 
-bool AWorldLocations::GetSpawnTransform(const FString& Id, int32 Slot, FTransform& Out) const
+bool ABlueCoastLocations::GetSpawnTransform(const FString& Id, int32 Slot, FTransform& Out) const
 {
-	const FWorldLocation* Pick = nullptr;
-	for (const FWorldLocation& L : Locations)
+	const FBlueCoastLocation* Pick = nullptr;
+	for (const FBlueCoastLocation& L : Locations)
 	{
 		if (!Id.IsEmpty() && L.Id == Id)
 		{

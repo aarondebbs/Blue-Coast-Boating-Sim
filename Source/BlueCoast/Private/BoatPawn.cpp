@@ -1107,7 +1107,7 @@ void ABoatPawn::OnRep_CollidesWithBoats()
 	Body->SetCollisionResponseToChannel(ECC_PhysicsBody, bCollidesWithBoats ? ECR_Block : ECR_Ignore);
 }
 
-void ABoatPawn::ApplyPlayerOptions(const FPlayerOptions& Options)
+void ABoatPawn::ApplyPlayerOptions(const FBlueCoastPlayerOptions& Options)
 {
 	FovOffset = FMath::Clamp(Options.FieldOfView, 60.0f, 110.0f) - 80.0f;
 	bInvertWheelPedals = Options.bInvertWheelPedals;

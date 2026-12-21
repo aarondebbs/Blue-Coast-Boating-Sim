@@ -9,7 +9,8 @@ set "PROJECT=%~dp0BlueCoast.uproject"
 set "OUT=%~dp0Packaged"
 
 REM Unreal Engine location (change this line if you installed it somewhere else)
-set "UE=C:\Program Files\Epic Games\UE_5.4"
+set "UE=C:\Program Files\Epic Games\UE_5.9"
+if not exist "%UE%\Engine\Build\BatchFiles\RunUAT.bat" set "UE=C:\Program Files\Epic Games\UE_5.4"
 if not exist "%UE%\Engine\Build\BatchFiles\RunUAT.bat" set "UE=C:\Program Files\Epic Games\UE_5.5"
 if not exist "%UE%\Engine\Build\BatchFiles\RunUAT.bat" (
   echo Could not find Unreal Engine. Edit Package.bat and set the UE= line to your install folder.

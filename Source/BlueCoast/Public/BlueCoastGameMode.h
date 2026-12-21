@@ -6,7 +6,7 @@
 #include "BlueCoastGameMode.generated.h"
 
 class ABoatPawn;
-class AWorldLocations;
+class ABlueCoastLocations;
 
 /**
  * Server-side rules: spawns each player's boat at the chosen port, applies the loadout the client brings from its garage
@@ -43,7 +43,7 @@ protected:
 
 private:
 	ABoatPawn* SpawnBoat(int32 Index, const FTransform& Transform, const FBoatLoadout* Loadout = nullptr);
-	AWorldLocations* GetLocations() const;
+	ABlueCoastLocations* GetLocations() const;
 
 	FString SpawnLocationOverride;
 	int32 SpawnCounter = 0;

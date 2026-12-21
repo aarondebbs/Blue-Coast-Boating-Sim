@@ -118,14 +118,14 @@ class BLUECOAST_API SBlueCoastEnvironment : public SCompoundWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SBlueCoastEnvironment) {}
-		SLATE_ARGUMENT(FEnvironmentSettings*, Env)
+		SLATE_ARGUMENT(FBlueCoastEnvironment*, Env)
 		SLATE_EVENT(FSimpleDelegate, OnChanged)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
 
 private:
-	FEnvironmentSettings* Env = nullptr;
+	FBlueCoastEnvironment* Env = nullptr;
 	FSimpleDelegate OnChanged;
 };
 
@@ -146,5 +146,5 @@ private:
 	TWeakObjectPtr<UBlueCoastGameInstance> GI;
 	TWeakObjectPtr<ABlueCoastPlayerController> PC;
 	TSharedPtr<SWidgetSwitcher> Switcher;
-	FEnvironmentSettings LiveEnv;
+	FBlueCoastEnvironment LiveEnv;
 };

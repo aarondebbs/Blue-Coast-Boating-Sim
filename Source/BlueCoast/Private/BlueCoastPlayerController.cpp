@@ -178,7 +178,7 @@ void ABlueCoastPlayerController::ServerSetLoadout_Implementation(const FBoatLoad
 	}
 }
 
-void ABlueCoastPlayerController::ServerSetEnvironment_Implementation(const FEnvironmentSettings& NewEnv)
+void ABlueCoastPlayerController::ServerSetEnvironment_Implementation(const FBlueCoastEnvironment& NewEnv)
 {
 	// Only the host's own controller may change the world (it is the local controller on the listen server).
 	if (!IsLocalController())

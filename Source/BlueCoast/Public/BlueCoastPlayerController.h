@@ -35,7 +35,7 @@ public:
 	void SelectGarageBoat(int32 Index);
 
 	/** Host only: change weather/wind/waves/time for everyone. */
-	UFUNCTION(Server, Reliable) void ServerSetEnvironment(const FEnvironmentSettings& NewEnv);
+	UFUNCTION(Server, Reliable) void ServerSetEnvironment(const FBlueCoastEnvironment& NewEnv);
 	UFUNCTION(Server, Reliable) void ServerSetLoadout(const FBoatLoadout& Loadout);
 
 	bool IsHost() const;

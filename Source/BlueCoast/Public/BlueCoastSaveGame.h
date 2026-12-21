@@ -12,8 +12,8 @@ class BLUECOAST_API UBlueCoastSaveGame : public USaveGame
 	GENERATED_BODY()
 
 public:
-	UPROPERTY() FPlayerOptions Options;
-	UPROPERTY() FServerSettings LastServerSettings;
+	UPROPERTY() FBlueCoastPlayerOptions Options;
+	UPROPERTY() FBlueCoastServerSettings LastServerSettings;
 	UPROPERTY() TArray<FBoatLoadout> Garage;
 	UPROPERTY() int32 SelectedBoat = 0;
 };

@@ -204,7 +204,7 @@ void SBlueCoastEnvironment::Construct(const FArguments& InArgs)
 	Env = InArgs._Env;
 	OnChanged = InArgs._OnChanged;
 	check(Env);
-	FEnvironmentSettings* E = Env;
+	FBlueCoastEnvironment* E = Env;
 	FSimpleDelegate Changed = OnChanged;
 	auto Notify = [Changed]() { Changed.ExecuteIfBound(); };
 
@@ -236,18 +236,18 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 {
 	GI = InArgs._GameInstance;
 	TWeakObjectPtr<UBlueCoastGameInstance> W = GI;
-	auto O = [W]() -> FPlayerOptions* { return W.IsValid() ? &W->GetOptions() : nullptr; };
+	auto O = [W]() -> FBlueCoastPlayerOptions* { return W.IsValid() ? &W->GetOptions() : nullptr; };
 	auto Apply = [W]() { if (W.IsValid()) { W->ApplyOptions(); W->SaveAll(); } };
 
 	auto UnitsText = [O]() -> FText
 	{
-		const FPlayerOptions* P = O();
+		const FBlueCoastPlayerOptions* P = O();
 		if (!P) return FText::GetEmpty();
 		return P->Units == ESpeedUnits::Knots ? LOCTEXT("Kn", "Knots") : P->Units == ESpeedUnits::MPH ? LOCTEXT("Mph", "MPH") : LOCTEXT("Kmh", "km/h");
 	};
 	auto QualityText = [O]() -> FText
 	{
-		const FPlayerOptions* P = O();
+		const FBlueCoastPlayerOptions* P = O();
 		static const TCHAR* Names[] = { TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Epic"), TEXT("Cinematic") };
 		return P ? FText::FromString(Names[FMath::Clamp(P->GraphicsQuality, 0, 4)]) : FText::GetEmpty();
 	};
@@ -257,26 +257,26 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 		SNew(SScrollBox)
 		+ SScrollBox::Slot()[BlueCoastUI::Title(LOCTEXT("Settings", "Settings"))]
 		+ SScrollBox::Slot().Padding(0, 10, 0, 0)[SNew(STextBlock).Text(LOCTEXT("Player", "PLAYER")).Font(BlueCoastUI::Font(14, true))]
-		+ SScrollBox::Slot()[BlueCoastUI::TextRow(LOCTEXT("Name", "Player name"), O() ? O()->PlayerName : FString(), [O](const FString& S) { if (FPlayerOptions* P = O()) P->PlayerName = S.Left(24); })]
+		+ SScrollBox::Slot()[BlueCoastUI::TextRow(LOCTEXT("Name", "Player name"), O() ? O()->PlayerName : FString(), [O](const FString& S) { if (FBlueCoastPlayerOptions* P = O()) P->PlayerName = S.Left(24); })]
 		+ SScrollBox::Slot()[BlueCoastUI::CycleRow(LOCTEXT("Units", "Speed units"), TAttribute<FText>::CreateLambda(UnitsText),
-			FOnClicked::CreateLambda([O, Apply]() { if (FPlayerOptions* P = O()) { P->Units = static_cast<ESpeedUnits>((static_cast<int32>(P->Units) + 2) % 3); Apply(); } return FReply::Handled(); }),
-			FOnClicked::CreateLambda([O, Apply]() { if (FPlayerOptions* P = O()) { P->Units = static_cast<ESpeedUnits>((static_cast<int32>(P->Units) + 1) % 3); Apply(); } return FReply::Handled(); }))]
+			FOnClicked::CreateLambda([O, Apply]() { if (FBlueCoastPlayerOptions* P = O()) { P->Units = static_cast<ESpeedUnits>((static_cast<int32>(P->Units) + 2) % 3); Apply(); } return FReply::Handled(); }),
+			FOnClicked::CreateLambda([O, Apply]() { if (FBlueCoastPlayerOptions* P = O()) { P->Units = static_cast<ESpeedUnits>((static_cast<int32>(P->Units) + 1) % 3); Apply(); } return FReply::Handled(); }))]
 		+ SScrollBox::Slot().Padding(0, 10, 0, 0)[SNew(STextBlock).Text(LOCTEXT("Gfx", "GRAPHICS")).Font(BlueCoastUI::Font(14, true))]
 		+ SScrollBox::Slot()[BlueCoastUI::CycleRow(LOCTEXT("Quality", "Quality preset"), TAttribute<FText>::CreateLambda(QualityText),
-			FOnClicked::CreateLambda([O, Apply]() { if (FPlayerOptions* P = O()) { P->GraphicsQuality = FMath::Max(0, P->GraphicsQuality - 1); Apply(); } return FReply::Handled(); }),
-			FOnClicked::CreateLambda([O, Apply]() { if (FPlayerOptions* P = O()) { P->GraphicsQuality = FMath::Min(4, P->GraphicsQuality + 1); Apply(); } return FReply::Handled(); }))]
-		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("Fullscreen", "Fullscreen"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bFullscreen; }), [O, Apply](bool B) { if (FPlayerOptions* P = O()) { P->bFullscreen = B; Apply(); } })]
-		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("VSync", "V-Sync"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bVSync; }), [O, Apply](bool B) { if (FPlayerOptions* P = O()) { P->bVSync = B; Apply(); } })]
-		+ SScrollBox::Slot()[BlueCoastUI::FloatRow(LOCTEXT("FOV", "Field of view"), TAttribute<float>::CreateLambda([O]() { return O() ? O()->FieldOfView : 80.0f; }), [O](float V) { if (FPlayerOptions* P = O()) P->FieldOfView = V; }, 60.0f, 110.0f, 1.0f, LOCTEXT("deg2", "deg"))]
+			FOnClicked::CreateLambda([O, Apply]() { if (FBlueCoastPlayerOptions* P = O()) { P->GraphicsQuality = FMath::Max(0, P->GraphicsQuality - 1); Apply(); } return FReply::Handled(); }),
+			FOnClicked::CreateLambda([O, Apply]() { if (FBlueCoastPlayerOptions* P = O()) { P->GraphicsQuality = FMath::Min(4, P->GraphicsQuality + 1); Apply(); } return FReply::Handled(); }))]
+		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("Fullscreen", "Fullscreen"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bFullscreen; }), [O, Apply](bool B) { if (FBlueCoastPlayerOptions* P = O()) { P->bFullscreen = B; Apply(); } })]
+		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("VSync", "V-Sync"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bVSync; }), [O, Apply](bool B) { if (FBlueCoastPlayerOptions* P = O()) { P->bVSync = B; Apply(); } })]
+		+ SScrollBox::Slot()[BlueCoastUI::FloatRow(LOCTEXT("FOV", "Field of view"), TAttribute<float>::CreateLambda([O]() { return O() ? O()->FieldOfView : 80.0f; }), [O](float V) { if (FBlueCoastPlayerOptions* P = O()) P->FieldOfView = V; }, 60.0f, 110.0f, 1.0f, LOCTEXT("deg2", "deg"))]
 		+ SScrollBox::Slot().Padding(0, 10, 0, 0)[SNew(STextBlock).Text(LOCTEXT("Audio", "AUDIO")).Font(BlueCoastUI::Font(14, true))]
-		+ SScrollBox::Slot()[BlueCoastUI::FloatRow(LOCTEXT("Master", "Master volume"), TAttribute<float>::CreateLambda([O]() { return O() ? O()->MasterVolume * 100.0f : 100.0f; }), [O](float V) { if (FPlayerOptions* P = O()) P->MasterVolume = V / 100.0f; }, 0.0f, 100.0f, 5.0f, LOCTEXT("pct2", "%"))]
-		+ SScrollBox::Slot()[BlueCoastUI::FloatRow(LOCTEXT("EngineVol", "Engine volume"), TAttribute<float>::CreateLambda([O]() { return O() ? O()->EngineVolume * 100.0f : 100.0f; }), [O](float V) { if (FPlayerOptions* P = O()) P->EngineVolume = V / 100.0f; }, 0.0f, 100.0f, 5.0f, LOCTEXT("pct3", "%"))]
+		+ SScrollBox::Slot()[BlueCoastUI::FloatRow(LOCTEXT("Master", "Master volume"), TAttribute<float>::CreateLambda([O]() { return O() ? O()->MasterVolume * 100.0f : 100.0f; }), [O](float V) { if (FBlueCoastPlayerOptions* P = O()) P->MasterVolume = V / 100.0f; }, 0.0f, 100.0f, 5.0f, LOCTEXT("pct2", "%"))]
+		+ SScrollBox::Slot()[BlueCoastUI::FloatRow(LOCTEXT("EngineVol", "Engine volume"), TAttribute<float>::CreateLambda([O]() { return O() ? O()->EngineVolume * 100.0f : 100.0f; }), [O](float V) { if (FBlueCoastPlayerOptions* P = O()) P->EngineVolume = V / 100.0f; }, 0.0f, 100.0f, 5.0f, LOCTEXT("pct3", "%"))]
 		+ SScrollBox::Slot().Padding(0, 10, 0, 0)[SNew(STextBlock).Text(LOCTEXT("Controls", "CONTROLS (keyboard, gamepad and steering wheel are all active)")).Font(BlueCoastUI::Font(14, true))]
-		+ SScrollBox::Slot()[BlueCoastUI::FloatRow(LOCTEXT("SteerSens", "Steering sensitivity"), TAttribute<float>::CreateLambda([O]() { return O() ? O()->SteeringSensitivity : 1.0f; }), [O](float V) { if (FPlayerOptions* P = O()) P->SteeringSensitivity = V; }, 0.3f, 2.0f, 0.05f, FText::GetEmpty())]
-		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("InvSteer", "Wheel: invert steering"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bInvertWheelSteering; }), [O](bool B) { if (FPlayerOptions* P = O()) P->bInvertWheelSteering = B; })]
-		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("InvPedal", "Wheel: invert pedals"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bInvertWheelPedals; }), [O](bool B) { if (FPlayerOptions* P = O()) P->bInvertWheelPedals = B; })]
-		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("PedalRange", "Wheel: pedals full range (turn off if pedals only work from halfway)"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bWheelPedalFullRange; }), [O](bool B) { if (FPlayerOptions* P = O()) P->bWheelPedalFullRange = B; })]
-		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("PedalRange", "Wheel: pedals report -1..1"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bWheelPedalFullRange; }), [O](bool B) { if (FPlayerOptions* P = O()) P->bWheelPedalFullRange = B; })]
+		+ SScrollBox::Slot()[BlueCoastUI::FloatRow(LOCTEXT("SteerSens", "Steering sensitivity"), TAttribute<float>::CreateLambda([O]() { return O() ? O()->SteeringSensitivity : 1.0f; }), [O](float V) { if (FBlueCoastPlayerOptions* P = O()) P->SteeringSensitivity = V; }, 0.3f, 2.0f, 0.05f, FText::GetEmpty())]
+		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("InvSteer", "Wheel: invert steering"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bInvertWheelSteering; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bInvertWheelSteering = B; })]
+		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("InvPedal", "Wheel: invert pedals"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bInvertWheelPedals; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bInvertWheelPedals = B; })]
+		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("PedalRange", "Wheel: pedals full range (turn off if pedals only work from halfway)"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bWheelPedalFullRange; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bWheelPedalFullRange = B; })]
+		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("PedalRange", "Wheel: pedals report -1..1"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bWheelPedalFullRange; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bWheelPedalFullRange = B; })]
 		+ SScrollBox::Slot().Padding(0, 16, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("Back", "Back"), FOnClicked::CreateLambda([W, Back = InArgs._OnBack]() { if (W.IsValid()) { W->ApplyOptions(); W->SaveAll(); } return Back.IsBound() ? Back.Execute() : FReply::Handled(); }))]
 	];
 }
@@ -346,7 +346,7 @@ TSharedRef<SWidget> SBlueCoastMainMenu::BuildHome()
 TSharedRef<SWidget> SBlueCoastMainMenu::BuildHost(bool bOffline)
 {
 	TWeakObjectPtr<UBlueCoastGameInstance> W = GI;
-	FServerSettings* S = W.IsValid() ? &W->GetServerSettings() : nullptr;
+	FBlueCoastServerSettings* S = W.IsValid() ? &W->GetServerSettings() : nullptr;
 	check(S);
 	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
 	Box->AddSlot().AutoHeight()[BlueCoastUI::Title(bOffline ? LOCTEXT("Offline", "Free Roam") : LOCTEXT("HostTitle", "Host Server"))];

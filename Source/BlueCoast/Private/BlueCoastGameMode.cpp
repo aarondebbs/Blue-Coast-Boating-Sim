@@ -10,7 +10,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
-#include "WorldLocations.h"
+#include "BlueCoastLocations.h"
 
 ABlueCoastGameMode::ABlueCoastGameMode()
 {
@@ -35,7 +35,7 @@ void ABlueCoastGameMode::InitGameState()
 	const UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>();
 	if (GS && GI)
 	{
-		const FServerSettings& S = const_cast<UBlueCoastGameInstance*>(GI)->GetServerSettings();
+		const FBlueCoastServerSettings& S = const_cast<UBlueCoastGameInstance*>(GI)->GetServerSettings();
 		GS->SetServerName(S.ServerName);
 		GS->SetBoatCollisions(S.bBoatCollisions);
 		GS->SetEnvironment(S.Environment);
@@ -46,26 +46,26 @@ void ABlueCoastGameMode::InitGameState()
 	}
 }
 
-AWorldLocations* ABlueCoastGameMode::GetLocations() const
+ABlueCoastLocations* ABlueCoastGameMode::GetLocations() const
 {
 	UWorld* World = GetWorld();
 	if (!World)
 	{
 		return nullptr;
 	}
-	for (TActorIterator<AWorldLocations> It(World); It; ++It)
+	for (TActorIterator<ABlueCoastLocations> It(World); It; ++It)
 	{
 		return *It;
 	}
 	// None placed in the level: spawn one so locations always exist.
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	return World->SpawnActor<AWorldLocations>(AWorldLocations::StaticClass(), FTransform::Identity, P);
+	return World->SpawnActor<ABlueCoastLocations>(ABlueCoastLocations::StaticClass(), FTransform::Identity, P);
 }
 
 FTransform ABlueCoastGameMode::GetSpawnTransformFor(AController* Player) const
 {
-	if (AWorldLocations* Locs = GetLocations())
+	if (ABlueCoastLocations* Locs = GetLocations())
 	{
 		FTransform T;
 		// Spread players along the harbour so boats don't spawn inside each other (12 m apart).

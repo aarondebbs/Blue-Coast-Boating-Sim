@@ -16,7 +16,7 @@ enum class EWeatherPreset : uint8
 
 /** World conditions. Set by the host (server settings or live from the pause menu) and replicated to every player. */
 USTRUCT(BlueprintType)
-struct FEnvironmentSettings
+struct FBlueCoastEnvironment
 {
 	GENERATED_BODY()
 
@@ -39,7 +39,7 @@ struct FEnvironmentSettings
 };
 
 USTRUCT(BlueprintType)
-struct FServerSettings
+struct FBlueCoastServerSettings
 {
 	GENERATED_BODY()
 
@@ -52,7 +52,7 @@ struct FServerSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bBoatCollisions = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bAllowUnrestrictedBuilds = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bShowPlayerNames = true;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) FEnvironmentSettings Environment;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FBlueCoastEnvironment Environment;
 };
 
 UENUM(BlueprintType)
@@ -65,7 +65,7 @@ enum class ESpeedUnits : uint8
 
 /** Per-player options (saved locally, never replicated). */
 USTRUCT(BlueprintType)
-struct FPlayerOptions
+struct FBlueCoastPlayerOptions
 {
 	GENERATED_BODY()
 

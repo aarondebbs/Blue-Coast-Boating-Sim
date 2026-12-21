@@ -61,7 +61,7 @@ ppv = spawn(unreal.PostProcessVolume, "Global Post Process")
 if ppv:
     try_set(ppv, "unbound", True)
 
-spawn(unreal.load_class(None, "/Script/BlueCoast.WorldLocations"), "World Locations (ports, beaches, slipways)")
+spawn(unreal.load_class(None, "/Script/BlueCoast.BlueCoastLocations"), "World Locations (ports, beaches, slipways)")
 
 # Engine sound loop (the boat plays it, pitch follows rpm)
 import os

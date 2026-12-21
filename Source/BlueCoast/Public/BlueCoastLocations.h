@@ -2,12 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "WorldLocations.generated.h"
+#include "BlueCoastLocations.generated.h"
 
 class UTextRenderComponent;
 
 USTRUCT(BlueprintType)
-struct FWorldLocation
+struct FBlueCoastLocation
 {
 	GENERATED_BODY()
 
@@ -30,18 +30,18 @@ struct FWorldLocation
  * One instance per level (the game mode spawns one if none is placed).
  */
 UCLASS()
-class BLUECOAST_API AWorldLocations : public AActor
+class BLUECOAST_API ABlueCoastLocations : public AActor
 {
 	GENERATED_BODY()
 
 public:
-	AWorldLocations();
+	ABlueCoastLocations();
 
 	virtual void BeginPlay() override;
 
-	const TArray<FWorldLocation>& GetLocations() const { return Locations; }
+	const TArray<FBlueCoastLocation>& GetLocations() const { return Locations; }
 	/** Nearest locations to a point (optionally of one type), sorted by distance. */
-	TArray<const FWorldLocation*> FindNearest(const FVector& From, int32 Count, const FString& TypeFilter = FString()) const;
+	TArray<const FBlueCoastLocation*> FindNearest(const FVector& From, int32 Count, const FString& TypeFilter = FString()) const;
 	/** Spawn point near location Id (or the first port if Id is empty/unknown). Slot spreads players apart. */
 	bool GetSpawnTransform(const FString& Id, int32 Slot, FTransform& Out) const;
 
@@ -58,6 +58,6 @@ private:
 	bool Load();
 	void SpawnMarkers();
 
-	TArray<FWorldLocation> Locations;
+	TArray<FBlueCoastLocation> Locations;
 	UPROPERTY() TArray<TObjectPtr<UTextRenderComponent>> Markers;
 };

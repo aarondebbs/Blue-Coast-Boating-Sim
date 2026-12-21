@@ -23,8 +23,8 @@ public:
 	virtual void BeginPlay() override;
 
 	/** Server only. */
-	void SetEnvironment(const FEnvironmentSettings& NewEnv);
-	const FEnvironmentSettings& GetEnvironment() const { return Env; }
+	void SetEnvironment(const FBlueCoastEnvironment& NewEnv);
+	const FBlueCoastEnvironment& GetEnvironment() const { return Env; }
 	void SetServerName(const FString& Name) { ServerName = Name; }
 	const FString& GetServerName() const { return ServerName; }
 	bool AreBoatCollisionsEnabled() const { return bBoatCollisions; }
@@ -45,7 +45,7 @@ private:
 	void ApplyEnvironmentToWorld();
 	void ApplySun();
 
-	UPROPERTY(ReplicatedUsing = OnRep_Environment) FEnvironmentSettings Env;
+	UPROPERTY(ReplicatedUsing = OnRep_Environment) FBlueCoastEnvironment Env;
 	UPROPERTY(Replicated) FString ServerName;
 	UPROPERTY(Replicated) bool bBoatCollisions = true;
 	/** Server time-of-day snapshot; clients extrapolate from it. */

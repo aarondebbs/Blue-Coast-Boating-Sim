@@ -22,19 +22,19 @@ public:
 	virtual void Shutdown() override;
 
 	/** Open the world as a listen server with these settings. */
-	UFUNCTION(BlueprintCallable, Category = "Network") void HostGame(const FServerSettings& Settings);
+	UFUNCTION(BlueprintCallable, Category = "Network") void HostGame(const FBlueCoastServerSettings& Settings);
 	/** Connect to "ip" or "ip:port". */
 	UFUNCTION(BlueprintCallable, Category = "Network") void JoinGame(const FString& Address);
 	/** Disconnect / stop hosting and return to the main menu. */
 	UFUNCTION(BlueprintCallable, Category = "Network") void ReturnToMainMenu();
 	/** Single-player free roam (no listen socket). */
-	UFUNCTION(BlueprintCallable, Category = "Network") void PlayOffline(const FServerSettings& Settings);
+	UFUNCTION(BlueprintCallable, Category = "Network") void PlayOffline(const FBlueCoastServerSettings& Settings);
 
 	UFUNCTION(BlueprintCallable, Category = "Save") void SaveAll();
 	UFUNCTION(BlueprintCallable, Category = "Options") void ApplyOptions();
 
-	FPlayerOptions& GetOptions() { return Options; }
-	FServerSettings& GetServerSettings() { return ServerSettings; }
+	FBlueCoastPlayerOptions& GetOptions() { return Options; }
+	FBlueCoastServerSettings& GetServerSettings() { return ServerSettings; }
 	TArray<FBoatLoadout>& GetGarage() { return Garage; }
 	int32 GetSelectedBoat() const { return SelectedBoat; }
 	void SetSelectedBoat(int32 Index) { SelectedBoat = Garage.Num() ? FMath::Clamp(Index, 0, Garage.Num() - 1) : 0; }
@@ -58,10 +58,10 @@ private:
 	void EndLoadingScreen(UWorld* LoadedWorld);
 	void HandleNetworkFailure(UWorld* World, class UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& ErrorString);
 	void HandleTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& ErrorString);
-	FString BuildTravelOptions(const FServerSettings& Settings, bool bListen) const;
+	FString BuildTravelOptions(const FBlueCoastServerSettings& Settings, bool bListen) const;
 
-	FPlayerOptions Options;
-	FServerSettings ServerSettings;
+	FBlueCoastPlayerOptions Options;
+	FBlueCoastServerSettings ServerSettings;
 	TArray<FBoatLoadout> Garage;
 	int32 SelectedBoat = 0;
 	bool bShowMainMenu = true;
