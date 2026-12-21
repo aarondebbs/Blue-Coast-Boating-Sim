@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.4",
+	"Category": "",
+	"Description": "Blue Coast Boating Sim - realistic free-roam boating",
+	"Modules": [
+		{
+			"Name": "BlueCoast",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"AdditionalDependencies": [ "Engine" ]
+		}
+	],
+	"Plugins": [
+		{ "Name": "Water", "Enabled": true },
+		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "RawInput", "Enabled": true, "PlatformAllowList": [ "Win64" ] }
+	]
+}
