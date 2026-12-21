@@ -20,6 +20,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/Paths.h"
 #include "Styling/CoreStyle.h"
+#include "Styling/StyleDefaults.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Images/SThrobber.h"
 #include "Widgets/Input/SButton.h"
@@ -320,8 +321,10 @@ namespace BlueCoastUI
 	/** Fades a widget in while sliding it from Offset. Start is read live, so resetting the clock replays it. */
 	static TSharedRef<SWidget> Entrance(TSharedRef<SWidget> Content, const double* Start, float Delay, FVector2D Offset, float Duration = 0.45f)
 	{
-		return SNew(SBox)
-			.RenderOpacity_Lambda([Start, Delay, Duration]() { return EaseIn(*Start, Delay, Duration); })
+		return SNew(SBorder)
+			.BorderImage(FStyleDefaults::GetNoBrush())
+			.Padding(0.0f)
+			.ColorAndOpacity_Lambda([Start, Delay, Duration]() { return FLinearColor(1.0f, 1.0f, 1.0f, EaseIn(*Start, Delay, Duration)); })
 			.RenderTransform_Lambda([Start, Delay, Offset, Duration]()
 			{
 				return TOptional<FSlateRenderTransform>(FSlateRenderTransform(Offset * (1.0f - EaseIn(*Start, Delay, Duration))));
@@ -340,10 +343,11 @@ public:
 	SLATE_END_ARGS()
 	void Construct(const FArguments&) {}
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(100.0, 100.0); }
-	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 LayerId, const FWidgetStyle&, bool) const override
+	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 LayerId, const FWidgetStyle& Style, bool) const override
 	{
 		const FVector2D Size = G.GetLocalSize();
 		const float T = float(FSlateApplication::Get().GetCurrentTime());
+		const float Fade = Style.GetColorAndOpacityTint().A;
 		for (int32 W = 0; W < 4; ++W)
 		{
 			TArray<FVector2f> Pts;
@@ -357,7 +361,7 @@ public:
 				Pts.Add(FVector2f(X, Y));
 			}
 			FSlateDrawElement::MakeLines(Out, LayerId, G.ToPaintGeometry(), Pts, ESlateDrawEffect::None,
-				FLinearColor(Accent.R, Accent.G, Accent.B, 0.16f - 0.03f * W), true, 2.0f);
+				FLinearColor(Accent.R, Accent.G, Accent.B, (0.16f - 0.03f * W) * Fade), true, 2.0f);
 		}
 		return LayerId;
 	}
@@ -715,9 +719,9 @@ void SBlueCoastMainMenu::Construct(const FArguments& InArgs)
 		+ SOverlay::Slot().HAlign(HAlign_Left)
 		[
 			SNew(SBox).WidthOverride(900.0f).Visibility_Lambda(HomeOnly)
-			.RenderOpacity_Lambda([Shown]() { return BlueCoastUI::EaseIn(*Shown, 0.0f, 0.6f); })
 			[
-				SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.0f, 0.01f, 0.03f, 0.3f))
+				SNew(SBorder).BorderImage(White())
+				.BorderBackgroundColor_Lambda([Shown]() { return FSlateColor(FLinearColor(0.0f, 0.01f, 0.03f, 0.3f * BlueCoastUI::EaseIn(*Shown, 0.0f, 0.6f))); })
 			]
 		]
 		// Title, top left (home page only: the garage uses the whole screen)
@@ -763,12 +767,15 @@ void SBlueCoastMainMenu::Construct(const FArguments& InArgs)
 		+ SOverlay::Slot().VAlign(VAlign_Bottom)
 		[
 			SNew(SBox).HeightOverride(260.0f).Visibility_Lambda(HomeOnly)
-			.RenderOpacity_Lambda([Shown]() { return BlueCoastUI::EaseIn(*Shown, 0.0f, 0.5f); })
 			[
+				SNew(SBorder).BorderImage(FStyleDefaults::GetNoBrush()).Padding(0.0f)
+				.ColorAndOpacity_Lambda([Shown]() { return FLinearColor(1.0f, 1.0f, 1.0f, BlueCoastUI::EaseIn(*Shown, 0.0f, 0.5f)); })
+				[
 				SNew(SOverlay)
 				+ SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.0f, 0.02f, 0.05f, 0.55f))]
 				+ SOverlay::Slot()[SNew(SBlueCoastMenuWaves)]
 				+ SOverlay::Slot().VAlign(VAlign_Top)[SNew(SBox).HeightOverride(2.0f)[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(Accent.R, Accent.G, Accent.B, 0.5f))]]
+				]
 			]
 		]
 		+ SOverlay::Slot()[Sw]
