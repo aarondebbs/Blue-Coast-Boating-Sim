@@ -272,9 +272,16 @@ def bowrider(L, B, H, mats, variant=None, **kw):
     return spec
 
 
-def runabout(L, B, H, mats, **kw):
+def runabout(L, B, H, mats, variant=None, **kw):
+    """Classic varnished-mahogany runabout: wooden topsides and decks, tan leather, chrome stem band and fittings."""
     wood = M.painted_metal("M_Mahogany", (0.22, 0.06, 0.02), 0.12)
+    mats = upholstery(mats, "C9A57A", "8A5A32")
+    mats = dict(mats, paint=wood)
     spec = _hull("Runabout", L, B, H * 0.9, mats, deck_mat=wood)
+    # chrome stem band down the bow
+    zs, zk = spec.sheer_z(0.998), spec.keel_z(0.998)
+    rk = spec.L * spec.rake
+    parts.tube_path("StemBand", [(spec.x(0.998) - rk * f, 0.0, zs - (zs - spec.waterline_z(1.0)) * f) for f in (0.0, 0.33, 0.66, 1.0)], 0.018, mats["stainless"])
     # varnished foredeck planking with pale caulking lines
     for t0, t1 in ((0.56, 0.99),):
         n = 7
@@ -302,6 +309,7 @@ def runabout(L, B, H, mats, **kw):
     for t in (0.7, 0.85):  # chrome deck vents
         parts.rounded_box("Vent", (0.16, 0.06, 0.05), mats["stainless"], 0.02, 3, (spec.x(t), 0, spec.sheer_z(t) + 0.06))
     cleats(spec, mats, ts=(0.03, 0.95))
+    spec.mats = mats
     return spec
 
 
@@ -733,8 +741,9 @@ def cabin_cruiser(L, B, H, mats, variant=None, **kw):
     return spec
 
 
-def rib(L, B, H, mats, **kw):
+def rib(L, B, H, mats, variant=None, **kw):
     # rigid hull narrower than the overall beam: the tubes make up the rest
+    mats = upholstery(mats, "2A2D31", "C9372C")
     tube_r = min(0.25, B * 0.095)
     spec = _hull("RIB", L, B - 2 * tube_r * 0.9, H, mats)
     hyp = M.rubber("M_Hypalon")
@@ -758,10 +767,18 @@ def rib(L, B, H, mats, **kw):
         y = side * spec.gunwale_y(0.06) * 0.85
         parts.smooth_tube("AFrame", [Vector((xa, y, spec.sole_z(0.06))), Vector((xa - 0.2, y * 0.6, spec.sole_z(0.06) + 1.6)),
                                      Vector((xa - 0.2, 0, spec.sole_z(0.06) + 1.9))], 0.025, mats["stainless"])
+    # lifeline rope along the top of the tubes on small patches
+    for side in (1, -1):
+        line = [Vector((spec.x(t), side * (spec.half_beam(t) + tube_r * 0.55), spec.sheer_z(t) - tube_r * 0.3 + tube_r * 0.97)) for t in (0.12, 0.3, 0.5, 0.68, 0.82)]
+        parts.smooth_tube("Lifeline", line, 0.008, mats["white"])
+        for p_ in line:
+            parts.rounded_box("TubePatch", (0.1, 0.06, 0.02), mats["grip"], 0.01, 2, (p_.x, p_.y, p_.z - 0.01))
+    spec.mats = mats
     return spec
 
 
-def jet_boat(L, B, H, mats, **kw):
+def jet_boat(L, B, H, mats, variant=None, **kw):
+    mats = upholstery(mats, "1F1F22", "D9B44A")
     spec = _hull("JetBoat", L, B, H * 0.95, mats)
     tw = 0.6
     hw = spec.gunwale_y(tw)
@@ -783,6 +800,10 @@ def jet_boat(L, B, H, mats, **kw):
     bpy.ops.mesh.primitive_cylinder_add(radius=0.13, depth=0.35, vertices=24, location=(x0 - 0.17, 0, zk + 0.18), rotation=(0, math.radians(90), 0))
     bpy.context.active_object.data.materials.append(mats["stainless"])
     parts.rounded_box("ReverseBucket", (0.12, 0.36, 0.3), mats["stainless"], 0.02, 3, (x0 - 0.38, 0, zk + 0.3))
+    # padded roll bar
+    parts.smooth_tube("RollBarPad", [Vector((xr - 0.11, -spec.gunwale_y(0.38) * 0.5, spec.sheer_z(0.38) + 0.98)),
+                                     Vector((xr - 0.12, spec.gunwale_y(0.38) * 0.5, spec.sheer_z(0.38) + 0.98))], 0.05, mats["vinyl"])
+    spec.mats = mats
     return spec
 
 
