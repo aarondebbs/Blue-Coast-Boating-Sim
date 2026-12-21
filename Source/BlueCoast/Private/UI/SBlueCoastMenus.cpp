@@ -42,10 +42,10 @@
 
 namespace
 {
-	const FLinearColor PanelColor(0.0f, 0.02f, 0.05f, 0.82f);
-	const FLinearColor Accent(0.1f, 0.65f, 0.95f, 1.0f);
-	const FLinearColor TextColor(0.92f, 0.95f, 0.98f, 1.0f);
-	const FLinearColor DimText(0.6f, 0.7f, 0.8f, 1.0f);
+	const FLinearColor PanelColor(0.015f, 0.035f, 0.07f, 0.88f);   // chart navy
+	const FLinearColor Accent(0.82f, 0.6f, 0.26f, 1.0f);          // polished brass
+	const FLinearColor TextColor(0.96f, 0.91f, 0.8f, 1.0f);       // parchment
+	const FLinearColor DimText(0.72f, 0.66f, 0.54f, 1.0f);
 
 	const FSlateBrush* White() { return FCoreStyle::Get().GetBrush("WhiteBrush"); }
 
@@ -109,7 +109,7 @@ public:
 		ChildSlot
 		[
 			SNew(SBorder).BorderImage(White()).Padding(FMargin(10, 3))
-			.BorderBackgroundColor_Lambda([this]() { return FSlateColor(HasAnyUserFocus().IsSet() ? FLinearColor(0.1f, 0.5f, 0.85f, 0.45f) : FLinearColor(1.0f, 1.0f, 1.0f, 0.03f)); })
+			.BorderBackgroundColor_Lambda([this]() { return FSlateColor(HasAnyUserFocus().IsSet() ? FLinearColor(0.82f, 0.6f, 0.26f, 0.35f) : FLinearColor(0.96f, 0.91f, 0.8f, 0.04f)); })
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(0.45f).VAlign(VAlign_Center)
@@ -273,12 +273,12 @@ TSharedRef<SWidget> BlueCoastUI::Tile(const FText& TitleText, const FText& Desc,
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
 					SNew(STextBlock).Text(TitleText).Font(Font(20, true))
-					.ColorAndOpacity_Lambda([Hot]() { return FSlateColor(FMath::Lerp(FLinearColor(0.8f, 0.86f, 0.92f), FLinearColor::White, *Hot)); })
+					.ColorAndOpacity_Lambda([Hot]() { return FSlateColor(FMath::Lerp(FLinearColor(0.86f, 0.8f, 0.68f), FLinearColor(1.0f, 0.86f, 0.55f), *Hot)); })
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(4, 8, 4, 0)
 				[
 					SNew(STextBlock).Text(Desc).Font(Font(11)).AutoWrapText(true).Justification(ETextJustify::Center)
-					.ColorAndOpacity_Lambda([Hot]() { return FSlateColor(FLinearColor(0.9f, 0.95f, 1.0f, 0.55f + 0.4f * *Hot)); })
+					.ColorAndOpacity_Lambda([Hot]() { return FSlateColor(FLinearColor(0.96f, 0.91f, 0.8f, 0.55f + 0.4f * *Hot)); })
 				]
 			]
 			// accent bar sweeping out from the centre
@@ -294,7 +294,7 @@ TSharedRef<SWidget> BlueCoastUI::Tile(const FText& TitleText, const FText& Desc,
 	TWeakPtr<SButton> WeakBtn = Btn;
 	Btn->SetBorderBackgroundColor(TAttribute<FSlateColor>::CreateLambda([Hot]()
 	{
-		return FSlateColor(FMath::Lerp(FLinearColor(0.04f, 0.07f, 0.1f, 0.8f), FLinearColor(0.06f, 0.32f, 0.5f, 0.95f), *Hot));
+		return FSlateColor(FMath::Lerp(FLinearColor(0.02f, 0.05f, 0.1f, 0.85f), FLinearColor(0.1f, 0.16f, 0.26f, 0.97f), *Hot));
 	}));
 	return SNew(SBox).WidthOverride(240.0f).HeightOverride(140.0f).Padding(6.0f)
 		.RenderTransformPivot(FVector2D(0.5f, 1.0f))
@@ -735,7 +735,7 @@ void SBlueCoastMainMenu::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				BlueCoastUI::Entrance(SNew(STextBlock).Text(LOCTEXT("Logo", "BLUE COAST")).Font(BlueCoastUI::Font(72, true))
-					.ColorAndOpacity(FSlateColor(FLinearColor::White)).ShadowOffset(FVector2D(3.0f, 3.0f)).ShadowColorAndOpacity(FLinearColor(0, 0, 0, 0.6f)),
+					.ColorAndOpacity(FSlateColor(TextColor)).ShadowOffset(FVector2D(3.0f, 3.0f)).ShadowColorAndOpacity(FLinearColor(0, 0, 0, 0.6f)),
 					Shown, 0.1f, FVector2D(-80.0f, 0.0f), 0.7f)
 			]
 			// accent line that draws itself under the logo, then gently breathes
@@ -775,7 +775,7 @@ void SBlueCoastMainMenu::Construct(const FArguments& InArgs)
 				.ColorAndOpacity_Lambda([Shown]() { return FLinearColor(1.0f, 1.0f, 1.0f, BlueCoastUI::EaseIn(*Shown, 0.0f, 0.5f)); })
 				[
 				SNew(SOverlay)
-				+ SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.0f, 0.02f, 0.05f, 0.55f))]
+				+ SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.015f, 0.035f, 0.07f, 0.6f))]
 				+ SOverlay::Slot()[SNew(SBlueCoastMenuWaves)]
 				+ SOverlay::Slot().VAlign(VAlign_Top)[SNew(SBox).HeightOverride(2.0f)[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(Accent.R, Accent.G, Accent.B, 0.5f))]]
 				]
@@ -1258,7 +1258,7 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildContent()
 		[
 			SNew(SButton).IsFocusable(false)
 			.OnClicked_Lambda([Self, i]() { if (Self.IsValid()) { Self.Pin()->SetTab(i); } return FReply::Handled(); })
-			.ButtonColorAndOpacity_Lambda([Self, i]() { return FSlateColor(Self.IsValid() && Self.Pin()->Tab == i ? Accent : FLinearColor(0.2f, 0.24f, 0.3f)); })
+			.ButtonColorAndOpacity_Lambda([Self, i]() { return FSlateColor(Self.IsValid() && Self.Pin()->Tab == i ? Accent : FLinearColor(0.1f, 0.15f, 0.24f)); })
 			[
 				SNew(STextBlock).Text(TabNames[i]).Font(BlueCoastUI::Font(12, true))
 			]

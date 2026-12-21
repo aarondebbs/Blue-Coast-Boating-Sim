@@ -22,7 +22,7 @@ namespace
 	const FLinearColor Frame(1.0f, 1.0f, 1.0f, 0.12f);
 	const FLinearColor TextW(1.0f, 1.0f, 1.0f, 0.95f);
 	const FLinearColor TextDim(0.75f, 0.82f, 0.9f, 0.8f);
-	const FLinearColor AccentC(0.1f, 0.65f, 0.95f, 1.0f);
+	const FLinearColor AccentC(0.82f, 0.6f, 0.26f, 1.0f);
 	const FLinearColor Red(1.0f, 0.3f, 0.25f, 1.0f);
 	const FLinearColor Amber(1.0f, 0.75f, 0.25f, 1.0f);
 	const FLinearColor Green(0.3f, 0.95f, 0.5f, 1.0f);
