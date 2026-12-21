@@ -75,7 +75,7 @@ def capacity(hull, length_m=None, mods=()):
         hp = min(hp, max(uscg_small_boat_hp(h["length_m"], h["beam_m"]), hp * 0.6))
     weight = max(0.38 * h["dry_mass_kg"], 1.6 * hp + 30) * (1.0 if "outboard" in hull["drives"] else 0.6)
     lo, hi = hull["engine_count"]
-    pad = h["beam_m"] * (0.62 if hull["style"] not in ("offshore_cat", "cat_console") else 0.8)
+    pad = h["beam_m"] * {"offshore_cat": 0.8, "cat_console": 0.8, "performance_cat": 0.8, "gofast": 0.95}.get(hull["style"], 0.62)
     fit = max(1, int(pad / ENGINE_SPACING_M) + 1) if pad >= ENGINE_SPACING_M else 1
     slots = min(hi + (1 if k >= 1.12 else 0), fit)
     extra_mass = 0.0

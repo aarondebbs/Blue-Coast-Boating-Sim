@@ -5,6 +5,7 @@ All brands and model names are fictional. Engine figures follow real-world range
 Run: python Tools/Catalog/generate_catalog.py
 """
 import json
+import math
 import os
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "Data", "catalog.json")
@@ -34,9 +35,12 @@ OUTBOARD_CLASSES = {
     300: ("V8", 8, 4.60, 289, (5200, 6000), 1.75),
     350: ("V8", 8, 5.60, 318, (5200, 6000), 1.75),
     400: ("V10", 10, 5.60, 333, (5800, 6400), 1.75),
+    425: ("V8", 8, 5.60, 437, (5000, 6000), 1.75),
     450: ("V8", 8, 5.60, 330, (5800, 6400), 1.75),
     500: ("V8", 8, 7.30, 410, (5400, 6000), 1.75),
+    550: ("V12", 12, 7.60, 500, (5400, 6000), 1.75),
     600: ("V12", 12, 7.60, 515, (5500, 6000), 1.75),
+    650: ("V8", 8, 6.40, 480, (5600, 6200), 1.67),
 }
 ALL_HP = list(OUTBOARD_CLASSES)
 
@@ -54,13 +58,13 @@ TWO_STROKE_CLASSES = {
 BRANDS = {
     "Tidewell":      ("USA", [2.5, 4, 6, 9.9, 15, 20, 25, 30, 40, 50, 60, 75, 90, 115, 150, 175, 200, 225, 250, 300, 350, 400, 500, 600], 1.00, 0,
                       "Dependable all-rounder, smooth V8 burble at idle.", "through_hub", "classic", []),
-    "Kaizen":        ("Japan", [2.5, 4, 6, 9.9, 15, 20, 25, 30, 40, 50, 60, 75, 90, 115, 150, 175, 200, 225, 250, 300, 350, 450], 0.95, 100,
+    "Kaizen":        ("Japan", [2.5, 4, 6, 9.9, 15, 20, 25, 30, 40, 50, 60, 75, 90, 115, 150, 175, 200, 225, 250, 300, 350, 425, 450], 0.95, 100,
                       "Light and efficient, quiet and refined.", "through_hub", "rounded", []),
-    "Velocita":      ("Italy", [60, 90, 115, 150, 200, 250, 300, 350, 400, 450, 500], 1.05, 300,
+    "Velocita":      ("Italy", [60, 90, 115, 150, 200, 250, 300, 350, 400, 450, 500, 550], 1.05, 300,
                       "High-revving performance, aggressive exhaust note.", "through_hub", "sculpted", []),
     "Nordkraft":     ("Sweden", [9.9, 15, 20, 25, 40, 60, 75, 90, 115, 150, 200, 250, 300, 350], 1.10, -300,
                       "Torque-rich and heavy-duty, built for workboats.", "through_hub", "classic", []),
-    "Apex":          ("USA", [200, 250, 300, 400, 450, 500], 1.02, 400,
+    "Apex":          ("USA", [200, 250, 300, 400, 450, 500, 650], 1.02, 400,
                       "Race-bred, supercharged V8s and direct-injection two-strokes.", "through_hub", "racing", []),
     "SouthernCross": ("Australia", [6, 9.9, 15, 20, 25, 30, 40, 50, 60, 75, 90, 115, 150, 175, 200, 225, 250, 300], 1.03, 0,
                       "Rugged offshore engines with big low-end torque.", "through_hub", "rounded", []),
@@ -85,6 +89,11 @@ STERNDRIVES = [  # name, hp, layout, cyl, disp, weight, (rpm), ratio, exhaust
     ("V8 350", 350, "V8", 8, 6.2, 460, (5000, 5400), 1.62),
     ("V8 430", 430, "V8", 8, 8.2, 520, (4600, 5000), 1.50),
     ("V8 520 Racing", 520, "V8", 8, 8.6, 560, (5000, 5600), 1.36),
+    ("V8 600 Racing", 600, "V8", 8, 9.0, 580, (5000, 5600), 1.36),
+    ("V8 860 Racing", 860, "V8", 8, 9.0, 640, (5500, 6000), 1.36),
+    ("V8 1100 Twin-Turbo", 1100, "V8", 8, 9.0, 700, (6000, 6500), 1.36),
+    ("V8 1350 Twin-Turbo", 1350, "V8", 8, 9.0, 720, (6000, 6500), 1.36),
+    ("V8 1550 Twin-Turbo", 1550, "V8", 8, 9.0, 740, (6200, 6800), 1.36),
     ("Diesel 300", 300, "I6", 6, 3.0, 480, (3800, 4000), 1.78),
 ]
 INBOARDS_GAS = [
@@ -106,7 +115,7 @@ JETS = [
     ("Jet 450", 450, "V8", 8, 6.2, 440, (5400, 6000), 1.0),
 ]
 INBOARD_MAKERS = {
-    "sterndrive": ("Tidewell", "Nordkraft"),
+    "sterndrive": ("Tidewell", "Nordkraft", "Apex"),
     "inboard":    ("Tidewell",),
     "diesel":     ("Nordkraft", "Kaizen"),
     "jet":        ("SouthernCross",),
@@ -185,7 +194,59 @@ def engines():
     inboard_set("inboard", INBOARDS_GAS, "inboard")
     inboard_set("diesel", DIESELS, "inboard")
     inboard_set("jet", JETS, "jet")
+    for e in out:
+        add_power_curve(e)
     return out
+
+
+# brand character -> (rpm band shift, peak-torque position 0..1 of band, curve 'peakiness', throttle response s, limiter type)
+BRAND_CHARACTER = {
+    "Tidewell":      (0,    0.55, 0.35, 0.35, "soft"),     # broad, forgiving
+    "Kaizen":        (100,  0.60, 0.30, 0.30, "soft"),     # smooth, efficient, revs freely
+    "Velocita":      (400,  0.78, 0.60, 0.22, "hard"),     # high-revving, peaky top end
+    "Nordkraft":     (-400, 0.35, 0.25, 0.45, "soft"),     # low-down torque, heavy flywheel
+    "Apex":          (300,  0.70, 0.55, 0.20, "hard"),     # race-bred, hard cut limiter
+    "SouthernCross": (-150, 0.45, 0.30, 0.40, "soft"),     # grunt for big seas
+    "Riptide":       (0,    0.75, 0.65, 0.18, "hard"),     # classic two-stroke: comes 'on the pipe' late
+    "Voltara":       (0,    0.00, 0.00, 0.05, "electronic"),  # electric: full torque from zero
+}
+
+
+def add_power_curve(e):
+    """Torque curve (normalised, 9 points across 0..rev limit), rated band, limiter and response per engine.
+    Same horsepower differs between brands, and bigger/smaller engines of a brand differ (displacement, two-stroke)."""
+    shift, peak_pos, peaky, resp, lim = BRAND_CHARACTER.get(e["brand"], (0, 0.55, 0.35, 0.35, "soft"))
+    if e.get("electric"):
+        rmax = e["rpm_max"]
+        pts = [[round(rmax * i / 8), round(1.0 if i < 5 else 1.0 - (i - 4) * 0.12, 3)] for i in range(9)]
+        e.update(torque_curve=pts, rev_limit=rmax, limiter="electronic", throttle_response_s=0.05, peak_torque_rpm=0,
+                 powerband_rpm=[0, rmax])
+        return
+    two = e.get("stroke") == 2
+    lo, hi = e["rpm_min"], e["rpm_max"]
+    if e["type"] == "outboard":
+        lo, hi = lo + shift, hi + shift
+    # displacement per hp: big displacement / low specific output -> flatter, earlier torque
+    spec = e["hp"] / max(e.get("displacement_l") or 1, 0.05)
+    peak_pos = min(0.95, max(0.15, peak_pos + (spec - 70) / 400))
+    if two and e.get("carbureted"):
+        peaky = max(peaky, 0.6)
+    if e.get("diesel"):
+        peak_pos, peaky = 0.3, 0.2
+    if e.get("supercharged") or "Turbo" in e.get("name", ""):
+        peaky = max(0.2, peaky - 0.15)
+    rpk = round(lo * 0.45 + (hi - lo * 0.45) * peak_pos)
+    rlim = round(hi + (150 if lim == "hard" else 300))
+    pts = []
+    for i in range(9):
+        r = rlim * i / 8
+        x = (r - rpk) / max(rpk, 1)
+        tq = math.exp(-(x / (0.9 - 0.5 * peaky)) ** 2)
+        tq = max(0.35 if i else 0.25, tq) if r <= rpk else tq
+        pts.append([round(r), round(min(1.0, tq), 3)])
+    e.update(torque_curve=pts, peak_torque_rpm=rpk, powerband_rpm=[lo, hi], rev_limit=rlim, limiter=lim,
+             throttle_response_s=round(resp * (1.3 if e.get("displacement_l", 1) > 5 else 1.0), 2),
+             idle_rpm=e.get("idle_rpm", 650) + (100 if lim == "hard" and not two else 0))
 
 
 # --------------------------------------------------------------------------------- hulls
@@ -268,30 +329,85 @@ def hulls():
         hull("Waitemata9", "Waitemata 9 Patrol RIB", "rib", "New Zealand", 9.0, 3.0, 1.3, 2600, 24, [OB], [2, 2], 700, 400, 10, "Twin-engine patrol RIB."),
         hull("CanterburyJet21", "Canterbury Jet 21", "jet", "New Zealand", 6.4, 2.2, 1.0, 1150, 12, [JET], [1, 1], 450, 150, 8, "Shallow-water jet boat."),
         hull("CanterburyJet6", "Canterbury Jet 6.0 Sprint", "jet", "New Zealand", 6.0, 2.1, 0.95, 950, 10, [JET], [1, 1], 450, 100, 4, "Sprint jet boat, extreme turns."),
+        # ---- go-fast performance V-bottoms (American offshore style), stepped hulls, multiple outboards/sterndrives
+        hull("Thunderline29", "Thunderline 29 Ember", "gofast", "USA", 8.8, 2.4, 1.25, 2400, 24, [OB, SD], [1, 2], 800, 380, 6, "Stepped-hull go-fast with long nose and racing bolsters.", stepped=True, steps=2),
+        hull("Thunderline35", "Thunderline 35 Squall", "gofast", "USA", 10.7, 2.5, 1.35, 3800, 24, [OB, SD], [2, 3], 1500, 680, 6, "Classic tunnel-free offshore V with a big rocker; twin sterndrives or triple outboards.", stepped=True, steps=2),
+        hull("Thunderline42", "Thunderline 42 Tempest", "gofast", "USA", 12.8, 2.6, 1.4, 5200, 24, [OB, SD], [2, 4], 2800, 1000, 8, "Long, narrow offshore racer: quad outboards or twin 1,350 hp sterndrives.", stepped=True, steps=2),
+        hull("Thunderline47", "Thunderline 47 Tempest GT", "gofast", "USA", 14.3, 2.7, 1.5, 7000, 24, [OB, SD], [3, 4], 2800, 1300, 8, "Flagship go-fast with cuddy, open bow and four outboards.", stepped=True, steps=2),
+        hull("Stiletto38", "Stiletto 38 Arrow", "gofast", "USA", 11.6, 2.4, 1.3, 4300, 25, [OB, SD], [2, 3], 1800, 760, 6, "Ultra-narrow cigarette-style offshore boat, cockpit set far aft.", stepped=True, steps=1, long_deck=True),
+        hull("Stiletto50", "Stiletto 50 Lancer", "gofast", "USA", 15.2, 2.9, 1.55, 8200, 24, [OB], [4, 5], 3200, 1500, 10, "Five-engine luxury go-fast with wrap-around windscreen.", stepped=True, steps=2),
+        hull("Hurricane24", "Hurricane 24 Spark", "gofast", "USA", 7.3, 2.3, 1.15, 1600, 22, [SD, OB], [1, 1], 450, 220, 4, "Small high-performance V with big-block sterndrive.", stepped=False),
+        hull("Hurricane33", "Hurricane 33 Rogue Wave", "gofast", "USA", 10.1, 2.6, 1.35, 3600, 22, [SD, OB], [2, 2], 1100, 570, 6, "Mid-cabin performance boat, twin sterndrives.", stepped=True, steps=1),
+        hull("Dart18", "Dart 18 Classic", "gofast", "USA", 5.5, 2.1, 1.0, 950, 24, [SD, OB], [1, 1], 350, 110, 4, "Classic 1960s-style little deep-V sports boat.", vintage=True),
+        hull("Dart22", "Dart 22 Classic", "gofast", "USA", 6.7, 2.3, 1.1, 1450, 24, [SD, OB], [1, 1], 450, 160, 5, "Iconic classic deep-V sports boat, big-block sterndrive.", vintage=True),
+        # ---- catamaran / tunnel performance
+        hull("Skimmer32", "Skimmer 32 Cat", "performance_cat", "USA", 9.8, 2.6, 1.1, 2700, 0, [OB, SD], [2, 2], 1400, 450, 4, "Canopied tunnel catamaran, flies on a cushion of air.", tunnel=True),
+        hull("Skimmer40", "Skimmer 40 Cat", "performance_cat", "USA", 12.2, 3.0, 1.2, 4300, 0, [OB, SD], [2, 4], 2700, 760, 6, "Big offshore tunnel cat, 140 mph class.", tunnel=True),
+        hull("Hydra20", "Hydra 20 Pad-V", "performance_v", "USA", 6.1, 2.2, 0.9, 820, 18, [OB], [1, 1], 300, 150, 3, "Pad-V hot rod that rides on the pad at 80+ mph.", pad_hull=True, metalflake=True),
+        # ---- European sport boats and sport yachts
+        hull("Formia27", "Formia 27 Sport", "sport_boat", "Italy", 8.2, 2.6, 1.4, 3000, 21, [SD], [1, 2], 860, 380, 10, "Italian design sport boat with walk-through windscreen."),
+        hull("Formia33", "Formia 33 GT", "sport_boat", "Italy", 10.1, 3.1, 1.6, 5200, 21, [SD, IB], [2, 2], 1100, 650, 10, "Fast Mediterranean day boat with sunpads and teak."),
+        hull("Solent45", "Solent 45 Corvette", "sport_yacht", "UK", 13.7, 3.9, 2.4, 13500, 21, [IB], [2, 2], 1600, 1500, 8, "British performance sport yacht, deep-V, 40 kn."),
+        hull("Solent55", "Solent 55 Osprey Line", "sport_yacht", "UK", 16.8, 4.4, 2.8, 21000, 20, [IB], [2, 2], 2400, 2400, 10, "Sleek coupe sport yacht with stepped hull.", stepped=True, steps=1),
+        hull("Coupe30", "Bonifacio 30 Open", "sport_boat", "France", 9.1, 2.9, 1.5, 3600, 20, [OB], [2, 2], 600, 500, 10, "French walkaround sport boat with twin outboards."),
+        # ---- American bowriders / sport boats (family speedboats)
+        hull("Sunchase21", "Sunchase 21 SX", "bowrider", "USA", 6.4, 2.5, 1.2, 1650, 21, [SD, OB], [1, 1], 300, 170, 10, "Wide-beam family bowrider with extended platform."),
+        hull("Sunchase25", "Sunchase 25 SX", "bowrider", "USA", 7.6, 2.6, 1.35, 2500, 21, [SD, OB], [1, 1], 450, 240, 13, "Premium bowrider with windscreen arch."),
+        hull("Sunchase29", "Sunchase 29 Surf", "bowrider", "USA", 8.8, 2.7, 1.45, 3700, 21, [OB, SD], [1, 2], 800, 380, 15, "Big bowrider with surf gate wake system."),
+        hull("Lakewood19", "Lakewood 19 Deck", "deck", "USA", 5.8, 2.5, 1.1, 1300, 18, [SD, OB], [1, 1], 250, 120, 10, "Deck boat with roomy bow."),
         hull("Bayou20", "Bayou 20 Bass Boat", "bass", "USA", 6.1, 2.4, 0.85, 900, 12, [OB], [1, 1], 250, 190, 3, "Pad-hull bass boat with metalflake gelcoat.", pad_hull=True, metalflake=True),
     ]
     return H
 
 
 # --------------------------------------------------------------------------------- options
+PROP_FAMILIES = [
+    # name, blades, cupped, rake deg, accel x, top x, ventilation resistance, slip base, surfacing?, rotation options, use
+    ("Utility 3-blade", 3, False, 15, 1.00, 1.00, 0.05, 0.14, False, "RH", "all-round, aluminium starter prop"),
+    ("Cruising 3-blade", 3, True, 15, 1.02, 1.02, 0.10, 0.12, False, "RH/LH", "cruisers and family boats"),
+    ("Performance 3-blade high-rake", 3, True, 25, 1.00, 1.06, 0.25, 0.10, False, "RH/LH", "bow lift, high engine height"),
+    ("4-blade holeshot", 4, True, 18, 1.12, 0.97, 0.20, 0.11, False, "RH/LH", "heavy boats, hole shot, grip in turns"),
+    ("4-blade bass/bay", 4, True, 22, 1.08, 1.02, 0.28, 0.09, False, "RH/LH", "high-mounted engines, pad hulls"),
+    ("5-blade cleaver", 5, True, 20, 0.95, 1.05, 0.30, 0.07, True, "RH/LH", "offshore racing, surface-piercing"),
+    ("5-blade offshore", 5, True, 18, 1.08, 1.00, 0.30, 0.08, False, "RH/LH", "quad/quint outboards, smooth"),
+    ("Racing lab-finished 4-blade", 4, True, 25, 1.04, 1.08, 0.32, 0.07, False, "RH/LH", "go-fast, hand-finished edges"),
+    ("Chopper (2-blade cleaver)", 2, True, 30, 0.80, 1.12, 0.20, 0.06, True, "RH", "drag racing / tunnel hulls, all top end"),
+    ("Surface drive 6-blade", 6, True, 15, 0.92, 1.10, 0.40, 0.05, True, "RH/LH", "surface drives on racing cats"),
+    ("Duoprop (counter-rotating pair)", 6, True, 12, 1.18, 1.00, 0.35, 0.08, False, "pair", "sterndrive duoprop legs"),
+    ("Bravo-style twin-prop", 6, True, 15, 1.16, 1.03, 0.35, 0.08, False, "pair", "high-power sterndrive twin props"),
+    ("Kicker/small 3-blade", 3, False, 10, 1.00, 1.00, 0.05, 0.16, False, "RH", "2.5-30 hp tiller motors"),
+    ("Thrust (high-thrust 4-blade)", 4, False, 5, 1.20, 0.90, 0.15, 0.14, False, "RH", "pontoons, workboats, sailboats"),
+    ("Weedless (swept)", 3, False, 10, 0.95, 0.95, 0.05, 0.16, False, "RH", "shallow weedy water"),
+]
+PROP_MATERIALS = {  # accel x, top x, durability, flex
+    "composite": (0.98, 0.98, 0.5, 0.20), "aluminium": (1.00, 1.00, 0.7, 0.12), "stainless": (1.03, 1.03, 1.0, 0.03),
+    "nibral": (1.02, 1.02, 0.95, 0.04), "titanium (racing)": (1.04, 1.04, 1.0, 0.02),
+}
+
+
 def props():
     out = []
-    mats = {"aluminium": (1.00, 1.00, 0.10, 0.15), "stainless": (1.03, 1.02, 0.12, 0.12), "nibral": (1.02, 1.02, 0.15, 0.11)}
-    designs = [
-        ("3-blade", 3, False, 1.00, 1.00, 0.0),
-        ("4-blade", 4, False, 1.10, 0.97, 0.15),
-        ("5-blade cleaver", 5, True, 0.92, 1.04, 0.05),
-        ("4-blade high-rake", 4, True, 1.05, 1.0, 0.25),
-        ("duoprop", 4, False, 1.15, 1.0, 0.3),
-    ]
-    for dname, blades, cupped, acc, top, grip in designs:
-        for mname, (macc, mtop, vent, slip) in mats.items():
-            if dname == "5-blade cleaver" and mname == "aluminium":
+    for name, nb, cupped, rake, acc, top, vent, slip, surf, rot, use in PROP_FAMILIES:
+        for mname, (ma, mt, dur, flex) in PROP_MATERIALS.items():
+            if mname == "composite" and nb >= 5:
                 continue
-            out.append(dict(id=f"{dname}_{mname}".replace(" ", "_").replace("-", ""), name=f"{mname.title()} {dname}",
-                            blades=blades, cupped=cupped, material=mname, accel_mult=acc * macc, top_mult=top * mtop,
-                            ventilation_resist=vent + grip, slip=slip - (0.02 if cupped else 0), duoprop=dname == "duoprop"))
-    return dict(designs=out, pitch_range_in=[11, 32], diameter_range_in=[10, 28])
+            if mname in ("titanium (racing)",) and not (surf or "Racing" in name or "cleaver" in name):
+                continue
+            if name.startswith(("Kicker", "Weedless")) and mname not in ("composite", "aluminium", "stainless"):
+                continue
+            small = name.startswith(("Kicker", "Weedless"))
+            pitches = list(range(7, 15)) if small else list(range(13, 34)) if not surf else list(range(24, 41))
+            dia = [7.8, 8.5, 9.25, 9.9, 10.5] if small else [13.0, 13.25, 14.0, 14.6, 15.25, 15.6, 16.0, 16.5]
+            if "Surface" in name or "Chopper" in name:
+                dia = [12.5, 13.0, 14.0, 15.5, 17.0, 19.0, 21.0]
+            pid = f"{name}_{mname}".replace(" ", "_").replace("(", "").replace(")", "").replace("/", "_").replace("-", "")
+            out.append(dict(id=pid, name=f"{mname.title()} {name}", family=name, material=mname, blades=nb, cupped=cupped,
+                            rake_deg=rake, surfacing=surf, rotation=rot, use=use, accel_mult=round(acc * ma, 3),
+                            top_mult=round(top * mt, 3), ventilation_resist=round(vent + (0.05 if cupped else 0), 2),
+                            slip=round(slip + flex * 0.3, 3), durability=dur, pitches_in=pitches, diameters_in=dia,
+                            duoprop=rot == "pair"))
+    return dict(designs=out, note="Prop speed = engine rpm / gear ratio x pitch x (1 - slip). Higher pitch: more top "
+                "speed but lower rpm (can lug below the power band); lower pitch: better hole shot, may hit the limiter.")
 
 
 OPTIONS = dict(

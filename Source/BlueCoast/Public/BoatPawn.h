@@ -4,6 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "InputActionValue.h"
 #include "BoatCatalog.h"
+#include "BlueCoastTypes.h"
 #include "BoatPawn.generated.h"
 
 class UStaticMeshComponent;
@@ -16,6 +17,7 @@ class UInputAction;
 class UInputMappingContext;
 class UWaterBodyComponent;
 class USoundBase;
+class UMaterialInstanceDynamic;
 
 UENUM(BlueprintType)
 enum class EBoatCameraMode : uint8
@@ -45,8 +47,17 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
-	/** Set before FinishSpawning (deferred spawn) or in the editor. */
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Set before FinishSpawning (deferred spawn) or in the editor. Replicated to every player. */
 	void SetBoatIndex(int32 InIndex);
+	/** The player's garage build (colours, engine, prop...). Server sets it; replicated so everyone sees the same boat. */
+	void SetLoadout(const FBoatLoadout& InLoadout);
+	const FBoatLoadout& GetLoadout() const { return Loadout; }
+	/** Server setting: whether boats collide with each other. Replicated. */
+	void SetCollidesWithBoats(bool bCollide);
+	/** Field of view / wheel inversion from the player's options. */
+	void ApplyPlayerOptions(const FPlayerOptions& Options);
 
 	int32 GetBoatIndex() const { return BoatIndex; }
 	const FBoatSpec& GetSpec() const { return Spec; }
@@ -70,7 +81,16 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Boat") TObjectPtr<UAudioComponent> EngineAudio;
 
 	/** Index into UBoatCatalog. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boat") int32 BoatIndex = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_BoatIndex, Category = "Boat") int32 BoatIndex = 0;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Loadout) FBoatLoadout Loadout;
+	UPROPERTY(ReplicatedUsing = OnRep_CollidesWithBoats) bool bCollidesWithBoats = true;
+	/** Controls as driven by the owning player, replicated to everyone else (props, engine sound, wake). */
+	UPROPERTY(Replicated) float RepThrottle = 0.0f;
+	UPROPERTY(Replicated) float RepSteer = 0.0f;
+
+	/** Air drag area factor: frontal area (m^2) per metre of beam times hull height above water. */
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float WindageCoefficient = 0.9f;
 
 	/** Used when the boat spec has no EngineSoundPath. Should be a looping engine sound. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boat") TObjectPtr<USoundBase> DefaultEngineSound;
@@ -107,6 +127,16 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelNextBoatButton = TEXT("GenericUSBController_Button6");
 
 private:
+	UFUNCTION() void OnRep_BoatIndex();
+	UFUNCTION() void OnRep_Loadout();
+	UFUNCTION() void OnRep_CollidesWithBoats();
+	UFUNCTION(Server, Unreliable) void ServerSendControls(float InThrottle, float InSteer);
+	UFUNCTION(Server, Reliable) void ServerResetBoat();
+	UFUNCTION(Server, Reliable) void ServerSwitchBoat(int32 Direction);
+	void DoResetBoat();
+	void ApplyLoadoutVisuals();
+	void ApplyWind();
+
 	void ApplySpecToComponents();
 	void ApplyPhysicsSetup();
 	void BuildPontoons();
@@ -201,4 +231,11 @@ private:
 	float LookPitch = 0.0f;
 	float TimeSinceLook = 100.0f;
 	int32 PendingBoatSwitch = 0;
+
+	// Networking
+	float ControlSendTimer = 0.0f;
+	float FovOffset = 0.0f;
+	float LastSentThrottle = 0.0f;
+	float LastSentSteer = 0.0f;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> HullMID;
 };

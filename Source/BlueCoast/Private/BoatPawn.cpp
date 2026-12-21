@@ -1,6 +1,10 @@
 #include "BoatPawn.h"
 
 #include "BlueCoastGameMode.h"
+#include "BlueCoastGameInstance.h"
+#include "BlueCoastGameState.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Net/UnrealNetwork.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -34,6 +38,13 @@ ABoatPawn::ABoatPawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickGroup = TG_PrePhysics;
+
+	// Multiplayer: the server owns the physics; movement is replicated and smoothed on clients.
+	bReplicates = true;
+	SetReplicateMovement(true);
+	NetUpdateFrequency = 60.0f;
+	MinNetUpdateFrequency = 30.0f;
+	NetCullDistanceSquared = FMath::Square(1500000.0f); // 15 km: see boats far across the water
 
 	Body = CreateDefaultSubobject<UBoxComponent>(TEXT("Body"));
 	RootComponent = Body;
@@ -145,7 +156,12 @@ void ABoatPawn::BeginPlay()
 	ApplySpecToComponents();
 	ApplyPhysicsSetup();
 	FindWaterBody();
-	SnapToWater();
+	if (HasAuthority())
+	{
+		SnapToWater();
+	}
+	ApplyLoadoutVisuals();
+	OnRep_CollidesWithBoats();
 
 	USoundBase* Sound = nullptr;
 	if (!Spec.EngineSoundPath.IsEmpty())
@@ -238,12 +254,19 @@ void ABoatPawn::Tick(float DeltaSeconds)
 	{
 		const int32 Direction = PendingBoatSwitch;
 		PendingBoatSwitch = 0;
-		ABlueCoastGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ABlueCoastGameMode>() : nullptr;
-		APlayerController* PC = Cast<APlayerController>(GetController());
-		if (GM && PC)
+		if (HasAuthority())
 		{
-			GM->SwitchBoat(PC, Direction); // destroys this pawn
-			return;
+			ABlueCoastGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ABlueCoastGameMode>() : nullptr;
+			APlayerController* PC = Cast<APlayerController>(GetController());
+			if (GM && PC)
+			{
+				GM->SwitchBoat(PC, Direction); // destroys this pawn
+				return;
+			}
+		}
+		else
+		{
+			ServerSwitchBoat(Direction);
 		}
 	}
 
@@ -252,11 +275,43 @@ void ABoatPawn::Tick(float DeltaSeconds)
 		return;
 	}
 
-	UpdateControls(DeltaSeconds);
+	if (IsLocallyControlled())
+	{
+		UpdateControls(DeltaSeconds);
+		if (HasAuthority())
+		{
+			RepThrottle = Throttle;
+			RepSteer = Steer;
+		}
+		else
+		{
+			// Send controls ~30 times a second, or at once on a big change (gear shift, full lock).
+			ControlSendTimer += DeltaSeconds;
+			const bool bBigChange = FMath::Abs(Throttle - LastSentThrottle) > 0.15f || FMath::Abs(Steer - LastSentSteer) > 0.15f;
+			if (ControlSendTimer >= 1.0f / 30.0f || bBigChange)
+			{
+				if (Throttle != LastSentThrottle || Steer != LastSentSteer || ControlSendTimer > 0.5f)
+				{
+					ServerSendControls(Throttle, Steer);
+					LastSentThrottle = Throttle;
+					LastSentSteer = Steer;
+				}
+				ControlSendTimer = 0.0f;
+			}
+		}
+	}
+	else
+	{
+		// Remote boat (or the server simulating a client's boat): drive it with the replicated controls.
+		Throttle = RepThrottle;
+		Steer = RepSteer;
+	}
+
 	UpdateEngine(DeltaSeconds);
 	ApplyBuoyancy();
 	ApplyHydrodynamics();
 	ApplyThrust();
+	ApplyWind();
 	UpdateCamera(DeltaSeconds);
 	UpdateAudio();
 }
@@ -441,7 +496,7 @@ void ABoatPawn::UpdateCamera(float Dt)
 		SpringArm->bEnableCameraRotationLag = true;
 		SpringArm->CameraLagSpeed = 5.0f;
 		SpringArm->CameraRotationLagSpeed = 4.0f;
-		Camera->SetFieldOfView(80.0f);
+		Camera->SetFieldOfView(80.0f + FovOffset);
 		break;
 
 	case EBoatCameraMode::Helm:
@@ -451,7 +506,7 @@ void ABoatPawn::UpdateCamera(float Dt)
 		SpringArm->SetRelativeRotation(FRotator(FMath::Clamp(LookPitch - 5.0f, -60.0f, 45.0f), FMath::Clamp(LookYaw, -150.0f, 150.0f), 0.0f));
 		SpringArm->bEnableCameraLag = false;
 		SpringArm->bEnableCameraRotationLag = false;
-		Camera->SetFieldOfView(75.0f);
+		Camera->SetFieldOfView(75.0f + FovOffset);
 		break;
 
 	case EBoatCameraMode::Bow:
@@ -461,7 +516,7 @@ void ABoatPawn::UpdateCamera(float Dt)
 		SpringArm->SetRelativeRotation(FRotator(FMath::Clamp(LookPitch - 8.0f, -60.0f, 45.0f), FMath::Clamp(LookYaw, -170.0f, 170.0f), 0.0f));
 		SpringArm->bEnableCameraLag = false;
 		SpringArm->bEnableCameraRotationLag = false;
-		Camera->SetFieldOfView(85.0f);
+		Camera->SetFieldOfView(85.0f + FovOffset);
 		break;
 
 	case EBoatCameraMode::WaterLevel:
@@ -473,7 +528,7 @@ void ABoatPawn::UpdateCamera(float Dt)
 		SpringArm->bEnableCameraRotationLag = true;
 		SpringArm->CameraLagSpeed = 3.0f;
 		SpringArm->CameraRotationLagSpeed = 3.0f;
-		Camera->SetFieldOfView(70.0f);
+		Camera->SetFieldOfView(70.0f + FovOffset);
 		break;
 	}
 }
@@ -497,11 +552,11 @@ void ABoatPawn::UpdateAudio()
 
 void ABoatPawn::BuildInput()
 {
-	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Boat"));
+	MappingContext = NewObject<UInputMappingContext>(this, MakeUniqueObjectName(this, UInputMappingContext::StaticClass(), TEXT("IMC_Boat")));
 
 	auto MakeAction = [this](const TCHAR* Name, EInputActionValueType Type)
 	{
-		UInputAction* Action = NewObject<UInputAction>(this, Name);
+		UInputAction* Action = NewObject<UInputAction>(this, MakeUniqueObjectName(this, UInputAction::StaticClass(), Name));
 		Action->ValueType = Type;
 		return Action;
 	};
@@ -578,6 +633,10 @@ void ABoatPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
+	if (UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>())
+	{
+		ApplyPlayerOptions(GI->GetOptions());
+	}
 	if (!MappingContext)
 	{
 		BuildInput();
@@ -717,5 +776,163 @@ void ABoatPawn::OnResetBoat(const FInputActionValue& V)
 {
 	Throttle = 0.0f;
 	EngineLoad = 0.0f;
+	if (HasAuthority())
+	{
+		DoResetBoat();
+	}
+	else
+	{
+		ServerResetBoat();
+	}
+}
+
+void ABoatPawn::DoResetBoat()
+{
+	Throttle = 0.0f;
+	EngineLoad = 0.0f;
+	RepThrottle = 0.0f;
+	RepSteer = 0.0f;
 	SnapToWater();
+}
+
+// ---------------------------------------------------------------- Multiplayer
+
+void ABoatPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ABoatPawn, BoatIndex);
+	DOREPLIFETIME(ABoatPawn, Loadout);
+	DOREPLIFETIME(ABoatPawn, bCollidesWithBoats);
+	// The owner already knows its own controls.
+	DOREPLIFETIME_CONDITION(ABoatPawn, RepThrottle, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ABoatPawn, RepSteer, COND_SkipOwner);
+}
+
+void ABoatPawn::ServerSendControls_Implementation(float InThrottle, float InSteer)
+{
+	RepThrottle = FMath::Clamp(InThrottle, -1.0f, 1.0f);
+	RepSteer = FMath::Clamp(InSteer, -1.0f, 1.0f);
+}
+
+void ABoatPawn::ServerResetBoat_Implementation() { DoResetBoat(); }
+
+void ABoatPawn::ServerSwitchBoat_Implementation(int32 Direction)
+{
+	PendingBoatSwitch = FMath::Clamp(Direction, -1, 1);
+}
+
+void ABoatPawn::OnRep_BoatIndex()
+{
+	SetBoatIndex(BoatIndex);
+	if (HasActorBegunPlay())
+	{
+		ApplySpecToComponents();
+		ApplyPhysicsSetup();
+		ApplyLoadoutVisuals();
+	}
+}
+
+void ABoatPawn::SetLoadout(const FBoatLoadout& InLoadout)
+{
+	Loadout = InLoadout;
+	if (HasActorBegunPlay())
+	{
+		ApplyLoadoutVisuals();
+	}
+}
+
+void ABoatPawn::OnRep_Loadout()
+{
+	ApplyLoadoutVisuals();
+}
+
+void ABoatPawn::ApplyLoadoutVisuals()
+{
+	if (!Hull || !Hull->GetMaterial(0))
+	{
+		return;
+	}
+	if (!HullMID || Hull->GetMaterial(0) != HullMID)
+	{
+		HullMID = Hull->CreateDynamicMaterialInstance(0);
+	}
+	if (HullMID)
+	{
+		// Parameter names used by the boat master material (M_BoatHull). Unknown names are ignored safely.
+		HullMID->SetVectorParameterValue(TEXT("HullColor"), Loadout.HullColor);
+		HullMID->SetVectorParameterValue(TEXT("AccentColor"), Loadout.AccentColor);
+		HullMID->SetVectorParameterValue(TEXT("Color"), Loadout.HullColor); // engine BasicShapes material
+	}
+}
+
+void ABoatPawn::SetCollidesWithBoats(bool bCollide)
+{
+	bCollidesWithBoats = bCollide;
+	OnRep_CollidesWithBoats();
+}
+
+void ABoatPawn::OnRep_CollidesWithBoats()
+{
+	// Boats are PhysicsBody objects: ignoring that channel lets them pass through each other but still hit land/docks.
+	Body->SetCollisionResponseToChannel(ECC_PhysicsBody, bCollidesWithBoats ? ECR_Block : ECR_Ignore);
+}
+
+void ABoatPawn::ApplyPlayerOptions(const FPlayerOptions& Options)
+{
+	FovOffset = FMath::Clamp(Options.FieldOfView, 60.0f, 110.0f) - 80.0f;
+	bInvertWheelPedals = Options.bInvertWheelPedals;
+	bWheelPedalFullRange = Options.bWheelPedalFullRange;
+	if (bInvertWheelSteering != Options.bInvertWheelSteering)
+	{
+		bInvertWheelSteering = Options.bInvertWheelSteering;
+		// Steering inversion lives in the input mapping: rebuild it on the next input setup.
+		if (MappingContext && IsLocallyControlled())
+		{
+			if (APlayerController* PC = Cast<APlayerController>(GetController()))
+			{
+				if (ULocalPlayer* LP = PC->GetLocalPlayer())
+				{
+					if (UEnhancedInputLocalPlayerSubsystem* Subsystem = LP->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+					{
+						Subsystem->RemoveMappingContext(MappingContext);
+						MappingContext = nullptr;
+						BuildInput();
+						Subsystem->AddMappingContext(MappingContext, 0);
+					}
+				}
+			}
+		}
+	}
+}
+
+void ABoatPawn::ApplyWind()
+{
+	const ABlueCoastGameState* GS = GetWorld() ? GetWorld()->GetGameState<ABlueCoastGameState>() : nullptr;
+	if (!GS)
+	{
+		return;
+	}
+	// Air drag on the topsides: F = 0.5 * rho * Cd*A * |Vrel| * Vrel, applied above the centre of mass
+	// (and slightly forward, so a beam wind weathercocks the bow like a real boat with a high bow).
+	const FVector WindMps = GS->GetWindAt(GetActorLocation());
+	const FVector BoatMps = Body->GetPhysicsLinearVelocity() / MetresToCm;
+	const FVector Rel = FVector(WindMps.X - BoatMps.X, WindMps.Y - BoatMps.Y, 0.0f);
+	if (Rel.SizeSquared() < 0.01f)
+	{
+		return;
+	}
+	const FQuat Q = Body->GetComponentQuat();
+	const FVector Fwd = Q.GetForwardVector();
+	const FVector Right = Q.GetRightVector();
+	const float Freeboard = Spec.HullHeightM * (1.0f - DesignDraftFraction) + 0.6f; // + console/windscreen
+	const float AreaSide = Spec.LengthM * Freeboard * WindageCoefficient;
+	const float AreaFront = Spec.BeamM * Freeboard * WindageCoefficient;
+	const float RelX = FVector::DotProduct(Rel, Fwd);
+	const float RelY = FVector::DotProduct(Rel, Right);
+	const float Rho = 1.225f;
+	const float Fx = 0.5f * Rho * AreaFront * 0.6f * FMath::Abs(RelX) * RelX;
+	const float Fy = 0.5f * Rho * AreaSide * 0.9f * FMath::Abs(RelY) * RelY;
+	const FTransform T(Q, Body->GetComponentLocation());
+	const FVector Point = T.TransformPosition(FVector(HalfExtent.X * 0.15f, 0.0f, HalfExtent.Z));
+	Body->AddForceAtLocation((Fwd * Fx + Right * Fy) * MetresToCm, Point);
 }

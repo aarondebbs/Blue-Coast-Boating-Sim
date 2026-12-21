@@ -1,0 +1,1897 @@
+{
+ "size_px": 2048,
+ "metres_per_px": 58.59375,
+ "size_km": 120.0,
+ "sea_level_m": 0.0,
+ "z_min_m": -150.0,
+ "z_max_m": 900.0,
+ "ue_import": {
+  "heightmap_tiles": "tiles/height_x{X}_y{Y}.png",
+  "tiles": 4,
+  "tile_px": 4033,
+  "scale_xy_cm": 744.048,
+  "scale_z": 205.078,
+  "location_z_cm": 37500.0,
+  "world_partition": true,
+  "water_ocean_z_cm": 0.0,
+  "note": "Landscape > Import from File, Section Size 255x255, 4x4 sections/component; place a Water Ocean body at Z=0."
+ },
+ "crossing_time_h_at_35kn": 2.62,
+ "locations": [
+  {
+   "type": "port",
+   "name": "Port Halcyon",
+   "location_cm": [
+    5062500.0,
+    11460937.5
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Port_Halcyon"
+  },
+  {
+   "type": "port",
+   "name": "Saltmarsh Harbour",
+   "location_cm": [
+    10441406.2,
+    11179687.5
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Saltmarsh_Harbour"
+  },
+  {
+   "type": "port",
+   "name": "Cape Verity Marina",
+   "location_cm": [
+    0.0,
+    11671875.0
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Cape_Verity_Marina"
+  },
+  {
+   "type": "port",
+   "name": "Kestrel Bay",
+   "location_cm": [
+    10886718.8,
+    6996093.8
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Kestrel_Bay"
+  },
+  {
+   "type": "port",
+   "name": "Old Quay",
+   "location_cm": [
+    5308593.8,
+    10160156.2
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Old_Quay"
+  },
+  {
+   "type": "port",
+   "name": "Brightwater",
+   "location_cm": [
+    9562500.0,
+    8613281.2
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Brightwater"
+  },
+  {
+   "type": "port",
+   "name": "Coral Point Marina",
+   "location_cm": [
+    11378906.2,
+    8238281.2
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Coral_Point_Marina"
+  },
+  {
+   "type": "port",
+   "name": "Fisher's Rest",
+   "location_cm": [
+    3375000.0,
+    10957031.2
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Fishers_Rest"
+  },
+  {
+   "type": "port",
+   "name": "Ravenscar Harbour",
+   "location_cm": [
+    7863281.2,
+    7183593.8
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Ravenscar_Harbour"
+  },
+  {
+   "type": "port",
+   "name": "Lantern Cove",
+   "location_cm": [
+    8144531.2,
+    10101562.5
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Lantern_Cove"
+  },
+  {
+   "type": "port",
+   "name": "Sandpiper Quay",
+   "location_cm": [
+    3164062.5,
+    4347656.2
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Sandpiper_Quay"
+  },
+  {
+   "type": "port",
+   "name": "Driftwood",
+   "location_cm": [
+    3105468.8,
+    8472656.2
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Driftwood"
+  },
+  {
+   "type": "port",
+   "name": "Northreach",
+   "location_cm": [
+    6562500.0,
+    6316406.2
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Northreach"
+  },
+  {
+   "type": "port",
+   "name": "Sunfall Marina",
+   "location_cm": [
+    4792968.8,
+    4769531.2
+   ],
+   "services": [
+    "fuel",
+    "slipway",
+    "boat shop",
+    "garage",
+    "repair",
+    "restaurant",
+    "spawn"
+   ],
+   "id": "port_Sunfall_Marina"
+  },
+  {
+   "type": "marina",
+   "name": "Port Halcyon Marina",
+   "location_cm": [
+    1335937.5,
+    11355468.8
+   ],
+   "services": [
+    "berths",
+    "fuel",
+    "spawn"
+   ],
+   "id": "marina_Port_Halcyon_Marina"
+  },
+  {
+   "type": "marina",
+   "name": "Saltmarsh Harbour Marina",
+   "location_cm": [
+    8390625.0,
+    7488281.2
+   ],
+   "services": [
+    "berths",
+    "fuel",
+    "spawn"
+   ],
+   "id": "marina_Saltmarsh_Harbour_Marina"
+  },
+  {
+   "type": "marina",
+   "name": "Cape Verity Marina Marina",
+   "location_cm": [
+    6726562.5,
+    9761718.8
+   ],
+   "services": [
+    "berths",
+    "fuel",
+    "spawn"
+   ],
+   "id": "marina_Cape_Verity_Marina_Marina"
+  },
+  {
+   "type": "marina",
+   "name": "Kestrel Bay Marina",
+   "location_cm": [
+    3257812.5,
+    8660156.2
+   ],
+   "services": [
+    "berths",
+    "fuel",
+    "spawn"
+   ],
+   "id": "marina_Kestrel_Bay_Marina"
+  },
+  {
+   "type": "marina",
+   "name": "Old Quay Marina",
+   "location_cm": [
+    9761718.8,
+    10125000.0
+   ],
+   "services": [
+    "berths",
+    "fuel",
+    "spawn"
+   ],
+   "id": "marina_Old_Quay_Marina"
+  },
+  {
+   "type": "marina",
+   "name": "Brightwater Marina",
+   "location_cm": [
+    11085937.5,
+    5578125.0
+   ],
+   "services": [
+    "berths",
+    "fuel",
+    "spawn"
+   ],
+   "id": "marina_Brightwater_Marina"
+  },
+  {
+   "type": "marina",
+   "name": "Coral Point Marina Marina",
+   "location_cm": [
+    2976562.5,
+    11285156.2
+   ],
+   "services": [
+    "berths",
+    "fuel",
+    "spawn"
+   ],
+   "id": "marina_Coral_Point_Marina_Marina"
+  },
+  {
+   "type": "marina",
+   "name": "Fisher's Rest Marina",
+   "location_cm": [
+    4898437.5,
+    6375000.0
+   ],
+   "services": [
+    "berths",
+    "fuel",
+    "spawn"
+   ],
+   "id": "marina_Fishers_Rest_Marina"
+  },
+  {
+   "type": "marina",
+   "name": "Ravenscar Harbour Marina",
+   "location_cm": [
+    4734375.0,
+    4582031.2
+   ],
+   "services": [
+    "berths",
+    "fuel",
+    "spawn"
+   ],
+   "id": "marina_Ravenscar_Harbour_Marina"
+  },
+  {
+   "type": "marina",
+   "name": "Lantern Cove Marina",
+   "location_cm": [
+    6304687.5,
+    5191406.2
+   ],
+   "services": [
+    "berths",
+    "fuel",
+    "spawn"
+   ],
+   "id": "marina_Lantern_Cove_Marina"
+  },
+  {
+   "type": "beach",
+   "name": "Silver Strand",
+   "location_cm": [
+    3632812.5,
+    10464843.8
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Silver_Strand"
+  },
+  {
+   "type": "beach",
+   "name": "Paradise Sands",
+   "location_cm": [
+    1324218.8,
+    10886718.8
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Paradise_Sands"
+  },
+  {
+   "type": "beach",
+   "name": "Long Beach",
+   "location_cm": [
+    11753906.2,
+    7089843.8
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Long_Beach"
+  },
+  {
+   "type": "beach",
+   "name": "Shell Bay",
+   "location_cm": [
+    9210937.5,
+    7289062.5
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Shell_Bay"
+  },
+  {
+   "type": "beach",
+   "name": "Whitehaven Beach",
+   "location_cm": [
+    2753906.2,
+    11835937.5
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Whitehaven_Beach"
+  },
+  {
+   "type": "beach",
+   "name": "Turtle Beach",
+   "location_cm": [
+    7312500.0,
+    8894531.2
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Turtle_Beach"
+  },
+  {
+   "type": "beach",
+   "name": "Sunset Strand",
+   "location_cm": [
+    11531250.0,
+    5378906.2
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Sunset_Strand"
+  },
+  {
+   "type": "beach",
+   "name": "Pebble Bay",
+   "location_cm": [
+    7417968.8,
+    6714843.8
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Pebble_Bay"
+  },
+  {
+   "type": "beach",
+   "name": "Dune Run",
+   "location_cm": [
+    3527343.8,
+    7312500.0
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Dune_Run"
+  },
+  {
+   "type": "beach",
+   "name": "Crescent Beach",
+   "location_cm": [
+    4277343.8,
+    4558593.8
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Crescent_Beach"
+  },
+  {
+   "type": "beach",
+   "name": "Palm Shore",
+   "location_cm": [
+    2589843.8,
+    9480468.8
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Palm_Shore"
+  },
+  {
+   "type": "beach",
+   "name": "Sandy Hook",
+   "location_cm": [
+    9867187.5,
+    9421875.0
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Sandy_Hook"
+  },
+  {
+   "type": "beach",
+   "name": "Blue Lagoon",
+   "location_cm": [
+    10183593.8,
+    10839843.8
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Blue_Lagoon"
+  },
+  {
+   "type": "beach",
+   "name": "Seal Rock Beach",
+   "location_cm": [
+    6304687.5,
+    4863281.2
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Seal_Rock_Beach"
+  },
+  {
+   "type": "beach",
+   "name": "Golden Mile",
+   "location_cm": [
+    10828125.0,
+    3691406.2
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Golden_Mile"
+  },
+  {
+   "type": "beach",
+   "name": "Smugglers Beach",
+   "location_cm": [
+    5765625.0,
+    3164062.5
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Smugglers_Beach"
+  },
+  {
+   "type": "beach",
+   "name": "Coconut Cove",
+   "location_cm": [
+    9785156.2,
+    5367187.5
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Coconut_Cove"
+  },
+  {
+   "type": "beach",
+   "name": "Breakers Beach",
+   "location_cm": [
+    4781250.0,
+    6164062.5
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Breakers_Beach"
+  },
+  {
+   "type": "beach",
+   "name": "Silver Strand",
+   "location_cm": [
+    6152343.8,
+    9984375.0
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Silver_Strand"
+  },
+  {
+   "type": "beach",
+   "name": "Paradise Sands",
+   "location_cm": [
+    3808593.8,
+    8765625.0
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Paradise_Sands"
+  },
+  {
+   "type": "beach",
+   "name": "Long Beach",
+   "location_cm": [
+    11718750.0,
+    8683593.8
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Long_Beach"
+  },
+  {
+   "type": "beach",
+   "name": "Shell Bay",
+   "location_cm": [
+    5531250.0,
+    1652343.8
+   ],
+   "services": [
+    "anchorage",
+    "swim area (5 kn zone)"
+   ],
+   "id": "beach_Shell_Bay"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 1",
+   "location_cm": [
+    11261718.8,
+    7769531.2
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_1"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 2",
+   "location_cm": [
+    10324218.8,
+    10746093.8
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_2"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 3",
+   "location_cm": [
+    9445312.5,
+    8519531.2
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_3"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 4",
+   "location_cm": [
+    10230468.8,
+    6667968.8
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_4"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 5",
+   "location_cm": [
+    7546875.0,
+    9058593.8
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_5"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 6",
+   "location_cm": [
+    5203125.0,
+    9972656.2
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_6"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 7",
+   "location_cm": [
+    11578125.0,
+    6375000.0
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_7"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 8",
+   "location_cm": [
+    6222656.2,
+    6269531.2
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_8"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 9",
+   "location_cm": [
+    691406.2,
+    11308593.8
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_9"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 10",
+   "location_cm": [
+    3597656.2,
+    5683593.8
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_10"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 11",
+   "location_cm": [
+    4441406.2,
+    6984375.0
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_11"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 12",
+   "location_cm": [
+    3187500.0,
+    8789062.5
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_12"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 13",
+   "location_cm": [
+    8320312.5,
+    7054687.5
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_13"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 14",
+   "location_cm": [
+    8472656.2,
+    10230468.8
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_14"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 15",
+   "location_cm": [
+    3972656.2,
+    10710937.5
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_15"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 16",
+   "location_cm": [
+    3832031.2,
+    4652343.8
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_16"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 17",
+   "location_cm": [
+    3421875.0,
+    11871093.8
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_17"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 18",
+   "location_cm": [
+    3398437.5,
+    6820312.5
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_18"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 19",
+   "location_cm": [
+    10992187.5,
+    3984375.0
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_19"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 20",
+   "location_cm": [
+    6621093.8,
+    9878906.2
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_20"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 21",
+   "location_cm": [
+    4945312.5,
+    4734375.0
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_21"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 22",
+   "location_cm": [
+    2039062.5,
+    6550781.2
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_22"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 23",
+   "location_cm": [
+    10863281.2,
+    5542968.8
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_23"
+  },
+  {
+   "type": "slipway",
+   "name": "slipway 24",
+   "location_cm": [
+    2917968.8,
+    10839843.8
+   ],
+   "services": [
+    "launch/retrieve",
+    "trailer parking"
+   ],
+   "id": "slipway_slipway_24"
+  },
+  {
+   "type": "hotspot_sandbar",
+   "name": "The Sandbar",
+   "location_cm": [
+    3492187.5,
+    10652343.8
+   ],
+   "services": [
+    "raft-up",
+    "anchorage",
+    "music"
+   ],
+   "id": "hotspot_sandbar_The_Sandbar"
+  },
+  {
+   "type": "hotspot_sandbar",
+   "name": "Party Cove",
+   "location_cm": [
+    1617187.5,
+    10687500.0
+   ],
+   "services": [
+    "raft-up",
+    "anchorage",
+    "music"
+   ],
+   "id": "hotspot_sandbar_Party_Cove"
+  },
+  {
+   "type": "hotspot_sandbar",
+   "name": "Shallow Flats",
+   "location_cm": [
+    8765625.0,
+    10160156.2
+   ],
+   "services": [
+    "raft-up",
+    "anchorage",
+    "music"
+   ],
+   "id": "hotspot_sandbar_Shallow_Flats"
+  },
+  {
+   "type": "hotspot_sandbar",
+   "name": "Turquoise Bank",
+   "location_cm": [
+    2566406.2,
+    8320312.5
+   ],
+   "services": [
+    "raft-up",
+    "anchorage",
+    "music"
+   ],
+   "id": "hotspot_sandbar_Turquoise_Bank"
+  },
+  {
+   "type": "hotspot_sandbar",
+   "name": "Sunbar",
+   "location_cm": [
+    6527343.8,
+    5226562.5
+   ],
+   "services": [
+    "raft-up",
+    "anchorage",
+    "music"
+   ],
+   "id": "hotspot_sandbar_Sunbar"
+  },
+  {
+   "type": "hotspot_sandbar",
+   "name": "Hidden Lagoon",
+   "location_cm": [
+    10371093.8,
+    5460937.5
+   ],
+   "services": [
+    "raft-up",
+    "anchorage",
+    "music"
+   ],
+   "id": "hotspot_sandbar_Hidden_Lagoon"
+  },
+  {
+   "type": "hotspot_sandbar",
+   "name": "Mirror Flats",
+   "location_cm": [
+    5226562.5,
+    9714843.8
+   ],
+   "services": [
+    "raft-up",
+    "anchorage",
+    "music"
+   ],
+   "id": "hotspot_sandbar_Mirror_Flats"
+  },
+  {
+   "type": "hotspot_sandbar",
+   "name": "Raft-Up Reef",
+   "location_cm": [
+    3597656.2,
+    6058593.8
+   ],
+   "services": [
+    "raft-up",
+    "anchorage",
+    "music"
+   ],
+   "id": "hotspot_sandbar_Raft-Up_Reef"
+  },
+  {
+   "type": "fishing_ground",
+   "name": "The Canyon",
+   "location_cm": [
+    11179687.5,
+    7054687.5
+   ],
+   "id": "fishing_ground_The_Canyon"
+  },
+  {
+   "type": "fishing_ground",
+   "name": "Marlin Ledge",
+   "location_cm": [
+    5542968.8,
+    10746093.8
+   ],
+   "id": "fishing_ground_Marlin_Ledge"
+  },
+  {
+   "type": "fishing_ground",
+   "name": "Blue Hole",
+   "location_cm": [
+    5132812.5,
+    8437500.0
+   ],
+   "id": "fishing_ground_Blue_Hole"
+  },
+  {
+   "type": "fishing_ground",
+   "name": "Tuna Hump",
+   "location_cm": [
+    9562500.0,
+    10406250.0
+   ],
+   "id": "fishing_ground_Tuna_Hump"
+  },
+  {
+   "type": "fishing_ground",
+   "name": "Deep Wall",
+   "location_cm": [
+    8601562.5,
+    7382812.5
+   ],
+   "id": "fishing_ground_Deep_Wall"
+  },
+  {
+   "type": "fishing_ground",
+   "name": "The Shelf",
+   "location_cm": [
+    2578125.0,
+    4382812.5
+   ],
+   "id": "fishing_ground_The_Shelf"
+  },
+  {
+   "type": "fishing_ground",
+   "name": "Wahoo Bank",
+   "location_cm": [
+    6070312.5,
+    3339843.8
+   ],
+   "id": "fishing_ground_Wahoo_Bank"
+  },
+  {
+   "type": "fishing_ground",
+   "name": "Shark Ridge",
+   "location_cm": [
+    11988281.2,
+    1230468.8
+   ],
+   "id": "fishing_ground_Shark_Ridge"
+  },
+  {
+   "type": "fishing_ground",
+   "name": "Dolphin Drop",
+   "location_cm": [
+    1664062.5,
+    6597656.2
+   ],
+   "id": "fishing_ground_Dolphin_Drop"
+  },
+  {
+   "type": "fishing_ground",
+   "name": "The Abyss",
+   "location_cm": [
+    3351562.5,
+    2144531.2
+   ],
+   "id": "fishing_ground_The_Abyss"
+  },
+  {
+   "type": "lighthouse",
+   "name": "North Head Light",
+   "location_cm": [
+    5414062.5,
+    11109375.0
+   ],
+   "id": "lighthouse_North_Head_Light"
+  },
+  {
+   "type": "lighthouse",
+   "name": "Cape Verity Light",
+   "location_cm": [
+    10769531.2,
+    6914062.5
+   ],
+   "id": "lighthouse_Cape_Verity_Light"
+  },
+  {
+   "type": "lighthouse",
+   "name": "Black Rock Light",
+   "location_cm": [
+    11414062.5,
+    8378906.2
+   ],
+   "id": "lighthouse_Black_Rock_Light"
+  },
+  {
+   "type": "lighthouse",
+   "name": "Sentinel Point",
+   "location_cm": [
+    9632812.5,
+    10570312.5
+   ],
+   "id": "lighthouse_Sentinel_Point"
+  },
+  {
+   "type": "lighthouse",
+   "name": "Gull Light",
+   "location_cm": [
+    9609375.0,
+    8882812.5
+   ],
+   "id": "lighthouse_Gull_Light"
+  },
+  {
+   "type": "lighthouse",
+   "name": "Ravens Light",
+   "location_cm": [
+    8671875.0,
+    7523437.5
+   ],
+   "id": "lighthouse_Ravens_Light"
+  },
+  {
+   "type": "lighthouse",
+   "name": "Lantern Point",
+   "location_cm": [
+    5789062.5,
+    5121093.8
+   ],
+   "id": "lighthouse_Lantern_Point"
+  },
+  {
+   "type": "lighthouse",
+   "name": "Storm Point Light",
+   "location_cm": [
+    5507812.5,
+    1910156.2
+   ],
+   "id": "lighthouse_Storm_Point_Light"
+  },
+  {
+   "type": "lighthouse",
+   "name": "Harbour Light",
+   "location_cm": [
+    1851562.5,
+    6621093.8
+   ],
+   "id": "lighthouse_Harbour_Light"
+  },
+  {
+   "type": "lighthouse",
+   "name": "South Cape Light",
+   "location_cm": [
+    7804687.5,
+    9562500.0
+   ],
+   "id": "lighthouse_South_Cape_Light"
+  },
+  {
+   "type": "wreck",
+   "name": "Wreck of the Merriweather",
+   "location_cm": [
+    4640625.0,
+    1230468.8
+   ],
+   "id": "wreck_Wreck_of_the_Merriweather"
+  },
+  {
+   "type": "wreck",
+   "name": "Old Freighter",
+   "location_cm": [
+    8578125.0,
+    8472656.2
+   ],
+   "id": "wreck_Old_Freighter"
+  },
+  {
+   "type": "wreck",
+   "name": "Sunken Tug",
+   "location_cm": [
+    11203125.0,
+    4851562.5
+   ],
+   "id": "wreck_Sunken_Tug"
+  },
+  {
+   "type": "wreck",
+   "name": "The Liberty Wreck",
+   "location_cm": [
+    949218.8,
+    4968750.0
+   ],
+   "id": "wreck_The_Liberty_Wreck"
+  },
+  {
+   "type": "wreck",
+   "name": "Barge Reef",
+   "location_cm": [
+    3832031.2,
+    4148437.5
+   ],
+   "id": "wreck_Barge_Reef"
+  },
+  {
+   "type": "wreck",
+   "name": "Ghost Schooner",
+   "location_cm": [
+    1429687.5,
+    9164062.5
+   ],
+   "id": "wreck_Ghost_Schooner"
+  },
+  {
+   "type": "wreck",
+   "name": "Ferry Wreck",
+   "location_cm": [
+    9011718.8,
+    2636718.8
+   ],
+   "id": "wreck_Ferry_Wreck"
+  },
+  {
+   "type": "wreck",
+   "name": "Plane Wreck",
+   "location_cm": [
+    5554687.5,
+    9351562.5
+   ],
+   "id": "wreck_Plane_Wreck"
+  },
+  {
+   "type": "wreck",
+   "name": "Steamer Ribs",
+   "location_cm": [
+    2917968.8,
+    11988281.2
+   ],
+   "id": "wreck_Steamer_Ribs"
+  },
+  {
+   "type": "hotspot_speed",
+   "name": "Speed Trap Alley",
+   "location_cm": [
+    9750000.0,
+    3128906.2
+   ],
+   "services": [
+    "GPS speed trap",
+    "leaderboard"
+   ],
+   "id": "hotspot_speed_Speed_Trap_Alley"
+  },
+  {
+   "type": "hotspot_speed",
+   "name": "Mirror Mile",
+   "location_cm": [
+    8718750.0,
+    4804687.5
+   ],
+   "services": [
+    "GPS speed trap",
+    "leaderboard"
+   ],
+   "id": "hotspot_speed_Mirror_Mile"
+  },
+  {
+   "type": "hotspot_speed",
+   "name": "The Straight",
+   "location_cm": [
+    6082031.2,
+    8777343.8
+   ],
+   "services": [
+    "GPS speed trap",
+    "leaderboard"
+   ],
+   "id": "hotspot_speed_The_Straight"
+  },
+  {
+   "type": "hotspot_speed",
+   "name": "Thunder Run",
+   "location_cm": [
+    3984375.0,
+    3820312.5
+   ],
+   "services": [
+    "GPS speed trap",
+    "leaderboard"
+   ],
+   "id": "hotspot_speed_Thunder_Run"
+  },
+  {
+   "type": "hotspot_speed",
+   "name": "Offshore Mile",
+   "location_cm": [
+    8203125.0,
+    2296875.0
+   ],
+   "services": [
+    "GPS speed trap",
+    "leaderboard"
+   ],
+   "id": "hotspot_speed_Offshore_Mile"
+  },
+  {
+   "type": "hotspot_speed",
+   "name": "Glass Flats",
+   "location_cm": [
+    128906.2,
+    7746093.8
+   ],
+   "services": [
+    "GPS speed trap",
+    "leaderboard"
+   ],
+   "id": "hotspot_speed_Glass_Flats"
+  },
+  {
+   "type": "dock_and_dine",
+   "name": "Waterfront Bar",
+   "location_cm": [
+    11050781.2,
+    6984375.0
+   ],
+   "services": [
+    "tie-up",
+    "restaurant"
+   ],
+   "id": "dock_and_dine_Waterfront_Bar"
+  },
+  {
+   "type": "dock_and_dine",
+   "name": "Dock & Dine",
+   "location_cm": [
+    5496093.8,
+    10582031.2
+   ],
+   "services": [
+    "tie-up",
+    "restaurant"
+   ],
+   "id": "dock_and_dine_Dock_&_Dine"
+  },
+  {
+   "type": "dock_and_dine",
+   "name": "The Crab Shack",
+   "location_cm": [
+    9621093.8,
+    8742187.5
+   ],
+   "services": [
+    "tie-up",
+    "restaurant"
+   ],
+   "id": "dock_and_dine_The_Crab_Shack"
+  },
+  {
+   "type": "dock_and_dine",
+   "name": "Sunset Grill",
+   "location_cm": [
+    10335937.5,
+    11085937.5
+   ],
+   "services": [
+    "tie-up",
+    "restaurant"
+   ],
+   "id": "dock_and_dine_Sunset_Grill"
+  },
+  {
+   "type": "dock_and_dine",
+   "name": "Tiki Dock",
+   "location_cm": [
+    35156.2,
+    11531250.0
+   ],
+   "services": [
+    "tie-up",
+    "restaurant"
+   ],
+   "id": "dock_and_dine_Tiki_Dock"
+  },
+  {
+   "type": "dock_and_dine",
+   "name": "Harbour Club",
+   "location_cm": [
+    7851562.5,
+    9703125.0
+   ],
+   "services": [
+    "tie-up",
+    "restaurant"
+   ],
+   "id": "dock_and_dine_Harbour_Club"
+  },
+  {
+   "type": "offshore_platform",
+   "name": "Platform Delta",
+   "location_cm": [
+    6820312.5,
+    492187.5
+   ],
+   "id": "offshore_platform_Platform_Delta"
+  },
+  {
+   "type": "offshore_platform",
+   "name": "Platform Kilo",
+   "location_cm": [
+    445312.5,
+    8308593.8
+   ],
+   "id": "offshore_platform_Platform_Kilo"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 1",
+   "location_cm": [
+    5472656.2,
+    10429687.5
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_1"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 2",
+   "location_cm": [
+    10570312.5,
+    6855468.8
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_2"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 3",
+   "location_cm": [
+    11507812.5,
+    8484375.0
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_3"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 4",
+   "location_cm": [
+    9410156.2,
+    8343750.0
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_4"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 5",
+   "location_cm": [
+    10476562.5,
+    10054687.5
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_5"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 6",
+   "location_cm": [
+    3527343.8,
+    4757812.5
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_6"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 7",
+   "location_cm": [
+    1148437.5,
+    10910156.2
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_7"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 8",
+   "location_cm": [
+    2718750.0,
+    8882812.5
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_8"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 9",
+   "location_cm": [
+    3386718.8,
+    11261718.8
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_9"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 10",
+   "location_cm": [
+    8062500.0,
+    9937500.0
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_10"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 11",
+   "location_cm": [
+    5050781.2,
+    6714843.8
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_11"
+  },
+  {
+   "type": "fuel_dock",
+   "name": "fuel_dock 12",
+   "location_cm": [
+    10910156.2,
+    4136718.8
+   ],
+   "services": [
+    "fuel",
+    "ice",
+    "bait"
+   ],
+   "id": "fuel_dock_fuel_dock_12"
+  },
+  {
+   "type": "island",
+   "name": "Gull Island",
+   "location_cm": [
+    4136718.8,
+    5707031.2
+   ],
+   "area_km2": 404.67,
+   "id": "island_Gull_Island"
+  },
+  {
+   "type": "island",
+   "name": "Isla Brava",
+   "location_cm": [
+    11285156.2,
+    6750000.0
+   ],
+   "area_km2": 279.85,
+   "id": "island_Isla_Brava"
+  },
+  {
+   "type": "island",
+   "name": "Hermit Isle",
+   "location_cm": [
+    714843.8,
+    11320312.5
+   ],
+   "area_km2": 124.42,
+   "id": "island_Hermit_Isle"
+  },
+  {
+   "type": "island",
+   "name": "Twin Keys",
+   "location_cm": [
+    7945312.5,
+    6761718.8
+   ],
+   "area_km2": 114.64,
+   "id": "island_Twin_Keys"
+  },
+  {
+   "type": "island",
+   "name": "Lone Pine Key",
+   "location_cm": [
+    2917968.8,
+    8871093.8
+   ],
+   "area_km2": 95.58,
+   "id": "island_Lone_Pine_Key"
+  },
+  {
+   "type": "island",
+   "name": "Skerry Rocks",
+   "location_cm": [
+    6339843.8,
+    6316406.2
+   ],
+   "area_km2": 83.45,
+   "id": "island_Skerry_Rocks"
+  },
+  {
+   "type": "island",
+   "name": "Pelican Key",
+   "location_cm": [
+    2296875.0,
+    6714843.8
+   ],
+   "area_km2": 73.66,
+   "id": "island_Pelican_Key"
+  },
+  {
+   "type": "island",
+   "name": "Iron Isle",
+   "location_cm": [
+    6128906.2,
+    5050781.2
+   ],
+   "area_km2": 28.81,
+   "id": "island_Iron_Isle"
+  },
+  {
+   "type": "island",
+   "name": "Mangrove Key",
+   "location_cm": [
+    9363281.2,
+    8707031.2
+   ],
+   "area_km2": 23.73,
+   "id": "island_Mangrove_Key"
+  },
+  {
+   "type": "island",
+   "name": "Smugglers Isle",
+   "location_cm": [
+    7535156.2,
+    8144531.2
+   ],
+   "area_km2": 20.78,
+   "id": "island_Smugglers_Isle"
+  },
+  {
+   "type": "island",
+   "name": "Seahorse Key",
+   "location_cm": [
+    10957031.2,
+    4054687.5
+   ],
+   "area_km2": 20.12,
+   "id": "island_Seahorse_Key"
+  },
+  {
+   "type": "island",
+   "name": "Black Rock",
+   "location_cm": [
+    8296875.0,
+    7523437.5
+   ],
+   "area_km2": 17.19,
+   "id": "island_Black_Rock"
+  },
+  {
+   "type": "island",
+   "name": "Ember Isle",
+   "location_cm": [
+    1910156.2,
+    10769531.2
+   ],
+   "area_km2": 10.03,
+   "id": "island_Ember_Isle"
+  },
+  {
+   "type": "island",
+   "name": "Puffin Isle",
+   "location_cm": [
+    3246093.8,
+    7546875.0
+   ],
+   "area_km2": 8.78,
+   "id": "island_Puffin_Isle"
+  },
+  {
+   "type": "river",
+   "name": "Silverrun River",
+   "location_cm": [
+    8578125.0,
+    7253906.2
+   ],
+   "note": "no-wake zone, navigable inland",
+   "id": "river_Silverrun_River"
+  },
+  {
+   "type": "river",
+   "name": "Reed River",
+   "location_cm": [
+    5273437.5,
+    8273437.5
+   ],
+   "note": "no-wake zone, navigable inland",
+   "id": "river_Reed_River"
+  },
+  {
+   "type": "river",
+   "name": "Kingfisher Creek",
+   "location_cm": [
+    10289062.5,
+    6023437.5
+   ],
+   "note": "no-wake zone, navigable inland",
+   "id": "river_Kingfisher_Creek"
+  }
+ ]
+}

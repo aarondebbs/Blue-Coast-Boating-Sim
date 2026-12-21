@@ -1,0 +1,190 @@
+#include "BlueCoastPlayerController.h"
+
+#include "BlueCoastGameInstance.h"
+#include "BlueCoastGameMode.h"
+#include "BlueCoastGameState.h"
+#include "BoatPawn.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerState.h"
+#include "InputCoreTypes.h"
+#include "UI/SBlueCoastMenus.h"
+#include "Widgets/SWeakWidget.h"
+
+ABlueCoastPlayerController::ABlueCoastPlayerController()
+{
+	bShowMouseCursor = false;
+}
+
+void ABlueCoastPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!IsLocalController())
+	{
+		return;
+	}
+	UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>();
+	if (GI && GI->ShouldShowMainMenu() && GetNetMode() == NM_Standalone)
+	{
+		ShowMainMenu();
+	}
+	if (GI)
+	{
+		SetName(GI->GetOptions().PlayerName);
+	}
+}
+
+void ABlueCoastPlayerController::EndPlay(const EEndPlayReason::Type Reason)
+{
+	CloseMenus();
+	Super::EndPlay(Reason);
+}
+
+void ABlueCoastPlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+	// Classic key bindings on the controller (work regardless of the possessed pawn and while paused).
+	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ABlueCoastPlayerController::TogglePauseMenu).bExecuteWhenPaused = true;
+	InputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &ABlueCoastPlayerController::TogglePauseMenu).bExecuteWhenPaused = true;
+	const FKey WheelKey(WheelMenuButton);
+	if (WheelKey.IsValid())
+	{
+		InputComponent->BindKey(WheelKey, IE_Pressed, this, &ABlueCoastPlayerController::TogglePauseMenu).bExecuteWhenPaused = true;
+	}
+}
+
+bool ABlueCoastPlayerController::IsHost() const
+{
+	const ENetMode Mode = GetNetMode();
+	return Mode == NM_ListenServer || Mode == NM_Standalone;
+}
+
+void ABlueCoastPlayerController::OpenWidget(TSharedRef<SWidget> Widget, bool bPauseGame)
+{
+	CloseMenus();
+	UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	if (!VC)
+	{
+		return;
+	}
+	MenuWidget = Widget;
+	MenuContainer = SNew(SWeakWidget).PossiblyNullContent(Widget);
+	VC->AddViewportWidgetContent(MenuContainer.ToSharedRef(), 100);
+
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(Widget);
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(Mode);
+	bShowMouseCursor = true;
+	if (bPauseGame && GetNetMode() == NM_Standalone)
+	{
+		SetPause(true);
+	}
+	// Gamepad/wheel: give Slate focus so the D-pad / A button navigate the menu.
+	if (FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().SetAllUserFocus(Widget, EFocusCause::SetDirectly);
+	}
+}
+
+void ABlueCoastPlayerController::ShowMainMenu()
+{
+	TWeakObjectPtr<UBlueCoastGameInstance> GI = GetGameInstance<UBlueCoastGameInstance>();
+	OpenWidget(SNew(SBlueCoastMainMenu).GameInstance(GI).Controller(this), false);
+}
+
+void ABlueCoastPlayerController::TogglePauseMenu()
+{
+	UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>();
+	if (GI && GI->ShouldShowMainMenu())
+	{
+		return; // the main menu stays up until the player starts or joins
+	}
+	if (IsMenuOpen())
+	{
+		CloseMenus();
+		return;
+	}
+	OpenWidget(SNew(SBlueCoastPauseMenu).GameInstance(GI).Controller(this), true);
+}
+
+void ABlueCoastPlayerController::CloseMenus()
+{
+	if (MenuContainer.IsValid())
+	{
+		if (UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+		{
+			VC->RemoveViewportWidgetContent(MenuContainer.ToSharedRef());
+		}
+	}
+	MenuContainer.Reset();
+	MenuWidget.Reset();
+	if (IsLocalController())
+	{
+		SetInputMode(FInputModeGameOnly());
+		bShowMouseCursor = false;
+		if (IsPaused())
+		{
+			SetPause(false);
+		}
+	}
+}
+
+void ABlueCoastPlayerController::OnPossess(APawn* InPawn)
+{
+	Super::OnPossess(InPawn);
+}
+
+void ABlueCoastPlayerController::AcknowledgePossession(APawn* P)
+{
+	Super::AcknowledgePossession(P);
+	// First boat after joining: tell the server what we brought from our garage (once).
+	if (!bLoadoutSent)
+	{
+		bLoadoutSent = true;
+		SendSelectedLoadout();
+	}
+}
+
+void ABlueCoastPlayerController::SendSelectedLoadout()
+{
+	if (const UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>())
+	{
+		if (const FBoatLoadout* L = GI->GetSelectedLoadout())
+		{
+			ServerSetLoadout(*L);
+		}
+	}
+}
+
+void ABlueCoastPlayerController::SelectGarageBoat(int32 Index)
+{
+	if (UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>())
+	{
+		GI->SetSelectedBoat(Index);
+		GI->SaveAll();
+		SendSelectedLoadout();
+	}
+}
+
+void ABlueCoastPlayerController::ServerSetLoadout_Implementation(const FBoatLoadout& Loadout)
+{
+	if (ABlueCoastGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ABlueCoastGameMode>() : nullptr)
+	{
+		GM->ApplyLoadout(this, Loadout);
+	}
+}
+
+void ABlueCoastPlayerController::ServerSetEnvironment_Implementation(const FEnvironmentSettings& NewEnv)
+{
+	// Only the host's own controller may change the world (it is the local controller on the listen server).
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (ABlueCoastGameState* GS = GetWorld() ? GetWorld()->GetGameState<ABlueCoastGameState>() : nullptr)
+	{
+		GS->SetEnvironment(NewEnv);
+	}
+}
