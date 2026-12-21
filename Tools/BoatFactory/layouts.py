@@ -27,18 +27,18 @@ import materials as M
 import parts
 
 HULLS = {
-    "Bowrider":      dict(deadrise=19, cockpit=(0.05, 0.9), cockpit_depth=0.5, sheer_rise=0.12, rake=0.12, taper_start=0.45, flare=0.2),
-    "Runabout":      dict(deadrise=17, cockpit=(0.1, 0.56), cockpit_depth=0.45, sheer_rise=0.05, rake=0.17, taper_start=0.4, flare=0.12, transom_rake_deg=18),
+    "Bowrider":      dict(deadrise=19, cockpit=(0.05, 0.9), cockpit_depth=0.5, sheer_rise=0.12, rake=0.12, taper_start=0.45, flare=0.2, sheer_round=0.1, deck_crown=0.04, bow_power=0.95, keel_lift_start=0.5, keel_lift=0.5),
+    "Runabout":      dict(deadrise=17, cockpit=(0.1, 0.56), cockpit_depth=0.45, sheer_rise=0.05, rake=0.17, taper_start=0.4, flare=0.12, transom_rake_deg=18, sheer_round=0.09, deck_crown=0.05, bow_power=0.9, keel_lift_start=0.52, keel_lift=0.5),
     # go-fast: long fine entry, low flat sheer, sharply raked stem far forward of the forefoot, crowned deck
     "Offshore":      dict(deadrise=24, cockpit=(0.15, 0.42), cockpit_depth=0.55, sheer_rise=0.02, rake=0.22, taper_start=0.26, flare=0.05,
                           strakes=3, transom_rake_deg=4, sheer_round=0.12, deck_crown=0.05, bow_power=1.1, keel_lift_start=0.5,
                           keel_lift=0.45, waterline_rise=0.03),
     "CenterConsole": dict(deadrise=22, cockpit=(0.04, 0.88), cockpit_depth=0.42),
-    "DayCruiser":    dict(deadrise=21, cockpit=(0.05, 0.55), cockpit_depth=0.45, sheer_rise=0.16, rake=0.14, taper_start=0.45, flare=0.25),
-    "SportCruiser":  dict(deadrise=20, cockpit=(0.07, 0.5), cockpit_depth=0.4, sheer_rise=0.08, rake=0.16, taper_start=0.42, flare=0.2),
-    "CabinCruiser":  dict(deadrise=16, cockpit=(0.04, 0.3), cockpit_depth=0.35, sheer_rise=0.18, rake=0.1, taper_start=0.5, flare=0.3),
-    "RIB":           dict(deadrise=24, cockpit=(0.04, 0.93), cockpit_depth=0.55, sheer_rise=0.05, rake=0.12, taper_start=0.45),
-    "JetBoat":       dict(deadrise=12, cockpit=(0.06, 0.82), cockpit_depth=0.5, sheer_rise=0.06, rake=0.1, taper_start=0.5, strakes=1),
+    "DayCruiser":    dict(deadrise=21, cockpit=(0.05, 0.55), cockpit_depth=0.45, sheer_rise=0.16, rake=0.14, taper_start=0.45, flare=0.25, sheer_round=0.12, deck_crown=0.04, bow_power=0.95, keel_lift_start=0.5, keel_lift=0.55),
+    "SportCruiser":  dict(deadrise=20, cockpit=(0.07, 0.5), cockpit_depth=0.4, sheer_rise=0.08, rake=0.16, taper_start=0.42, flare=0.2, sheer_round=0.14, deck_crown=0.04, bow_power=1.0, keel_lift_start=0.5, keel_lift=0.5),
+    "CabinCruiser":  dict(deadrise=16, cockpit=(0.04, 0.3), cockpit_depth=0.35, sheer_rise=0.18, rake=0.1, taper_start=0.5, flare=0.3, sheer_round=0.14, deck_crown=0.03, bow_power=0.9),
+    "RIB":           dict(deadrise=24, cockpit=(0.04, 0.93), cockpit_depth=0.55, sheer_rise=0.05, rake=0.12, taper_start=0.45, sheer_round=0.05, bow_power=0.9),
+    "JetBoat":       dict(deadrise=12, cockpit=(0.06, 0.82), cockpit_depth=0.5, sheer_rise=0.06, rake=0.1, taper_start=0.5, strakes=1, sheer_round=0.09, deck_crown=0.04, bow_power=0.85),
 }
 INBOARD_TYPES = ("Runabout", "SportCruiser", "CabinCruiser", "JetBoat")
 
@@ -83,7 +83,10 @@ def deckhouse(name, spec, t0, t1, h, mat, inset=0.12, front_drop=0.45, top_taper
     bv.width = 0.03
     bv.segments = 3
     bv.limit_method = "ANGLE"
-    ob.modifiers.new("WN", "WEIGHTED_NORMAL")
+    sub = ob.modifiers.new("Sub", "SUBSURF")
+    sub.levels = 2
+    for f in ob.data.polygons:
+        f.use_smooth = True
     return ob
 
 
@@ -194,7 +197,7 @@ def tint_mat():
 # ------------------------------------------------------------------ boat types
 
 def bowrider(L, B, H, mats, **kw):
-    spec = _hull("Bowrider", L, B, H, mats)
+    spec = _hull("Bowrider", L, B, H * 0.88, mats)
     tw = 0.56
     hw = spec.gunwale_y(tw)
     # split windshield: walk-through gap in the middle to the bow lounge
@@ -209,6 +212,7 @@ def bowrider(L, B, H, mats, **kw):
     bench(spec, 0.12, mats, "RearBench", frac=1.75)
     side_bench(spec, 0.14, 0.24, mats, "CockpitSide")
     sunpad(spec, 0.0, 0.08, mats, z_lift=-0.12, name="AftSunPad")
+    hull_stripe(spec, "Stripe", mats["accent"], t0=0.05, t1=0.8, z_off=0.1, height=0.07, sweep=0.15)
     rail(spec, 0.74, 0.99, 0.32, mats["stainless"], stanchions=3)
     cleats(spec, mats)
     return spec
@@ -216,7 +220,7 @@ def bowrider(L, B, H, mats, **kw):
 
 def runabout(L, B, H, mats, **kw):
     wood = M.painted_metal("M_Mahogany", (0.22, 0.06, 0.02), 0.12)
-    spec = _hull("Runabout", L, B, H, mats, deck_mat=wood)
+    spec = _hull("Runabout", L, B, H * 0.9, mats, deck_mat=wood)
     # varnished foredeck planking with pale caulking lines
     for t0, t1 in ((0.56, 0.99),):
         n = 7
@@ -360,7 +364,7 @@ def offshore(L, B, H, mats, **kw):
 
 
 def day_cruiser(L, B, H, mats, **kw):
-    spec = _hull("DayCruiser", L, B, H, mats)
+    spec = _hull("DayCruiser", L, B, H * 0.82, mats)
     tint = tint_mat()
     deckhouse("Cuddy", spec, 0.55, 0.86, 0.38, mats["white"], inset=0.1, front_drop=0.8)
     windows("CuddyWindows", spec, 0.55, 0.86, 0.38, tint, inset=0.1, front_drop=0.8)
@@ -374,13 +378,14 @@ def day_cruiser(L, B, H, mats, **kw):
     ps.location = (spec.x(tw - 0.04) - 1.0, hw * 0.45, spec.sole_z(tw - 0.04))
     bench(spec, 0.1, mats, "RearBench", frac=1.75)
     side_bench(spec, 0.12, 0.22, mats, "CockpitSide")
+    hull_stripe(spec, "Stripe", mats["accent"], t0=0.04, t1=0.8, z_off=0.14, height=0.08, sweep=0.12)
     rail(spec, 0.7, 0.99, 0.55, mats["stainless"])
     cleats(spec, mats)
     return spec
 
 
 def sport_cruiser(L, B, H, mats, **kw):
-    spec = _hull("SportCruiser", L, B, H, mats)
+    spec = _hull("SportCruiser", L, B, H * 0.78, mats)
     tint = tint_mat()
     # long low superstructure forward of the cockpit with a big sun pad, hull side window stripe
     deckhouse("Foredeck", spec, 0.5, 0.92, 0.3, mats["white"], inset=0.06, front_drop=0.9, top_taper=0.9)
@@ -411,7 +416,7 @@ def sport_cruiser(L, B, H, mats, **kw):
         y = side * spec.gunwale_y(0.25) * 0.92
         parts.smooth_tube("Arch", [Vector((xa, y, spec.sheer_z(0.25))), Vector((xa - 0.15, y * 0.95, spec.sheer_z(0.25) + 0.9)),
                                    Vector((xa - 0.4, y * 0.75, spec.sheer_z(0.25) + 1.35))], 0.06, mats["white"])
-    parts.rounded_box("ArchTop", (0.5, spec.gunwale_y(0.25) * 1.5, 0.1), mats["white"], 0.04, 4, (xa - 0.45, 0, spec.sheer_z(0.25) + 1.38))
+    parts.rounded_box("ArchTop", (0.5, spec.gunwale_y(0.25) * 1.5, 0.1), mats["white"], 0.05, 6, (xa - 0.45, 0, spec.sheer_z(0.25) + 1.38))
     swim_platform(spec, mats)
     rail(spec, 0.72, 0.99, 0.5, mats["stainless"])
     cleats(spec, mats)
@@ -419,7 +424,7 @@ def sport_cruiser(L, B, H, mats, **kw):
 
 
 def cabin_cruiser(L, B, H, mats, **kw):
-    spec = _hull("CabinCruiser", L, B, H, mats)
+    spec = _hull("CabinCruiser", L, B, H * 0.82, mats)
     tint = tint_mat()
     deckhouse("Saloon", spec, 0.24, 0.7, 1.05, mats["white"], inset=0.2, front_drop=0.35, top_taper=0.85)
     windows("SaloonWindows", spec, 0.24, 0.7, 1.05, tint, inset=0.2, front_drop=0.35)
@@ -477,7 +482,7 @@ def rib(L, B, H, mats, **kw):
 
 
 def jet_boat(L, B, H, mats, **kw):
-    spec = _hull("JetBoat", L, B, H, mats)
+    spec = _hull("JetBoat", L, B, H * 0.95, mats)
     tw = 0.6
     hw = spec.gunwale_y(tw)
     ws = parts.windshield("Windshield", hw * 0.9, 0.3, 40, 0.15, mats)
@@ -485,6 +490,7 @@ def jet_boat(L, B, H, mats, **kw):
     helm(spec, tw - 0.03, -hw * 0.4, mats, style="sport3", dash_w=hw * 1.7, dash_h=0.65, seat_style="bench", seat_w=hw * 1.6)
     bench(spec, 0.3, mats, "RearBench", frac=1.7)
     bench(spec, 0.13, mats, "BackBench", frac=1.7)
+    hull_stripe(spec, "Stripe", mats["accent"], t0=0.04, t1=0.78, z_off=0.08, height=0.06, sweep=0.12)
     xr = spec.x(0.38)
     for side in (1, -1):  # roll bar
         y = side * spec.gunwale_y(0.38) * 0.95

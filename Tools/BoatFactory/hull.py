@@ -54,7 +54,7 @@ class HullSpec:
         if t > self.taper_start:
             u = min((t - self.taper_start) / (1 - self.taper_start), 1.0)
             b *= max(math.cos(u * math.pi / 2), 0.0) ** self.bow_power
-        b *= 0.93 + 0.07 * smoothstep(0, 0.25, t)
+        b *= 0.88 + 0.12 * smoothstep(0, 0.3, t)   # stern tucks in a little: no slab-sided box transom
         return max(b, 0.0)
 
     def keel_z(self, t):
