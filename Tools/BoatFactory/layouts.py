@@ -33,7 +33,8 @@ HULLS = {
     "Offshore":      dict(deadrise=24, cockpit=(0.15, 0.48), cockpit_depth=0.6, sheer_rise=0.07, rake=0.16, taper_start=0.36, flare=0.1,
                           strakes=3, transom_rake_deg=6, sheer_round=0.14, deck_crown=0.06, bow_power=0.85, keel_lift_start=0.52,
                           keel_lift=0.5, waterline_rise=0.03),
-    "CenterConsole": dict(deadrise=22, cockpit=(0.04, 0.88), cockpit_depth=0.42),
+    "CenterConsole": dict(deadrise=23, cockpit=(0.04, 0.9), cockpit_depth=0.5, sheer_rise=0.14, rake=0.15, taper_start=0.42, flare=0.28,
+                          sheer_round=0.1, deck_crown=0.03, bow_power=0.9, keel_lift_start=0.5, keel_lift=0.55),
     "DayCruiser":    dict(deadrise=21, cockpit=(0.05, 0.55), cockpit_depth=0.45, sheer_rise=0.16, rake=0.14, taper_start=0.45, flare=0.25, sheer_round=0.12, deck_crown=0.04, bow_power=0.95, keel_lift_start=0.5, keel_lift=0.55),
     "SportCruiser":  dict(deadrise=20, cockpit=(0.07, 0.5), cockpit_depth=0.4, sheer_rise=0.08, rake=0.16, taper_start=0.42, flare=0.2, sheer_round=0.14, deck_crown=0.04, bow_power=1.0, keel_lift_start=0.5, keel_lift=0.5),
     "CabinCruiser":  dict(deadrise=16, cockpit=(0.04, 0.3), cockpit_depth=0.35, sheer_rise=0.18, rake=0.1, taper_start=0.5, flare=0.3, sheer_round=0.14, deck_crown=0.03, bow_power=0.9),
@@ -442,24 +443,150 @@ def offshore(L, B, H, mats, variant=None, **kw):
     return spec
 
 
-def day_cruiser(L, B, H, mats, **kw):
+CONSOLES = {
+    "Reefrunner30": dict(vinyl="E6E1D3", insert="3B5568", top="canvas", tower=False),
+    "Gulf42":       dict(vinyl="D9D4C7", insert="1E2B45", top="hard", tower=True),
+}
+
+
+def center_console(L, B, H, mats, variant=None, **kw):
+    """Offshore fishing center console: sculpted console with wrap screen and grab rail, cooler seat ahead of it,
+    leaning post with backrest behind, powder-coated T-top (canvas or hardtop with electronics box), gunwale rod
+    holders, livewell and fold-down bench at the transom, forward lounge seating."""
+    v = CONSOLES.get(variant, CONSOLES["Reefrunner30"])
+    mats = upholstery(mats, v["vinyl"], v["insert"])
+    spec = _hull("CenterConsole", L, B, H, mats)
+    tint = tint_mat()
+    tc = 0.5
+    floor = spec.sole_z(tc)
+    xc = spec.x(tc)
+    cw = min(spec.gunwale_y(tc) * 0.95, 1.15)          # console width
+    cl = min(L * 0.12, 1.5)                            # console length
+    ch = spec.sheer_z(tc) - floor + 0.45               # console height (top above the gunwale)
+    parts.rounded_box("Console", (cl, cw, ch), mats["white"], 0.14, 6, (xc, 0, floor + ch / 2))
+    # sloped dash panel on the aft face of the console
+    dash = parts.rounded_box("ConsoleDash", (0.05, cw * 0.86, 0.42), mats["dash"], 0.015, 3, (xc - cl / 2 - 0.02, 0, floor + ch - 0.24))
+    dash.rotation_euler = (0, math.radians(-18), 0)
+    for k, gy in enumerate((-0.3, -0.1, 0.1, 0.3)):
+        if abs(gy) < cw * 0.42:
+            bpy.ops.mesh.primitive_cylinder_add(radius=0.05, depth=0.02, vertices=32, location=(xc - cl / 2 - 0.06, gy * cw / 1.1, floor + ch - 0.13), rotation=(0, math.radians(72), 0))
+            bpy.context.active_object.data.materials.append(mats["stainless"])
+    for side in (1, -1):    # two chart-plotter screens
+        sc = parts.rounded_box("Plotter", (0.03, cw * 0.36, 0.24), tint, 0.01, 2, (xc - cl / 2 - 0.05, side * cw * 0.22, floor + ch - 0.33))
+        sc.rotation_euler = (0, math.radians(-18), 0)
+    wh = parts.steering_wheel("Wheel", "stainless5", mats)
+    wh.location = (xc - cl / 2 - 0.2, 0, floor + ch - 0.42)
+    wh.rotation_euler = (0, math.radians(-60), 0)
+    for k in range(2):
+        y = cw * 0.38 + k * 0.05
+        parts.smooth_tube("Throttle", [Vector((xc - cl / 2 - 0.05, -y, floor + ch - 0.5)), Vector((xc - cl / 2 - 0.15, -y, floor + ch - 0.36))], 0.01, mats["stainless"])
+    ws = parts.windshield("ConsoleWS", cw * 0.5, 0.5, 30, 0.18, mats)
+    ws.location = (xc + cl * 0.2, 0, floor + ch)
+    # grab rail round the console top
+    gz = floor + ch - 0.1
+    parts.tube_path("ConsoleRail", [(xc - cl / 2 + 0.05, -cw / 2 - 0.05, gz), (xc + cl / 2 - 0.1, -cw / 2 - 0.05, gz), (xc + cl / 2 + 0.05, 0, gz),
+                                    (xc + cl / 2 - 0.1, cw / 2 + 0.05, gz), (xc - cl / 2 + 0.05, cw / 2 + 0.05, gz)], 0.015, mats["stainless"])
+    # cooler seat with a backrest against the console front
+    fs = parts.seat("ConsoleSeat", cw * 0.9, 0.55, 0.48, mats, style="bench", back=True)
+    fs.location = (xc + cl / 2 + 0.32, 0, floor)
+    fs.rotation_euler = (0, 0, math.pi)
+    # leaning post: twin bolster seats with backrest, tackle drawers and a rocket launcher rod rack behind
+    lp_x = xc - cl / 2 - 1.05
+    parts.rounded_box("LeaningPostBase", (0.55, cw * 0.95, 0.62), mats["white"], 0.08, 5, (lp_x, 0, floor + 0.31))
+    for k in range(3):
+        parts.rounded_box("Drawer", (0.02, cw * 0.7, 0.12), mats["dash"], 0.01, 2, (lp_x - 0.28, 0, floor + 0.12 + k * 0.16))
+    for side in (1, -1):
+        st = parts.seat("LeaningPost", cw * 0.46, 0.5, 0.75, mats, style="bucket")
+        st.location = (lp_x + 0.05, side * cw * 0.24, floor + 0.0)
+    for k in range(5):
+        y = (k - 2) * cw * 0.2
+        parts.tube_path("RocketLauncher", [(lp_x - 0.3, y, floor + 1.1), (lp_x - 0.42, y, floor + 1.55)], 0.02, mats["stainless"])
+    # T-top: white powder-coated aluminium frame from the leaning post to the console
+    top_z = floor + 2.15
+    px0, px1 = lp_x + 0.1, xc + cl * 0.3
+    py = cw * 0.5
+    frame = M.painted_metal("M_White", (0.88, 0.88, 0.87), 0.3)
+    for side in (1, -1):
+        parts.smooth_tube("TTopLeg", [Vector((px1, side * py, floor + ch)), Vector((px1 - 0.1, side * py, floor + ch + 0.6)), Vector((px1 - 0.25, side * py * 1.1, top_z))], 0.035, frame)
+        parts.smooth_tube("TTopLeg", [Vector((px0, side * py, floor + 0.62)), Vector((px0 + 0.04, side * py, floor + 1.4)), Vector((px0 + 0.12, side * py * 1.1, top_z))], 0.035, frame)
+        parts.tube_path("TTopRail", [(px0 + 0.12, side * py * 1.1, top_z), (px1 - 0.25, side * py * 1.1, top_z)], 0.03, frame)
+    tlen = px1 - px0 + 0.9
+    if v["top"] == "hard":
+        parts.rounded_box("Hardtop", (tlen, py * 2.6, 0.1), mats["white"], 0.05, 5, ((px0 + px1) / 2, 0, top_z + 0.06))
+        parts.rounded_box("ElectronicsBox", (0.6, py * 1.4, 0.22), mats["white"], 0.04, 4, ((px0 + px1) / 2 + 0.2, 0, top_z - 0.14))
+        parts.rounded_box("RadarDome", (0.55, 0.55, 0.22), mats["white"], 0.1, 6, ((px0 + px1) / 2, 0, top_z + 0.22))
+    else:
+        parts.rounded_box("TTopCanvas", (tlen, py * 2.5, 0.05), mats["accent"], 0.04, 4, ((px0 + px1) / 2, 0, top_z + 0.04))
+    for r in range(6):
+        y = -py * 1.1 + r * py * 2.2 / 5
+        parts.tube_path("RodHolder", [(px0 - 0.25, y, top_z + 0.02), (px0 - 0.42, y, top_z + 0.3)], 0.022, mats["stainless"])
+    if v["tower"]:
+        # outriggers folded along the hardtop
+        for side in (1, -1):
+            parts.tube_path("Outrigger", [(px0, side * py * 1.2, top_z + 0.1), (px1 + 1.5, side * py * 1.6, top_z + 0.9)], 0.018, mats["stainless"])
+    # gunwale rod holders (flush black rings) aft
+    for t in (0.1, 0.17, 0.24):
+        for side in (1, -1):
+            y = side * (spec.gunwale_y(t) + spec.half_beam(t)) / 2
+            bpy.ops.mesh.primitive_cylinder_add(radius=0.035, depth=0.03, vertices=16, location=(spec.x(t), y, spec.sheer_z(t) + 0.01))
+            bpy.context.active_object.data.materials.append(mats["grip"])
+    # transom: livewell, fold-down rear bench, forward lounge seats
+    parts.rounded_box("Livewell", (0.55, 0.6, 0.55), mats["white"], 0.06, 4, (spec.x(0.05), spec.gunwale_y(0.05) * 0.55, spec.sole_z(0.05) + 0.28))
+    parts.rounded_box("LivewellLid", (0.5, 0.55, 0.03), tint, 0.02, 2, (spec.x(0.05), spec.gunwale_y(0.05) * 0.55, spec.sole_z(0.05) + 0.57))
+    bench(spec, 0.06, mats, "RearBench", frac=0.9, depth=0.45, height=0.45)
+    side_bench(spec, 0.7, 0.86, mats, "BowLounge")
+    bs = parts.seat("BowSeat", spec.gunwale_y(0.88) * 1.4, 0.5, 0.42, mats, style="bench", back=False)
+    bs.location = (spec.x(0.88), 0, spec.sole_z(0.88))
+    rail(spec, 0.72, 0.99, 0.6, mats["stainless"])
+    cleats(spec, mats)
+    spec.mats = mats
+    return spec
+
+
+CUDDIES = {
+    "Nordfjord28": dict(vinyl="D9D4C7", insert="2E3B4E", hardtop=True),
+    "Calypso24":   dict(vinyl="EDE6D6", insert="1F6E78", hardtop=False),
+}
+
+
+def day_cruiser(L, B, H, mats, variant=None, **kw):
+    """Cuddy day cruiser: raised foredeck over a cuddy with a smooth faired cabin top, hull ports, a framed
+    wrap-round screen with a centre opening to the foredeck, helm and companion seats, aft bench, optional hardtop."""
+    v = CUDDIES.get(variant, CUDDIES["Calypso24"])
+    mats = upholstery(mats, v["vinyl"], v["insert"])
     spec = _hull("DayCruiser", L, B, H * 0.82, mats)
     tint = tint_mat()
-    deckhouse("Cuddy", spec, 0.55, 0.86, 0.38, mats["white"], inset=0.1, front_drop=0.8)
-    windows("CuddyWindows", spec, 0.55, 0.86, 0.38, tint, inset=0.1, front_drop=0.8)
-    parts.rounded_box("ForeHatch", (0.45, 0.45, 0.04), tint, 0.02, 3, (spec.x(0.74), 0, spec.sheer_z(0.55) + 0.3))
     tw = 0.55
+    # faired cuddy top: low, wide, blends into the foredeck (no box), with a tinted skylight and a hatch
+    deckhouse("Cuddy", spec, tw, 0.86, 0.42, mats["white"], inset=0.06, front_drop=0.75, top_taper=0.85)
+    parts.rounded_box("Skylight", (0.7, 0.5, 0.03), tint, 0.03, 3, (spec.x(0.6), 0, spec.sheer_z(tw) + 0.42))
+    parts.rounded_box("ForeHatch", (0.45, 0.45, 0.03), tint, 0.03, 3, (spec.x(0.75), 0, spec.sheer_z(0.75) + 0.14))
+    # elongated hull ports either side of the cuddy
+    for side in (1, -1):
+        for k, t in enumerate((0.64, 0.72)):
+            y = side * (spec.half_beam(t) + 0.006)
+            port = parts.rounded_box("HullPort", (0.38 - k * 0.06, 0.012, 0.09), tint, 0.02, 3, (spec.x(t), y, spec.sheer_z(t) - 0.2))
+            port.rotation_euler = (math.radians(-side * 6), 0, side * math.radians(8 + k * 6))
     hw = spec.gunwale_y(tw)
-    ws = parts.windshield("Windshield", hw * 0.95, 0.5, 35, 0.25, mats)
-    ws.location = (spec.x(tw), 0, spec.sheer_z(tw) + 0.05)
+    ws = parts.windshield("Windshield", hw * 0.98, 0.5, 36, 0.3, mats)
+    ws.location = (spec.x(tw), 0, spec.sheer_z(tw) + 0.04)
     helm(spec, tw - 0.04, -hw * 0.45, mats, style="stainless5", dash_w=hw * 0.85, dash_h=0.78)
     ps = parts.seat("PassengerSeat", 0.6, 0.55, 0.5, mats, style="bucket")
     ps.location = (spec.x(tw - 0.04) - 1.0, hw * 0.45, spec.sole_z(tw - 0.04))
     bench(spec, 0.1, mats, "RearBench", frac=1.75)
     side_bench(spec, 0.12, 0.22, mats, "CockpitSide")
+    sunpad(spec, 0.0, 0.06, mats, z_lift=-0.12, name="AftSunPad")
+    if v["hardtop"]:
+        xa, xf = spec.x(tw - 0.2), spec.x(tw) - 0.1
+        ztop = spec.sole_z(tw) + 2.0
+        parts.rounded_box("Hardtop", (xf - xa + 0.5, hw * 2.0, 0.08), mats["white"], 0.04, 5, ((xa + xf) / 2, 0, ztop))
+        for side in (1, -1):
+            parts.smooth_tube("HardtopPost", [Vector((xf, side * hw * 0.95, spec.sheer_z(tw) + 0.5)), Vector((xf - 0.15, side * hw * 0.95, ztop))], 0.04, mats["white"])
+            parts.smooth_tube("HardtopPost", [Vector((xa, side * hw * 0.95, spec.sheer_z(tw - 0.2))), Vector((xa + 0.05, side * hw * 0.95, ztop))], 0.04, mats["white"])
     hull_stripe(spec, "Stripe", mats["accent"], t0=0.04, t1=0.8, z_off=0.14, height=0.08, sweep=0.12)
-    rail(spec, 0.7, 0.99, 0.55, mats["stainless"])
+    rail(spec, 0.7, 0.99, 0.5, mats["stainless"])
     cleats(spec, mats)
+    spec.mats = mats
     return spec
 
 
@@ -695,13 +822,13 @@ def finish(cat, spec, mats):
         trim_tabs(spec, mats)
 
 
-BUILDERS = {"Bowrider": bowrider, "Runabout": runabout, "Offshore": offshore, "DayCruiser": day_cruiser,
+BUILDERS = {"CenterConsole": center_console, "Bowrider": bowrider, "Runabout": runabout, "Offshore": offshore, "DayCruiser": day_cruiser,
             "SportCruiser": sport_cruiser, "CabinCruiser": cabin_cruiser, "RIB": rib, "JetBoat": jet_boat}
 
 
 def build(cat, L, B, H, engines, hp, brand, decal_dir, paint, mount, variant=None):
     """Build a whole boat of type cat. Returns (spec, has_outboards)."""
-    if cat == "CenterConsole" or cat not in BUILDERS:
+    if cat not in BUILDERS:
         spec = boats.center_console(L=L, B=B, H=H, engines=engines, hp=hp, brand=brand, decal_dir=decal_dir, paint=paint, mount=mount)
         finish(cat, spec, boats.make_materials(paint=paint, brand=brand))
         return spec, True
