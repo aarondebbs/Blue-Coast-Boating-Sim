@@ -87,7 +87,12 @@ FBoatTuning BoatTuning::Compute(const FBoatSpec& Base, const FBoatLoadout& L, FB
 	Out.PlaningSpeedKnots = Base.PlaningSpeedKnots * FMath::Sqrt(S);
 
 	// --- engines: a catalog engine model (garage ENGINE tab), or a custom power (ADVANCED), or the stock power plant.
-	const int32 Model = EngineCatalog::Find(L.EngineId);
+	int32 Model = EngineCatalog::Find(L.EngineId);
+	// an engine of the wrong drive type for this hull (e.g. an old save) falls back to the stock engines
+	if (Model != INDEX_NONE && EngineCatalog::Get(Model).Kind != UBoatCatalog::DriveKind(Base))
+	{
+		Model = INDEX_NONE;
+	}
 	const bool bCustomHp = L.EngineHP > 0.0f;
 	T.EngineModel = bCustomHp ? INDEX_NONE : Model;
 	if (bCustomHp)

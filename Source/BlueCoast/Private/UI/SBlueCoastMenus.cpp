@@ -1432,8 +1432,11 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 		auto CurModel = [L, Tune]() -> int32
 		{
 			const FBoatLoadout* B = L();
+			const EEngineKind Drive = B ? UBoatCatalog::DriveKind(UBoatCatalog::GetBoat(B->BoatIndex)) : EEngineKind::Outboard;
 			const int32 M = B ? EngineCatalog::Find(B->EngineId) : INDEX_NONE;
-			return M != INDEX_NONE ? M : EngineCatalog::Closest(EEngineKind::Outboard, Tune().HpEach);
+			if (M != INDEX_NONE && EngineCatalog::Get(M).Kind == Drive) { return M; }
+			const int32 C = EngineCatalog::Closest(Drive, Tune().HpEach);
+			return C != INDEX_NONE ? C : EngineCatalog::Closest(EEngineKind::Outboard, Tune().HpEach);
 		};
 		auto Fit = [L, Tune, Save](int32 Model)
 		{
@@ -1474,10 +1477,10 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 			const FEngineModel& N = EngineCatalog::Get(Next);
 			return FString(N.Brand) == E.Brand ? Next : Cur;
 		};
-		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("DriveType", "Drive type"),
-			TAttribute<FText>::CreateLambda([CurModel]() { return FText::FromString(EngineCatalog::KindName(EngineCatalog::Get(CurModel()).Kind)); }),
-			FOnClicked::CreateLambda([CurModel, Fit]() { return Fit(EngineCatalog::StepKind(CurModel(), -1)); }),
-			FOnClicked::CreateLambda([CurModel, Fit]() { return Fit(EngineCatalog::StepKind(CurModel(), 1)); }))];
+		// The drive type is fixed by the hull (an outboard hull has no engine bay, a sport cruiser takes a sterndrive ...).
+		Box->AddSlot().AutoHeight()[LabelledRow(LOCTEXT("DriveType", "Drive type"),
+			SNew(STextBlock).Font(BlueCoastUI::Font(14)).ColorAndOpacity(FSlateColor(TextColor))
+			.Text_Lambda([CurModel]() { return FText::FromString(EngineCatalog::KindName(EngineCatalog::Get(CurModel()).Kind) + TEXT("  (set by the hull)")); }))];
 		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Brand", "Brand"),
 			TAttribute<FText>::CreateLambda([CurModel]() { return FText::FromString(EngineCatalog::Get(CurModel()).Brand); }),
 			FOnClicked::CreateLambda([CurModel, Fit, StepBrand]() { return Fit(StepBrand(CurModel(), -1)); }),

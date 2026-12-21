@@ -1,5 +1,7 @@
 #include "BoatPawn.h"
 #include "EngineCatalog.h"
+#include "BoatCatalog.h"
+#include "Engine/Engine.h"
 #include "BoatSprayComponent.h"
 
 #include "BlueCoastGameMode.h"
@@ -1496,9 +1498,16 @@ void ABoatPawn::BuildProps()
 	}
 
 	// Separate outboards: fitted at the hull's engine mount, one per engine, sized by power and styled by brand.
-	const bool bOutboard = Tuning.EngineModel == INDEX_NONE
-		? !Hull->DoesSocketExist(TEXT("SOCKET_Inboard"))       // stock: the hull says whether it is built for inboards
-		: EngineCatalog::Get(Tuning.EngineModel).Kind == EEngineKind::Outboard;
+	const bool bOutboard = UBoatCatalog::DriveKind(Spec) == EEngineKind::Outboard;
+	if (bOutboard && !Hull->DoesSocketExist(TEXT("SOCKET_Engine")))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BlueCoast: hull %s has no SOCKET_Engine - re-run Tools/Unreal/setup_world.py to import the new boat models"),
+			Hull->GetStaticMesh() ? *Hull->GetStaticMesh()->GetName() : TEXT("(none)"));
+		if (GEngine && IsLocallyControlled())
+		{
+			GEngine->AddOnScreenDebugMessage(INDEX_NONE, 12.0f, FColor::Orange, TEXT("Outboards missing: this hull is an old import. Run setup_world.py in the editor (not while playing)."));
+		}
+	}
 	if (bOutboard && Hull->DoesSocketExist(TEXT("SOCKET_Engine")))
 	{
 		const float Hp = FMath::Max(Tuning.HpEach, 2.5f);
@@ -1517,6 +1526,14 @@ void ABoatPawn::BuildProps()
 		if (!ObMesh)
 		{
 			ObMesh = LoadOb(TEXT("Tidewell"));
+		}
+		if (!ObMesh)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("BlueCoast: outboard models not found in /Game/Boats/Outboards - re-run Tools/Unreal/setup_world.py"));
+			if (GEngine && IsLocallyControlled())
+			{
+				GEngine->AddOnScreenDebugMessage(INDEX_NONE, 12.0f, FColor::Orange, TEXT("Outboard models not imported. Run setup_world.py in the editor (not while playing)."));
+			}
 		}
 		if (ObMesh)
 		{

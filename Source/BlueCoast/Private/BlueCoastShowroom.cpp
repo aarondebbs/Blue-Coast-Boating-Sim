@@ -64,7 +64,7 @@ ABlueCoastShowroom::ABlueCoastShowroom()
 	PP.AutoExposureMinBrightness = 6.0f; // EV100, fixed: exposed for the softbox-lit boat
 	PP.AutoExposureMaxBrightness = 6.0f;
 	PP.bOverride_AutoExposureBias = true;
-	PP.AutoExposureBias = 0.0f;
+	PP.AutoExposureBias = 0.6f;    // a touch brighter than the bare EV 6
 	PP.bOverride_IndirectLightingIntensity = true;
 	PP.IndirectLightingIntensity = 0.5f;   // keep the dark room dark: little bounce wash
 	PP.bOverride_BloomIntensity = true;
@@ -72,7 +72,7 @@ ABlueCoastShowroom::ABlueCoastShowroom()
 	PP.bOverride_BloomThreshold = true;
 	PP.BloomThreshold = 1.5f;
 	PP.bOverride_VignetteIntensity = true;
-	PP.VignetteIntensity = 0.6f;
+	PP.VignetteIntensity = 0.45f;
 	PP.bOverride_ColorContrast = true;
 	PP.ColorContrast = FVector4(1.08f, 1.08f, 1.08f, 1.0f);
 	PP.bOverride_SceneFringeIntensity = true;
@@ -187,7 +187,7 @@ void ABlueCoastShowroom::BeginPlay()
 	Fill->SetupAttachment(Root);
 	Fill->SetRelativeLocation(FVector(-900.0f, 900.0f, 300.0f));
 	Fill->SetIntensityUnits(ELightUnits::Candelas);
-	Fill->SetIntensity(120.0f);
+	Fill->SetIntensity(200.0f);
 	Fill->SetLightColor(FLinearColor(0.75f, 0.85f, 1.0f));
 	Fill->SetAttenuationRadius(3500.0f);
 	Fill->SetCastShadows(false);

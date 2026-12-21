@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "EngineCatalog.h"
 #include "BoatCatalog.generated.h"
 
 UENUM(BlueprintType)
@@ -74,4 +75,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Boats")
 	static FString CategoryToString(EBoatCategory Category);
+
+	/** The only drive type this hull is built for: outboard hulls take outboards, sport cruisers sterndrives,
+	 *  runabouts and cabin cruisers shaft inboards, jet boats jets. The garage only offers engines of this kind. */
+	static EEngineKind DriveKind(const FBoatSpec& Spec);
 };

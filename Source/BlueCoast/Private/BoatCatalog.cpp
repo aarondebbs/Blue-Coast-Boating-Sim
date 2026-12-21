@@ -33,7 +33,7 @@ namespace
 		using C = EBoatCategory;
 		TArray<FBoatSpec> B;
 		//                  Id                  Name                          Category          Origin          Description                                         L     Beam  H    Mass    HP    Eng Top  Plane Steer RPM
-		B.Add(MakeBoat(TEXT("Coastline23"),  TEXT("Coastline 23 Bowrider"),      C::Bowrider,      TEXT("USA"),         TEXT("Family sport bowrider, single sterndrive."),    7.0f, 2.55f, 1.3f, 2100,  300, 1, 47,  15, 30, 6000));
+		B.Add(MakeBoat(TEXT("Coastline23"),  TEXT("Coastline 23 Bowrider"),      C::Bowrider,      TEXT("USA"),         TEXT("Family sport bowrider, single outboard."),    7.0f, 2.55f, 1.3f, 2100,  300, 1, 47,  15, 30, 6000));
 		B.Add(MakeBoat(TEXT("Ipanema25"),    TEXT("Ipanema 25 Lancha"),          C::Bowrider,      TEXT("Brazil"),      TEXT("Open beach-club speedboat."),                   7.6f, 2.5f,  1.3f, 2300,  350, 1, 48,  15, 30, 6000));
 		B.Add(MakeBoat(TEXT("Setouchi24"),   TEXT("Setouchi 24 Speedboat"),      C::Bowrider,      TEXT("Japan"),       TEXT("Light, nimble inland-sea runabout."),           7.3f, 2.4f,  1.3f, 1900,  250, 1, 44,  14, 30, 6000));
 		B.Add(MakeBoat(TEXT("LagoClassico"), TEXT("Lago Classico 27 Runabout"),  C::Runabout,      TEXT("Italy"),       TEXT("Varnished-wood style twin-inboard runabout."),  8.3f, 2.5f,  1.2f, 2900,  740, 2, 44,  16, 28, 5200));
@@ -91,5 +91,20 @@ FString UBoatCatalog::CategoryToString(EBoatCategory Category)
 	case EBoatCategory::RIB:           return TEXT("RIB");
 	case EBoatCategory::JetBoat:       return TEXT("Jet Boat");
 	default:                           return TEXT("Boat");
+	}
+}
+
+EEngineKind UBoatCatalog::DriveKind(const FBoatSpec& Spec)
+{
+	if (Spec.bJetDrive || Spec.Category == EBoatCategory::JetBoat)
+	{
+		return EEngineKind::Jet;
+	}
+	switch (Spec.Category)
+	{
+	case EBoatCategory::SportCruiser: return EEngineKind::Sterndrive;
+	case EBoatCategory::Runabout:
+	case EBoatCategory::CabinCruiser: return EEngineKind::Inboard;
+	default: return EEngineKind::Outboard;
 	}
 }
