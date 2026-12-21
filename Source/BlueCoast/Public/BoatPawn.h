@@ -20,6 +20,16 @@ class UWaterBodyComponent;
 class USoundBase;
 class UMaterialInstanceDynamic;
 
+/** Ignition: Off -> (key) -> KeyOn (warning-horn self test) -> (hold key) -> Cranking -> Running. */
+UENUM(BlueprintType)
+enum class EEngineState : uint8
+{
+	Off,
+	KeyOn,
+	Cranking,
+	Running
+};
+
 UENUM(BlueprintType)
 enum class EBoatCameraMode : uint8
 {
@@ -65,7 +75,20 @@ public:
 	const FBoatSpec& GetSpec() const { return Spec; }
 	float GetSpeedKnots() const { return SpeedKnots; }
 	float GetRPM() const { return EngineRPM; }
+	/** Throttle lever position (-1 reverse .. 1 forward in single-lever mode, 0..1 with gear buttons). */
 	float GetThrottle() const { return Throttle; }
+	/** Engine power demand 0..1 (lever position past the shift detent). */
+	float GetPower() const { return Power; }
+	/** Gear actually engaged in the lower unit: -1 reverse, 0 neutral, 1 forward. */
+	int32 GetGear() const { return EngagedGear; }
+	EEngineState GetEngineState() const { return EngineState; }
+	bool IsLanyardAttached() const { return bLanyardOn; }
+	/** 0 = trimmed fully in, 1 = top of the trim range, above 1 = tilted (up to TiltMax: trailer position). */
+	float GetTrimPos() const { return TrimPos; }
+	float GetTrimAngleDeg() const;
+	bool IsManualGears() const { return bManualGears; }
+	/** A short message for the HUD ("Shift to neutral to start" ...), empty when there is none. */
+	FString GetHelmMessage() const { return HelmMessageTime > 0.0f ? HelmMessage : FString(); }
 	float GetSteer() const { return Steer; }
 	EBoatCameraMode GetCameraMode() const { return CameraMode; }
 	const FBoatTuning& GetTuning() const { return Tuning; }
@@ -83,6 +106,12 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Boat") TObjectPtr<USpringArmComponent> SpringArm;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Boat") TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Boat") TObjectPtr<UAudioComponent> EngineAudio;
+	/** Starter motor cranking loop. */
+	UPROPERTY(VisibleAnywhere, Category = "Boat") TObjectPtr<UAudioComponent> StarterAudio;
+	/** Electro-hydraulic trim/tilt pump loop (normal run or relief valve at the end stop). */
+	UPROPERTY(VisibleAnywhere, Category = "Boat") TObjectPtr<UAudioComponent> TrimAudio;
+	/** One-shots (key chime, gear clunk/grind, catch, stop): a small pool so they can overlap. */
+	UPROPERTY(VisibleAnywhere, Category = "Boat") TArray<TObjectPtr<UAudioComponent>> OneShotAudio;
 
 	/** Index into UBoatCatalog. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_BoatIndex, Category = "Boat") int32 BoatIndex = 0;
@@ -90,8 +119,13 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Loadout) FBoatLoadout Loadout;
 	UPROPERTY(ReplicatedUsing = OnRep_CollidesWithBoats) bool bCollidesWithBoats = true;
 	/** Controls as driven by the owning player, replicated to everyone else (props, engine sound, wake). */
-	UPROPERTY(Replicated) float RepThrottle = 0.0f;
 	UPROPERTY(Replicated) float RepSteer = 0.0f;
+	/** Helm state from the owning player, replicated to everyone else (sounds, prop spin, physics on clients). */
+	UPROPERTY(Replicated) float RepPower = 0.0f;
+	UPROPERTY(ReplicatedUsing = OnRep_Helm) EEngineState EngineState = EEngineState::Off;
+	UPROPERTY(ReplicatedUsing = OnRep_Helm) int8 EngagedGear = 0;
+	UPROPERTY(Replicated) float TrimPos = 0.3f;
+	UPROPERTY(Replicated) bool bLanyardOn = true;
 
 	/** Air drag area factor: frontal area (m^2) per metre of beam times hull height above water. */
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float WindageCoefficient = 0.9f;
@@ -105,7 +139,7 @@ protected:
 	/** Sea level used when the level has no Water Body. */
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float FallbackSeaLevelZ = 0.0f;
 	/** Fraction of hull height under water at rest. */
-	UPROPERTY(EditAnywhere, Category = "Boat|Physics", meta = (ClampMin = "0.1", ClampMax = "0.8")) float DesignDraftFraction = 0.35f;
+	UPROPERTY(EditAnywhere, Category = "Boat|Physics", meta = (ClampMin = "0.05", ClampMax = "0.8")) float DesignDraftFraction = 0.2f;
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics", meta = (ClampMin = "0.05", ClampMax = "2.0")) float BuoyancyDampingRatio = 0.55f;
 	/** How much more the hull resists sliding sideways than moving forward. */
 	UPROPERTY(EditAnywhere, Category = "Boat|Physics") float LateralDragMultiplier = 30.0f;
@@ -133,12 +167,28 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelResetButton = TEXT("GenericUSBController_Button2");
 	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelPrevBoatButton = TEXT("GenericUSBController_Button5");
 	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelNextBoatButton = TEXT("GenericUSBController_Button6");
+	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelKeyButton = TEXT("GenericUSBController_Button4");
+	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelTrimUpButton = TEXT("GenericUSBController_Button9");
+	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelTrimDownButton = TEXT("GenericUSBController_Button10");
+	UPROPERTY(EditAnywhere, Category = "Boat|Input|Wheel") FName WheelLanyardButton = TEXT("GenericUSBController_Button7");
+
+	/** Trim range speed (fraction of the trim range per second) and tilt speed (slower, bigger rams). */
+	UPROPERTY(EditAnywhere, Category = "Boat|Helm") float TrimRate = 0.22f;
+	UPROPERTY(EditAnywhere, Category = "Boat|Helm") float TiltRate = 0.14f;
+	/** Highest TrimPos (tilt range above 1.0). 1.6 = engine tilted right up for trailering. */
+	UPROPERTY(EditAnywhere, Category = "Boat|Helm") float TiltMax = 1.6f;
+	/** Power trim won't push into the tilt range above this rpm (real units limit tilt under load). */
+	UPROPERTY(EditAnywhere, Category = "Boat|Helm") float TiltMaxRPM = 2200.0f;
+	/** Hold the key this long to crank. */
+	UPROPERTY(EditAnywhere, Category = "Boat|Helm") float KeyHoldToCrank = 0.35f;
 
 private:
 	UFUNCTION() void OnRep_BoatIndex();
 	UFUNCTION() void OnRep_Loadout();
 	UFUNCTION() void OnRep_CollidesWithBoats();
-	UFUNCTION(Server, Unreliable) void ServerSendControls(float InThrottle, float InSteer);
+	UFUNCTION() void OnRep_Helm();
+	UFUNCTION(Server, Unreliable) void ServerSendControls(float InPower, float InSteer, float InTrimPos);
+	UFUNCTION(Server, Reliable) void ServerSetHelm(EEngineState InState, int8 InGear, bool bInLanyard);
 	UFUNCTION(Server, Reliable) void ServerResetBoat();
 	UFUNCTION(Server, Reliable) void ServerSwitchBoat(int32 Direction);
 	void DoResetBoat();
@@ -162,6 +212,19 @@ private:
 	void SnapToWater();
 
 	void UpdateControls(float Dt);
+	/** Owner only: key/start logic, gear engagement (clunk / grind), trim and tilt. */
+	void UpdateHelm(float Dt);
+	/** Everyone: starter/trim/engine loop sounds follow the (replicated) helm state. */
+	void UpdateHelmAudio(float Dt);
+	void SetEngineState(EEngineState NewState);
+	/** Sounds and rpm effects of a helm change (local, replicated or received by the server). */
+	void OnHelmChanged(EEngineState OldState, int32 OldGear);
+	void SetEngagedGear(int32 NewGear);
+	void ShowHelmMessage(const FString& Msg);
+	void PlayOneShot(USoundBase* Sound, float Volume = 1.0f);
+	void SendHelm();
+	void LoadSounds();
+	void ApplyAudioAttenuation(UAudioComponent* Comp, float FalloffCm) const;
 	void UpdateEngine(float Dt);
 	void ApplyBuoyancy();
 	void ApplyHydrodynamics();
@@ -192,6 +255,15 @@ private:
 	void OnPrevBoat(const FInputActionValue& V);
 	void OnResetBoat(const FInputActionValue& V);
 	void RequestSwitchBoat(int32 Direction);
+	void OnKeyPressed(const FInputActionValue& V);
+	void OnKeyReleased(const FInputActionValue& V);
+	void OnTrim(const FInputActionValue& V);
+	void OnTrimDone(const FInputActionValue& V);
+	void OnShiftForward(const FInputActionValue& V);
+	void OnShiftNeutral(const FInputActionValue& V);
+	void OnShiftReverse(const FInputActionValue& V);
+	void OnLanyard(const FInputActionValue& V);
+	void RequestGear(int32 Gear);
 
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> MappingContext;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ThrottleKeys;
@@ -207,6 +279,26 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_NextBoat;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_PrevBoat;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ResetBoat;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Key;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Trim;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ShiftFwd;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ShiftNeutral;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ShiftRev;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Lanyard;
+
+	// Helm sounds (imported by setup_world.py from Content/Audio/Source)
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndKeyOn;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndStarterEngage;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndStarterLoop;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndCatch;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndStop;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndTrimStart;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndTrimLoop;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndTrimRelief;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndClunk;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndNeutral;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndGrind;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> SndLanyard;
 
 	UPROPERTY() TObjectPtr<UStaticMesh> PlaceholderMesh;
 
@@ -239,6 +331,30 @@ private:
 	float WheelReverseRaw = 0.0f;
 	bool bWheelPedalEvent = false;
 
+	// Helm
+	float Power = 0.0f;            // 0..1 engine power demand
+	int32 RequestedGear = 0;       // gear the lever / buttons ask for
+	bool bManualGears = false;
+	float ShiftDelay = 0.0f;       // > 0 while the dogs are grinding instead of engaging
+	bool bKeyHeld = false;
+	float KeyHeldTime = 0.0f;
+	bool bKeyCranked = false;      // this key press turned into a crank (so release isn't a tap)
+	float CrankTime = 0.0f;
+	float CrankNeeded = 1.0f;      // seconds of cranking this start needs (varies a little)
+	float CatchFlare = 0.0f;       // rpm flare just after the engine catches
+	float TrimInput = 0.0f;        // -1 down, 0, 1 up (held)
+	bool bTrimAtStop = false;      // pump running against an end stop (relief valve)
+	float TrimSoundHold = 0.0f;
+	float PrevTrimPos = 0.3f;
+	FString HelmMessage;
+	float HelmMessageTime = 0.0f;
+	float PrevSentTrim = 0.3f;
+	EEngineState PrevRepState = EEngineState::Off;
+	int8 PrevRepGear = 0;
+	int32 NextOneShot = 0;
+	float RunFade = 0.0f;          // engine loop fade in on catch / out on stop
+	float PorpoisePhase = 0.0f;
+
 	// Engine
 	float EngineRPM = 0.0f;
 	float EngineLoad = 0.0f;
@@ -259,7 +375,7 @@ private:
 	// Networking
 	float ControlSendTimer = 0.0f;
 	float FovOffset = 0.0f;
-	float LastSentThrottle = 0.0f;
+	float LastSentPower = 0.0f;
 	float LastSentSteer = 0.0f;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> HullMID;
 };

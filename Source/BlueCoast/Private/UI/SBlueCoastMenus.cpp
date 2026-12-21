@@ -276,7 +276,7 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("InvSteer", "Wheel: invert steering"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bInvertWheelSteering; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bInvertWheelSteering = B; })]
 		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("InvPedal", "Wheel: invert pedals"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bInvertWheelPedals; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bInvertWheelPedals = B; })]
 		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("PedalRange", "Wheel: pedals full range (turn off if pedals only work from halfway)"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bWheelPedalFullRange; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bWheelPedalFullRange = B; })]
-		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("PedalRange", "Wheel: pedals report -1..1"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bWheelPedalFullRange; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bWheelPedalFullRange = B; })]
+		+ SScrollBox::Slot()[BlueCoastUI::BoolRow(LOCTEXT("ManualGears", "Gears: separate shift buttons (off = single-lever control box, like most boats)"), TAttribute<bool>::CreateLambda([O]() { return O() && O()->bManualGears; }), [O](bool B) { if (FBlueCoastPlayerOptions* P = O()) P->bManualGears = B; })]
 		+ SScrollBox::Slot().Padding(0, 16, 0, 0)[BlueCoastUI::MenuButton(LOCTEXT("Back", "Back"), FOnClicked::CreateLambda([W, Back = InArgs._OnBack]() { if (W.IsValid()) { W->ApplyOptions(); W->SaveAll(); } return Back.IsBound() ? Back.Execute() : FReply::Handled(); }))]
 	];
 }

@@ -44,6 +44,8 @@ private:
 	UFUNCTION() void OnRep_Environment();
 	void ApplyEnvironmentToWorld();
 	void ApplySun();
+	void ApplyWeatherLight();
+	void ApplySeaState();
 
 	UPROPERTY(ReplicatedUsing = OnRep_Environment) FBlueCoastEnvironment Env;
 	UPROPERTY(Replicated) FString ServerName;
@@ -54,4 +56,9 @@ private:
 	float LocalTimeOfDay = 14.0f;
 	float SunUpdateAccum = 0.0f;
 	int32 AppliedWaveIndex = -1;
+	float AppliedWaveHeight = -1.0f;
+	float AppliedWaveWindDeg = -1000.0f;
+	float BaseSunIntensity = -1.0f;
+	float BaseSkyIntensity = -1.0f;
+	UPROPERTY(Transient) TObjectPtr<class UWaterWavesBase> GeneratedWaves;
 };

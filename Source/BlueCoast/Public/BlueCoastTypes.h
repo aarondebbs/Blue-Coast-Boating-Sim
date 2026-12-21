@@ -27,7 +27,7 @@ struct FBlueCoastEnvironment
 	/** Gust strength as a fraction of mean wind (0..1). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Gustiness = 0.3f;
 	/** Significant wave height in metres (sea state). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WaveHeightM = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WaveHeightM = 0.3f;
 	/** Local time of day 0..24 h and how fast it advances (1 = real time, 0 = frozen). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TimeOfDayH = 14.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TimeScale = 10.0f;
@@ -82,6 +82,9 @@ struct FBlueCoastPlayerOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bInvertWheelPedals = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bWheelPedalFullRange = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SteeringSensitivity = 1.0f;
+	/** false: single-lever control box (push forward from neutral = clunk into gear, further = throttle).
+	 *  true: separate gear buttons (F/N/B, A/X/B) and the throttle only sets power. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bManualGears = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString LastJoinAddress = TEXT("127.0.0.1");
 };
 

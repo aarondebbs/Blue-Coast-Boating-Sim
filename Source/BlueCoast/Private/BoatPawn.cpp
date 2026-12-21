@@ -21,6 +21,7 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
 #include "UObject/ConstructorHelpers.h"
 #include "WaterBodyActor.h"
 #include "WaterBodyComponent.h"
@@ -82,6 +83,20 @@ ABoatPawn::ABoatPawn()
 	EngineAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("EngineAudio"));
 	EngineAudio->SetupAttachment(Body);
 	EngineAudio->bAutoActivate = false;
+
+	StarterAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("StarterAudio"));
+	StarterAudio->SetupAttachment(Body);
+	StarterAudio->bAutoActivate = false;
+	TrimAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("TrimAudio"));
+	TrimAudio->SetupAttachment(Body);
+	TrimAudio->bAutoActivate = false;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		UAudioComponent* A = CreateDefaultSubobject<UAudioComponent>(*FString::Printf(TEXT("OneShotAudio%d"), i));
+		A->SetupAttachment(Body);
+		A->bAutoActivate = false;
+		OneShotAudio.Add(A);
+	}
 }
 
 void ABoatPawn::SetBoatIndex(int32 InIndex)
@@ -180,11 +195,92 @@ void ABoatPawn::BeginPlay()
 	}
 	if (Sound)
 	{
-		EngineAudio->SetSound(Sound);
-		EngineAudio->Play();
+		EngineAudio->SetSound(Sound); // plays once the engine is started
+	}
+	LoadSounds();
+	// Sounds come from the boat and fade with distance (other players' boats are heard only nearby).
+	ApplyAudioAttenuation(EngineAudio, 250000.0f);
+	ApplyAudioAttenuation(StarterAudio, 6000.0f);
+	ApplyAudioAttenuation(TrimAudio, 5000.0f);
+	for (UAudioComponent* A : OneShotAudio)
+	{
+		ApplyAudioAttenuation(A, 8000.0f);
 	}
 
-	EngineRPM = FMath::Max(600.0f, Spec.MaxRPM * 0.13f);
+	// Engine starts switched off: key on (I), hold to crank.
+	EngineRPM = 0.0f;
+	PrevTrimPos = TrimPos;
+	PrevRepState = EngineState;
+	PrevRepGear = EngagedGear;
+}
+
+void ABoatPawn::LoadSounds()
+{
+	auto Load = [](const TCHAR* Name) -> USoundBase*
+	{
+		return LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Audio/%s.%s"), Name, Name));
+	};
+	SndKeyOn = Load(TEXT("SFX_KeyOn"));
+	SndStarterEngage = Load(TEXT("SFX_StarterEngage"));
+	SndStarterLoop = Load(TEXT("SFX_StarterLoop"));
+	SndCatch = Load(TEXT("SFX_EngineCatch"));
+	SndStop = Load(TEXT("SFX_EngineStop"));
+	SndTrimStart = Load(TEXT("SFX_TrimStart"));
+	SndTrimLoop = Load(TEXT("SFX_TrimPumpLoop"));
+	SndTrimRelief = Load(TEXT("SFX_TrimReliefLoop"));
+	SndClunk = Load(TEXT("SFX_GearClunk"));
+	SndNeutral = Load(TEXT("SFX_GearNeutral"));
+	SndGrind = Load(TEXT("SFX_GearGrind"));
+	SndLanyard = Load(TEXT("SFX_Lanyard"));
+	if (!SndKeyOn || !SndStarterLoop || !SndTrimLoop || !SndClunk)
+	{
+		UE_LOG(LogBoat, Warning, TEXT("Helm sounds missing: run Tools/Unreal/setup_world.py in the editor to import Content/Audio/Source."));
+	}
+}
+
+void ABoatPawn::ApplyAudioAttenuation(UAudioComponent* Comp, float FalloffCm) const
+{
+	if (!Comp)
+	{
+		return;
+	}
+	Comp->bOverrideAttenuation = true;
+	FSoundAttenuationSettings& A = Comp->AttenuationOverrides;
+	A.bAttenuate = true;
+	A.bSpatialize = true;
+	A.AttenuationShape = EAttenuationShape::Sphere;
+	A.AttenuationShapeExtents = FVector(1200.0f, 0.0f, 0.0f); // full volume within 12 m (the whole boat)
+	A.FalloffDistance = FalloffCm;
+}
+
+void ABoatPawn::PlayOneShot(USoundBase* Sound, float Volume)
+{
+	if (!Sound || OneShotAudio.Num() == 0)
+	{
+		return;
+	}
+	// Prefer a free voice; otherwise take the oldest.
+	UAudioComponent* Use = nullptr;
+	for (int32 i = 0; i < OneShotAudio.Num(); ++i)
+	{
+		UAudioComponent* A = OneShotAudio[(NextOneShot + i) % OneShotAudio.Num()];
+		if (A && !A->IsPlaying())
+		{
+			Use = A;
+			break;
+		}
+	}
+	if (!Use)
+	{
+		Use = OneShotAudio[NextOneShot % OneShotAudio.Num()];
+	}
+	NextOneShot = (NextOneShot + 1) % OneShotAudio.Num();
+	if (Use)
+	{
+		Use->SetSound(Sound);
+		Use->SetVolumeMultiplier(Volume);
+		Use->Play();
+	}
 }
 
 void ABoatPawn::ApplyPhysicsSetup()
@@ -284,23 +380,25 @@ void ABoatPawn::Tick(float DeltaSeconds)
 	if (IsLocallyControlled())
 	{
 		UpdateControls(DeltaSeconds);
+		UpdateHelm(DeltaSeconds);
 		if (HasAuthority())
 		{
-			RepThrottle = Throttle;
+			RepPower = Power;
 			RepSteer = Steer;
 		}
 		else
 		{
-			// Send controls ~30 times a second, or at once on a big change (gear shift, full lock).
+			// Send controls ~30 times a second, or at once on a big change (full lock, slammed throttle).
 			ControlSendTimer += DeltaSeconds;
-			const bool bBigChange = FMath::Abs(Throttle - LastSentThrottle) > 0.15f || FMath::Abs(Steer - LastSentSteer) > 0.15f;
+			const bool bBigChange = FMath::Abs(Power - LastSentPower) > 0.15f || FMath::Abs(Steer - LastSentSteer) > 0.15f;
 			if (ControlSendTimer >= 1.0f / 30.0f || bBigChange)
 			{
-				if (Throttle != LastSentThrottle || Steer != LastSentSteer || ControlSendTimer > 0.5f)
+				if (Power != LastSentPower || Steer != LastSentSteer || TrimPos != PrevSentTrim || ControlSendTimer > 0.5f)
 				{
-					ServerSendControls(Throttle, Steer);
-					LastSentThrottle = Throttle;
+					ServerSendControls(Power, Steer, TrimPos);
+					LastSentPower = Power;
 					LastSentSteer = Steer;
+					PrevSentTrim = TrimPos;
 				}
 				ControlSendTimer = 0.0f;
 			}
@@ -308,12 +406,13 @@ void ABoatPawn::Tick(float DeltaSeconds)
 	}
 	else
 	{
-		// Remote boat (or the server simulating a client's boat): drive it with the replicated controls.
-		Throttle = RepThrottle;
+		// Remote boat (or the server simulating a client's boat): drive it with the replicated helm.
+		Power = RepPower;
 		Steer = RepSteer;
 	}
 
 	UpdateEngine(DeltaSeconds);
+	UpdateHelmAudio(DeltaSeconds);
 	UpdateProps(DeltaSeconds);
 	ApplyBuoyancy();
 	ApplyHydrodynamics();
@@ -349,7 +448,20 @@ void ABoatPawn::UpdateControls(float Dt)
 			KeyThrottleInput = 0.0f;
 		}
 	}
-	Throttle = FMath::Clamp(Throttle, -1.0f, 1.0f);
+	// With gear buttons the lever only sets power (no reverse half).
+	Throttle = FMath::Clamp(Throttle, bManualGears ? 0.0f : -1.0f, 1.0f);
+
+	if (bManualGears)
+	{
+		Power = Throttle;
+	}
+	else
+	{
+		// Single-lever control box: neutral detent, then the shift range (in gear at idle), then the throttle range.
+		const float A = FMath::Abs(Throttle);
+		RequestedGear = A >= 0.1f ? (Throttle > 0.0f ? 1 : -1) : 0;
+		Power = FMath::Clamp((A - 0.25f) / 0.75f, 0.0f, 1.0f);
+	}
 
 	KeySteerSmoothed = FMath::FInterpConstantTo(KeySteerSmoothed, KeySteerInput, Dt, KeyboardSteerRate);
 	Steer = bAnalogSteerActive ? AnalogSteer : KeySteerSmoothed;
@@ -358,20 +470,258 @@ void ABoatPawn::UpdateControls(float Dt)
 
 void ABoatPawn::UpdateEngine(float Dt)
 {
-	EngineLoad = FMath::FInterpTo(EngineLoad, FMath::Abs(Throttle), Dt, 2.0f);
-
 	const float IdleRPM = FMath::Max(600.0f, Spec.MaxRPM * 0.13f);
+	SpeedKnots = Body->GetPhysicsLinearVelocity().Size2D() / MetresToCm / KnotsToMps;
+	if (EngineState != EEngineState::Running)
+	{
+		// Cranking: the starter turns it over at ~250 rpm. Off: it runs down and stops.
+		EngineLoad = FMath::FInterpTo(EngineLoad, 0.0f, Dt, 4.0f);
+		EngineRPM = FMath::FInterpTo(EngineRPM, EngineState == EEngineState::Cranking ? 250.0f : 0.0f, Dt, EngineState == EEngineState::Cranking ? 6.0f : 3.0f);
+		return;
+	}
+	EngineLoad = FMath::FInterpTo(EngineLoad, Power, Dt, 2.0f);
+	CatchFlare = FMath::FInterpTo(CatchFlare, 0.0f, Dt, 1.6f);
+
 	// In gear the prop loads the engine: it can only reach the rpm this prop allows (WotRPM). In neutral it revs freely.
-	const bool bInGear = FMath::Abs(Throttle) > 0.02f;
+	const bool bInGear = EngagedGear != 0;
 	const float TopRPM = bInGear ? Tuning.WotRPM : Spec.MaxRPM;
 	// Hole shot: at low speed the prop slips heavily and holds the rpm down until the hull starts to move.
 	const float Vx = FMath::Abs(FVector::DotProduct(Body->GetPhysicsLinearVelocity(), GetActorForwardVector())) / MetresToCm;
 	const float PlaneV = FMath::Max(Spec.PlaningSpeedKnots * KnotsToMps, 1.0f);
 	const float Hole = bInGear ? FMath::Lerp(0.72f, 1.0f, FMath::Clamp(Vx / PlaneV, 0.0f, 1.0f)) : 1.0f;
-	const float TargetRPM = IdleRPM + (TopRPM * Hole - IdleRPM) * EngineLoad;
-	EngineRPM = FMath::FInterpTo(EngineRPM, TargetRPM, Dt, 3.0f);
+	// Prop lifted out of the water (tilted / big trim): nothing loads it, so it over-revs towards the limiter.
+	const float TopFree = (bInGear && TrimPos > 1.25f) ? Spec.MaxRPM : TopRPM * Hole;
+	const float TargetRPM = IdleRPM * (1.0f + 1.1f * CatchFlare) + (TopFree - IdleRPM) * EngineLoad;
+	EngineRPM = FMath::FInterpTo(EngineRPM, FMath::Min(TargetRPM, Spec.MaxRPM * 1.02f), Dt, 3.0f);
+}
 
-	SpeedKnots = Body->GetPhysicsLinearVelocity().Size2D() / MetresToCm / KnotsToMps;
+// ---------------------------------------------------------------- Helm: key, starter, gears, trim / tilt
+
+void ABoatPawn::UpdateHelm(float Dt)
+{
+	HelmMessageTime = FMath::Max(HelmMessageTime - Dt, 0.0f);
+	const float IdleRPM = FMath::Max(600.0f, Spec.MaxRPM * 0.13f);
+
+	// Key held: after a moment it goes to START and cranks (from OFF it passes ON first, like turning a real key).
+	if (bKeyHeld)
+	{
+		KeyHeldTime += Dt;
+		if (!bKeyCranked && KeyHeldTime >= KeyHoldToCrank && EngineState != EEngineState::Running)
+		{
+			bKeyCranked = true;
+			if (!bLanyardOn)
+			{
+				ShowHelmMessage(TEXT("Kill switch: clip the lanyard back on (K / D-pad left) to start"));
+			}
+			else if (RequestedGear != 0 || EngagedGear != 0)
+			{
+				ShowHelmMessage(TEXT("Neutral safety switch: shift to NEUTRAL to start"));
+			}
+			else
+			{
+				if (EngineState == EEngineState::Off)
+				{
+					SetEngineState(EEngineState::KeyOn);
+				}
+				CrankTime = 0.0f;
+				// Warm four-strokes catch in under a second; give every start a little variation.
+				CrankNeeded = FMath::FRandRange(0.6f, 1.4f) * (Spec.EnginePowerHP < 40.0f ? 1.3f : 1.0f);
+				SetEngineState(EEngineState::Cranking);
+			}
+		}
+	}
+	if (EngineState == EEngineState::Cranking)
+	{
+		CrankTime += Dt;
+		if (CrankTime >= CrankNeeded)
+		{
+			SetEngineState(EEngineState::Running);
+		}
+	}
+
+	// Gears. The lower unit has a dog clutch: it engages with a clunk at idle; try it with the engine revving and
+	// the dogs ratchet (grind) until the revs drop. Forward <-> reverse always passes through neutral.
+	if (RequestedGear != EngagedGear)
+	{
+		if (EngineState != EEngineState::Running)
+		{
+			SetEngagedGear(RequestedGear); // shift cable moves; nothing turning, nothing to hear
+		}
+		else if (EngagedGear != 0)
+		{
+			SetEngagedGear(0);
+		}
+		else if (EngineRPM > IdleRPM * 1.6f)
+		{
+			ShiftDelay -= Dt;
+			if (ShiftDelay <= 0.0f)
+			{
+				PlayOneShot(SndGrind, 1.0f);
+				ShiftDelay = 0.5f;
+				ShowHelmMessage(TEXT("GEAR GRIND - let the revs drop to idle before shifting"));
+			}
+		}
+		else
+		{
+			SetEngagedGear(RequestedGear);
+			ShiftDelay = 0.0f;
+		}
+	}
+	else
+	{
+		ShiftDelay = 0.0f;
+	}
+
+	// No power while the engine isn't running, and (control box) the throttle stays closed until the shift completes.
+	if (EngineState != EEngineState::Running || (!bManualGears && EngagedGear != RequestedGear))
+	{
+		Power = 0.0f;
+	}
+
+	// Power trim / tilt: one switch. Up runs through the trim range and on into tilt, which is only allowed at low rpm.
+	bTrimAtStop = false;
+	if (!FMath::IsNearlyZero(TrimInput))
+	{
+		if (EngineState == EEngineState::Off)
+		{
+			ShowHelmMessage(TEXT("Turn the key ON (I / D-pad right) to use power trim"));
+		}
+		else if (TrimInput > 0.0f)
+		{
+			const bool bTiltAllowed = EngineState != EEngineState::Running || EngineRPM < TiltMaxRPM;
+			const float Limit = bTiltAllowed ? TiltMax : 1.0f;
+			if (TrimPos >= Limit - 1e-3f)
+			{
+				bTrimAtStop = true;
+				if (!bTiltAllowed && TrimPos < TiltMax - 1e-3f)
+				{
+					ShowHelmMessage(TEXT("Top of trim range - tilt only works below 2200 rpm"));
+				}
+			}
+			TrimPos = FMath::Min(TrimPos + Dt * (TrimPos >= 1.0f ? TiltRate : TrimRate), Limit);
+		}
+		else
+		{
+			if (TrimPos <= 1e-3f)
+			{
+				bTrimAtStop = true;
+			}
+			TrimPos = FMath::Max(TrimPos - Dt * (TrimPos > 1.0f ? TiltRate : TrimRate), 0.0f);
+		}
+	}
+}
+
+void ABoatPawn::SetEngineState(EEngineState NewState)
+{
+	if (NewState == EngineState)
+	{
+		return;
+	}
+	const EEngineState Old = EngineState;
+	EngineState = NewState;
+	OnHelmChanged(Old, EngagedGear);
+	SendHelm();
+}
+
+void ABoatPawn::SetEngagedGear(int32 NewGear)
+{
+	NewGear = FMath::Clamp(NewGear, -1, 1);
+	if (NewGear == EngagedGear)
+	{
+		return;
+	}
+	const int32 Old = EngagedGear;
+	EngagedGear = static_cast<int8>(NewGear);
+	OnHelmChanged(EngineState, Old);
+	SendHelm();
+}
+
+void ABoatPawn::SendHelm()
+{
+	if (IsLocallyControlled() && !HasAuthority())
+	{
+		ServerSetHelm(EngineState, EngagedGear, bLanyardOn);
+	}
+}
+
+void ABoatPawn::OnHelmChanged(EEngineState OldState, int32 OldGear)
+{
+	if (EngineState != OldState)
+	{
+		if (OldState == EEngineState::Off && EngineState != EEngineState::Off)
+		{
+			PlayOneShot(SndKeyOn, 0.55f); // warning-horn self test + fuel pump prime
+		}
+		if (EngineState == EEngineState::Cranking)
+		{
+			PlayOneShot(SndStarterEngage, 0.9f);
+		}
+		if (EngineState == EEngineState::Running && OldState != EEngineState::Running)
+		{
+			PlayOneShot(SndCatch, 0.9f);
+			CatchFlare = 1.0f;
+			EngineRPM = FMath::Max(EngineRPM, 350.0f);
+		}
+		if (OldState == EEngineState::Running && EngineState != EEngineState::Running)
+		{
+			PlayOneShot(SndStop, 0.8f);
+		}
+	}
+	if (EngagedGear != OldGear && EngineState == EEngineState::Running)
+	{
+		PlayOneShot(EngagedGear != 0 ? SndClunk : SndNeutral, EngagedGear != 0 ? 1.0f : 0.6f);
+	}
+}
+
+void ABoatPawn::ShowHelmMessage(const FString& Msg)
+{
+	HelmMessage = Msg;
+	HelmMessageTime = 3.0f;
+}
+
+void ABoatPawn::UpdateHelmAudio(float Dt)
+{
+	// Engine loop fades in on the catch and dies away after the key is turned off.
+	RunFade = FMath::FInterpConstantTo(RunFade, EngineState == EEngineState::Running ? 1.0f : 0.0f, Dt, EngineState == EEngineState::Running ? 2.5f : 1.6f);
+
+	// Starter motor while cranking.
+	if (EngineState == EEngineState::Cranking && SndStarterLoop)
+	{
+		if (!StarterAudio->IsPlaying())
+		{
+			StarterAudio->SetSound(SndStarterLoop);
+			StarterAudio->SetVolumeMultiplier(0.9f);
+			StarterAudio->Play();
+		}
+	}
+	else if (StarterAudio->IsPlaying())
+	{
+		StarterAudio->Stop();
+	}
+
+	// Trim pump: runs while the rams move (also heard on other players' boats), strains against an end stop.
+	const bool bMoving = FMath::Abs(TrimPos - PrevTrimPos) > 1e-5f;
+	PrevTrimPos = TrimPos;
+	TrimSoundHold = bMoving ? 0.15f : FMath::Max(TrimSoundHold - Dt, 0.0f);
+	const bool bRelief = IsLocallyControlled() && bTrimAtStop && !FMath::IsNearlyZero(TrimInput) && EngineState != EEngineState::Off;
+	USoundBase* Want = TrimSoundHold > 0.0f ? SndTrimLoop.Get() : (bRelief ? SndTrimRelief.Get() : nullptr);
+	if (Want)
+	{
+		if (!TrimAudio->IsPlaying())
+		{
+			PlayOneShot(SndTrimStart, 0.7f); // relay click + motor spin-up
+		}
+		if (TrimAudio->Sound != Want || !TrimAudio->IsPlaying())
+		{
+			TrimAudio->SetSound(Want);
+			TrimAudio->SetVolumeMultiplier(0.7f);
+			TrimAudio->Play();
+		}
+	}
+	else if (TrimAudio->IsPlaying())
+	{
+		TrimAudio->Stop();
+	}
 }
 
 // ---------------------------------------------------------------- Physics
@@ -435,6 +785,11 @@ void ABoatPawn::ApplyHydrodynamics()
 	{
 		Fx *= 3.0f;
 	}
+	// Trim on the plane: trimmed out to ~0.6 lifts the bow and cuts wetted surface (less drag); jammed in, the bow
+	// ploughs; far out the hull starts to porpoise.
+	const float PlaneFrac = FMath::SmoothStep(0.5f, 1.2f, Vx / PlaningMps);
+	const float TrimDev = FMath::Clamp(TrimPos, 0.0f, 1.0f) - 0.6f;
+	Fx *= 1.0f + PlaneFrac * (-0.08f + 0.28f * TrimDev * TrimDev);
 	Body->AddForceAtLocation(Fwd * Fx * MetresToCm * WetScale, CoM);
 
 	// Lateral resistance from the keel/chines, applied aft of centre so the hull tracks like a real boat.
@@ -451,25 +806,53 @@ void ABoatPawn::ApplyHydrodynamics()
 	const FTransform T(Q, Body->GetComponentLocation());
 	const FVector BowPoint = T.TransformPosition(FVector(HalfExtent.X * 0.7f, 0.0f, -HalfExtent.Z));
 	Body->AddForceAtLocation(FVector::UpVector * Spec.MassKg * G * 0.06f * Hump * WetScale, BowPoint);
+
+	// Porpoising: trimmed too far out at speed, the bow bounces at ~1.5 Hz.
+	const float Over = FMath::Clamp((TrimPos - 0.8f) / 0.2f, 0.0f, 1.5f) * PlaneFactor;
+	if (Over > 0.0f)
+	{
+		PorpoisePhase = FMath::Fmod(PorpoisePhase + GetWorld()->GetDeltaSeconds() * 2.0f * PI * 1.5f, 2.0f * PI);
+		Body->AddForceAtLocation(FVector::UpVector * Spec.MassKg * G * 0.07f * Over * FMath::Sin(PorpoisePhase) * WetScale, BowPoint);
+	}
+}
+
+float ABoatPawn::GetTrimAngleDeg() const
+{
+	// Trim range about -6 (in) .. +14 deg (out); above that the tilt rams take it to ~70 deg (trailer position).
+	if (TrimPos <= 1.0f)
+	{
+		return FMath::Lerp(-6.0f, 14.0f, FMath::Max(TrimPos, 0.0f));
+	}
+	return 14.0f + (TrimPos - 1.0f) / FMath::Max(TiltMax - 1.0f, 0.01f) * 56.0f;
 }
 
 void ABoatPawn::ApplyThrust()
 {
-	if (FMath::IsNearlyZero(EngineLoad, 1e-3f) || FMath::IsNearlyZero(Throttle, 1e-3f))
+	if (EngineState != EEngineState::Running || EngagedGear == 0 || FMath::IsNearlyZero(EngineLoad, 1e-3f))
 	{
 		return;
 	}
 
 	const FQuat Q = Body->GetComponentQuat();
 	const FTransform T(Q, Body->GetComponentLocation());
-	const FVector PropPoint = T.TransformPosition(FVector(-HalfExtent.X, 0.0f, -HalfExtent.Z + Spec.HullHeightM * MetresToCm * 0.12f + Tuning.JackPlateIn * 2.54f));
+	// Trimming out swings the prop aft and up; tilting lifts it clear of the water.
+	const float PropRaiseCm = TrimPos <= 1.0f ? TrimPos * 6.0f : 6.0f + (TrimPos - 1.0f) * 120.0f;
+	const FVector PropPoint = T.TransformPosition(FVector(-HalfExtent.X, 0.0f, -HalfExtent.Z + Spec.HullHeightM * MetresToCm * 0.12f + Tuning.JackPlateIn * 2.54f + PropRaiseCm));
 	const bool bPropInWater = SampleWaterZ(PropPoint) > PropPoint.Z;
+	if (!bPropInWater && TrimPos > 1.15f)
+	{
+		return; // tilted up: the prop just spins in the air
+	}
 
-	// Sterndrive/outboard/jet: thrust is vectored by the steering angle.
+	// Sterndrive/outboard/jet: thrust is vectored by the steering angle, and pitched by the trim angle:
+	// trimmed out the thrust line points down-aft of the hull, pushing the stern down and the bow up; trimmed in, the reverse.
 	const float Angle = FMath::DegreesToRadians(Steer * Spec.MaxSteerDeg);
+	const float TrimRad = FMath::DegreesToRadians(FMath::Min(GetTrimAngleDeg(), 20.0f));
 	const FVector Fwd = Q.GetForwardVector();
 	const FVector Right = Q.GetRightVector();
-	const FVector Dir = Fwd * FMath::Cos(Angle) - Right * FMath::Sin(Angle);
+	const FVector Up = Q.GetUpVector();
+	const FVector Flat = Fwd * FMath::Cos(Angle) - Right * FMath::Sin(Angle);
+	const FVector Dir = Spec.bJetDrive ? Flat : (Flat * FMath::Cos(TrimRad) - Up * FMath::Sin(TrimRad)).GetSafeNormal();
 
 	// More thrust at low speed (propeller static thrust), tapering to rated thrust at top speed.
 	const float TopSpeedMps = FMath::Max(Spec.TopSpeedKnots * KnotsToMps, 1.0f);
@@ -478,11 +861,11 @@ void ABoatPawn::ApplyThrust()
 	// low speed: static thrust scaled by the prop's grip (diameter, blades, cup); high speed: blade efficiency
 	// (top-end efficiency and lugging are already in Spec.TopSpeedKnots, which sizes MaxThrustN and the drag)
 	const float SpeedBoost = FMath::Lerp(1.6f * Tuning.Grip, 1.0f, SpeedFrac);
-	const float Gear = Throttle > 0.0f ? 1.0f : -0.45f;
+	const float Gear = EngagedGear > 0 ? 1.0f : -0.45f;
 	const float Ventilation = bPropInWater ? 1.0f : Tuning.VentilationGrip;
 	// The prop can't push the boat faster than it screws through the water (prop rpm x pitch, minus slip).
 	float PitchLimit = 1.0f;
-	if (!Spec.bJetDrive && Throttle > 0.0f)
+	if (!Spec.bJetDrive && EngagedGear > 0)
 	{
 		const float PropMps = GetPropRPM() / 60.0f * Tuning.PropPitchIn * 0.0254f;
 		PitchLimit = FMath::Clamp((PropMps * 0.97f - Vx) / FMath::Max(0.12f * PropMps, 0.5f), 0.0f, 1.0f);
@@ -580,13 +963,21 @@ void ABoatPawn::UpdateAudio()
 	{
 		return;
 	}
+	if (RunFade <= 0.001f)
+	{
+		if (EngineAudio->IsPlaying())
+		{
+			EngineAudio->Stop();
+		}
+		return;
+	}
 	if (!EngineAudio->IsPlaying())
 	{
 		EngineAudio->Play();
 	}
 	const float RpmFrac = Spec.MaxRPM > 0.0f ? EngineRPM / Spec.MaxRPM : 0.0f;
-	EngineAudio->SetPitchMultiplier(0.6f + 1.4f * RpmFrac);
-	EngineAudio->SetVolumeMultiplier(0.4f + 0.6f * EngineLoad);
+	EngineAudio->SetPitchMultiplier(FMath::Max(0.6f + 1.4f * RpmFrac, 0.2f));
+	EngineAudio->SetVolumeMultiplier((0.4f + 0.6f * EngineLoad) * RunFade);
 }
 
 // ---------------------------------------------------------------- Input
@@ -635,6 +1026,12 @@ void ABoatPawn::BuildInput()
 	IA_NextBoat       = MakeAction(TEXT("IA_NextBoat"),       EInputActionValueType::Boolean);
 	IA_PrevBoat       = MakeAction(TEXT("IA_PrevBoat"),       EInputActionValueType::Boolean);
 	IA_ResetBoat      = MakeAction(TEXT("IA_ResetBoat"),      EInputActionValueType::Boolean);
+	IA_Key            = MakeAction(TEXT("IA_Key"),            EInputActionValueType::Boolean);
+	IA_Trim           = MakeAction(TEXT("IA_Trim"),           EInputActionValueType::Axis1D);
+	IA_ShiftFwd       = MakeAction(TEXT("IA_ShiftFwd"),       EInputActionValueType::Boolean);
+	IA_ShiftNeutral   = MakeAction(TEXT("IA_ShiftNeutral"),   EInputActionValueType::Boolean);
+	IA_ShiftRev       = MakeAction(TEXT("IA_ShiftRev"),       EInputActionValueType::Boolean);
+	IA_Lanyard        = MakeAction(TEXT("IA_Lanyard"),        EInputActionValueType::Boolean);
 
 	// Keyboard
 	Map(IA_ThrottleKeys, EKeys::W, false, 0.0f);
@@ -651,6 +1048,15 @@ void ABoatPawn::BuildInput()
 	Map(IA_NextBoat, EKeys::E, false, 0.0f);
 	Map(IA_PrevBoat, EKeys::Q, false, 0.0f);
 	Map(IA_ResetBoat, EKeys::R, false, 0.0f);
+	Map(IA_Key, EKeys::I, false, 0.0f);
+	Map(IA_Trim, EKeys::PageUp, false, 0.0f);
+	Map(IA_Trim, EKeys::PageDown, true, 0.0f);
+	Map(IA_Trim, EKeys::Home, false, 0.0f);
+	Map(IA_Trim, EKeys::End, true, 0.0f);
+	Map(IA_ShiftFwd, EKeys::F, false, 0.0f);
+	Map(IA_ShiftNeutral, EKeys::N, false, 0.0f);
+	Map(IA_ShiftRev, EKeys::B, false, 0.0f);
+	Map(IA_Lanyard, EKeys::K, false, 0.0f);
 
 	// Gamepad (Xbox / PlayStation)
 	Map(IA_ThrottleAnalog, EKeys::Gamepad_RightTriggerAxis, false, 0.05f);
@@ -662,6 +1068,13 @@ void ABoatPawn::BuildInput()
 	Map(IA_NextBoat, EKeys::Gamepad_RightShoulder, false, 0.0f);
 	Map(IA_PrevBoat, EKeys::Gamepad_LeftShoulder, false, 0.0f);
 	Map(IA_ResetBoat, EKeys::Gamepad_Special_Left, false, 0.0f);
+	Map(IA_Key, EKeys::Gamepad_DPad_Right, false, 0.0f);
+	Map(IA_Trim, EKeys::Gamepad_DPad_Up, false, 0.0f);
+	Map(IA_Trim, EKeys::Gamepad_DPad_Down, true, 0.0f);
+	Map(IA_ShiftFwd, EKeys::Gamepad_FaceButton_Bottom, false, 0.0f);
+	Map(IA_ShiftNeutral, EKeys::Gamepad_FaceButton_Left, false, 0.0f);
+	Map(IA_ShiftRev, EKeys::Gamepad_FaceButton_Right, false, 0.0f);
+	Map(IA_Lanyard, EKeys::Gamepad_DPad_Left, false, 0.0f);
 
 	// Steering wheel + pedals (Windows Raw Input plugin)
 	Map(IA_SteerAnalog, FKey(WheelSteerAxis), bInvertWheelSteering, 0.0f);
@@ -672,6 +1085,10 @@ void ABoatPawn::BuildInput()
 	Map(IA_ResetBoat, FKey(WheelResetButton), false, 0.0f);
 	Map(IA_PrevBoat, FKey(WheelPrevBoatButton), false, 0.0f);
 	Map(IA_NextBoat, FKey(WheelNextBoatButton), false, 0.0f);
+	Map(IA_Key, FKey(WheelKeyButton), false, 0.0f);
+	Map(IA_Trim, FKey(WheelTrimUpButton), false, 0.0f);
+	Map(IA_Trim, FKey(WheelTrimDownButton), true, 0.0f);
+	Map(IA_Lanyard, FKey(WheelLanyardButton), false, 0.0f);
 }
 
 void ABoatPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -725,6 +1142,80 @@ void ABoatPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	EIC->BindAction(IA_NextBoat, ETriggerEvent::Started, this, &ABoatPawn::OnNextBoat);
 	EIC->BindAction(IA_PrevBoat, ETriggerEvent::Started, this, &ABoatPawn::OnPrevBoat);
 	EIC->BindAction(IA_ResetBoat, ETriggerEvent::Started, this, &ABoatPawn::OnResetBoat);
+	EIC->BindAction(IA_Key, ETriggerEvent::Started, this, &ABoatPawn::OnKeyPressed);
+	EIC->BindAction(IA_Key, ETriggerEvent::Completed, this, &ABoatPawn::OnKeyReleased);
+	EIC->BindAction(IA_Trim, ETriggerEvent::Triggered, this, &ABoatPawn::OnTrim);
+	EIC->BindAction(IA_Trim, ETriggerEvent::Completed, this, &ABoatPawn::OnTrimDone);
+	EIC->BindAction(IA_ShiftFwd, ETriggerEvent::Started, this, &ABoatPawn::OnShiftForward);
+	EIC->BindAction(IA_ShiftNeutral, ETriggerEvent::Started, this, &ABoatPawn::OnShiftNeutral);
+	EIC->BindAction(IA_ShiftRev, ETriggerEvent::Started, this, &ABoatPawn::OnShiftReverse);
+	EIC->BindAction(IA_Lanyard, ETriggerEvent::Started, this, &ABoatPawn::OnLanyard);
+}
+
+void ABoatPawn::OnKeyPressed(const FInputActionValue& V)
+{
+	bKeyHeld = true;
+	KeyHeldTime = 0.0f;
+	bKeyCranked = false;
+}
+
+void ABoatPawn::OnKeyReleased(const FInputActionValue& V)
+{
+	bKeyHeld = false;
+	if (bKeyCranked)
+	{
+		// Let go of START: the key springs back to ON (cranking stops if it hasn't caught).
+		if (EngineState == EEngineState::Cranking)
+		{
+			SetEngineState(EEngineState::KeyOn);
+		}
+		return;
+	}
+	// A tap turns the key: OFF -> ON (chime), ON -> OFF, RUNNING -> OFF (engine stops).
+	switch (EngineState)
+	{
+	case EEngineState::Off: SetEngineState(EEngineState::KeyOn); ShowHelmMessage(TEXT("Key ON - hold I (D-pad right) to start")); break;
+	case EEngineState::KeyOn: SetEngineState(EEngineState::Off); break;
+	case EEngineState::Running: SetEngineState(EEngineState::Off); break;
+	case EEngineState::Cranking: SetEngineState(EEngineState::KeyOn); break;
+	}
+}
+
+void ABoatPawn::OnTrim(const FInputActionValue& V) { TrimInput = FMath::Clamp(V.Get<float>(), -1.0f, 1.0f); }
+void ABoatPawn::OnTrimDone(const FInputActionValue& V) { TrimInput = 0.0f; }
+void ABoatPawn::OnShiftForward(const FInputActionValue& V) { RequestGear(1); }
+void ABoatPawn::OnShiftNeutral(const FInputActionValue& V) { RequestGear(0); }
+void ABoatPawn::OnShiftReverse(const FInputActionValue& V) { RequestGear(-1); }
+
+void ABoatPawn::RequestGear(int32 Gear)
+{
+	if (bManualGears)
+	{
+		RequestedGear = Gear;
+		return;
+	}
+	// Single lever: the buttons move the lever to the in-gear idle detent (or neutral).
+	Throttle = Gear > 0 ? 0.15f : (Gear < 0 ? -0.15f : 0.0f);
+	KeyThrottleInput = 0.0f;
+}
+
+void ABoatPawn::OnLanyard(const FInputActionValue& V)
+{
+	bLanyardOn = !bLanyardOn;
+	PlayOneShot(SndLanyard, 0.8f);
+	if (!bLanyardOn)
+	{
+		ShowHelmMessage(TEXT("Kill switch pulled - engine stopped. K / D-pad left to clip it back on"));
+		if (EngineState == EEngineState::Running || EngineState == EEngineState::Cranking)
+		{
+			SetEngineState(EEngineState::KeyOn); // ignition killed; the key is still ON
+		}
+	}
+	else
+	{
+		ShowHelmMessage(TEXT("Lanyard attached"));
+	}
+	SendHelm();
 }
 
 void ABoatPawn::OnThrottleKeys(const FInputActionValue& V) { KeyThrottleInput = V.Get<float>(); }
@@ -831,6 +1322,7 @@ void ABoatPawn::RequestSwitchBoat(int32 Direction)
 void ABoatPawn::OnResetBoat(const FInputActionValue& V)
 {
 	Throttle = 0.0f;
+	Power = 0.0f;
 	EngineLoad = 0.0f;
 	if (HasAuthority())
 	{
@@ -845,8 +1337,9 @@ void ABoatPawn::OnResetBoat(const FInputActionValue& V)
 void ABoatPawn::DoResetBoat()
 {
 	Throttle = 0.0f;
+	Power = 0.0f;
 	EngineLoad = 0.0f;
-	RepThrottle = 0.0f;
+	RepPower = 0.0f;
 	RepSteer = 0.0f;
 	SnapToWater();
 }
@@ -860,14 +1353,36 @@ void ABoatPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 	DOREPLIFETIME(ABoatPawn, Loadout);
 	DOREPLIFETIME(ABoatPawn, bCollidesWithBoats);
 	// The owner already knows its own controls.
-	DOREPLIFETIME_CONDITION(ABoatPawn, RepThrottle, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ABoatPawn, RepPower, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(ABoatPawn, RepSteer, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ABoatPawn, EngineState, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ABoatPawn, EngagedGear, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ABoatPawn, TrimPos, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ABoatPawn, bLanyardOn, COND_SkipOwner);
 }
 
-void ABoatPawn::ServerSendControls_Implementation(float InThrottle, float InSteer)
+void ABoatPawn::ServerSendControls_Implementation(float InPower, float InSteer, float InTrimPos)
 {
-	RepThrottle = FMath::Clamp(InThrottle, -1.0f, 1.0f);
+	RepPower = FMath::Clamp(InPower, 0.0f, 1.0f);
 	RepSteer = FMath::Clamp(InSteer, -1.0f, 1.0f);
+	TrimPos = FMath::Clamp(InTrimPos, 0.0f, TiltMax);
+}
+
+void ABoatPawn::ServerSetHelm_Implementation(EEngineState InState, int8 InGear, bool bInLanyard)
+{
+	const EEngineState OldState = EngineState;
+	const int32 OldGear = EngagedGear;
+	EngineState = InState;
+	EngagedGear = static_cast<int8>(FMath::Clamp<int32>(InGear, -1, 1));
+	bLanyardOn = bInLanyard;
+	OnHelmChanged(OldState, OldGear); // the host hears the client's boat too
+}
+
+void ABoatPawn::OnRep_Helm()
+{
+	OnHelmChanged(PrevRepState, PrevRepGear);
+	PrevRepState = EngineState;
+	PrevRepGear = EngagedGear;
 }
 
 void ABoatPawn::ServerResetBoat_Implementation() { DoResetBoat(); }
@@ -1016,7 +1531,7 @@ void ABoatPawn::UpdateProps(float Dt)
 		return;
 	}
 	// Forward gear: right-hand rotation; reverse: the other way; neutral: stopped (dog clutch disengaged).
-	const float Gear = Throttle > 0.02f ? 1.0f : (Throttle < -0.02f ? -1.0f : 0.0f);
+	const float Gear = EngineState == EEngineState::Running ? static_cast<float>(EngagedGear) : 0.0f;
 	// Spin as fast as the eye can follow; real prop rpm would just alias on screen.
 	const float ShownRPM = FMath::Min(GetPropRPM(), 420.0f);
 	PropAngle = FMath::Fmod(PropAngle + Gear * ShownRPM / 60.0f * 360.0f * Dt, 360.0f);
@@ -1112,6 +1627,12 @@ void ABoatPawn::ApplyPlayerOptions(const FBlueCoastPlayerOptions& Options)
 	FovOffset = FMath::Clamp(Options.FieldOfView, 60.0f, 110.0f) - 80.0f;
 	bInvertWheelPedals = Options.bInvertWheelPedals;
 	bWheelPedalFullRange = Options.bWheelPedalFullRange;
+	if (bManualGears != Options.bManualGears)
+	{
+		bManualGears = Options.bManualGears;
+		Throttle = 0.0f;
+		RequestedGear = 0;
+	}
 	if (bInvertWheelSteering != Options.bInvertWheelSteering)
 	{
 		bInvertWheelSteering = Options.bInvertWheelSteering;

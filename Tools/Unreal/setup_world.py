@@ -69,25 +69,29 @@ if ppv:
 
 spawn(unreal.load_class(None, "/Script/BlueCoast.BlueCoastLocations"), "World Locations (ports, beaches, slipways)")
 
-# Engine sound loop (the boat plays it, pitch follows rpm)
+# Sounds: engine loop + helm effects (key, starter, trim pump, gears). Files named *Loop* repeat.
 import os
-wav = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Audio", "Source", "Engine_Loop.wav")
-if unreal.EditorAssetLibrary.does_asset_exist("/Game/Audio/Engine_Loop"):
-    log.append("kept existing engine sound")
-elif os.path.exists(wav):
+import glob
+audio_src = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Audio", "Source")
+sounds_added = 0
+for wav in sorted(glob.glob(os.path.join(audio_src, "*.wav"))):
+    name = os.path.splitext(os.path.basename(wav))[0]
+    if unreal.EditorAssetLibrary.does_asset_exist("/Game/Audio/" + name):
+        continue
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", wav)
     task.set_editor_property("destination_path", "/Game/Audio")
+    task.set_editor_property("destination_name", name)
     task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
     task.set_editor_property("save", True)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-    snd = unreal.load_asset("/Game/Audio/Engine_Loop")
+    snd = unreal.load_asset("/Game/Audio/" + name)
     if snd:
-        try_set(snd, "looping", True)
+        try_set(snd, "looping", "Loop" in name)
         unreal.EditorAssetLibrary.save_loaded_asset(snd)
-        log.append("imported engine sound")
-else:
-    log.append("engine sound WAV not found: " + wav)
+        sounds_added += 1
+log.append(f"imported {sounds_added} sounds (engine + key, starter, trim pump, gears)" if sounds_added else "sounds already imported")
 
 # Master paint material: hull gelcoat colour, accent, antifouling and prop finishes all use it (Color/Metallic/Roughness).
 if unreal.EditorAssetLibrary.does_asset_exist("/Game/Boats/M_BlueCoastPaint"):
@@ -115,7 +119,6 @@ else:
         log.append(f"could not create paint material: {e}")
 
 # Boat models (built by Tools/BoatFactory/export_game_boats.py)
-import glob
 content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
 jobs = [(f, "/Game/Boats") for f in sorted(glob.glob(os.path.join(content, "Boats", "Source", "SM_*.fbx")))]
 jobs += [(f, "/Game/Boats/Props") for f in sorted(glob.glob(os.path.join(content, "Boats", "Props", "Source", "SM_*.fbx")))]

@@ -8,6 +8,10 @@
 #include "Net/UnrealNetwork.h"
 #include "WaterBodyActor.h"
 #include "WaterWaves.h"
+#include "GerstnerWaterWaves.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/SkyLight.h"
 
 ABlueCoastGameState::ABlueCoastGameState()
 {
@@ -90,6 +94,124 @@ void ABlueCoastGameState::ApplySun()
 	}
 }
 
+void ABlueCoastGameState::ApplyWeatherLight()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	// Cloud cover dims and softens the sun; the sky light carries more of the (grey) light.
+	float SunScale = 1.0f, SkyScale = 1.0f;
+	switch (Env.Weather)
+	{
+	case EWeatherPreset::Clear:       SunScale = 1.0f;  SkyScale = 1.0f;  break;
+	case EWeatherPreset::FairCumulus: SunScale = 0.9f;  SkyScale = 1.0f;  break;
+	case EWeatherPreset::Overcast:    SunScale = 0.25f; SkyScale = 0.85f; break;
+	case EWeatherPreset::Rain:        SunScale = 0.12f; SkyScale = 0.6f;  break;
+	case EWeatherPreset::Storm:       SunScale = 0.05f; SkyScale = 0.4f;  break;
+	case EWeatherPreset::Fog:         SunScale = 0.35f; SkyScale = 0.8f;  break;
+	}
+	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+	{
+		if (UDirectionalLightComponent* C = Cast<UDirectionalLightComponent>(It->GetLightComponent()))
+		{
+			if (BaseSunIntensity < 0.0f)
+			{
+				BaseSunIntensity = C->Intensity;
+			}
+			C->SetIntensity(BaseSunIntensity * SunScale);
+			C->SetLightSourceAngle(SunScale < 0.5f ? 5.0f : 0.53f); // diffuse sun behind cloud: soft shadows
+		}
+		break;
+	}
+	for (TActorIterator<ASkyLight> It(World); It; ++It)
+	{
+		if (USkyLightComponent* C = It->GetLightComponent())
+		{
+			if (BaseSkyIntensity < 0.0f)
+			{
+				BaseSkyIntensity = C->Intensity;
+			}
+			C->SetIntensity(BaseSkyIntensity * SkyScale);
+		}
+		break;
+	}
+}
+
+void ABlueCoastGameState::ApplySeaState()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	// Optional hand-made wave assets (DefaultGame.ini) win; otherwise generate a sea from wave height + wind.
+	if (SeaStateWaveAssets.Num() > 0 && SeaStateWaveAssets.Num() == SeaStateWaveHeights.Num())
+	{
+		int32 Best = 0;
+		for (int32 i = 1; i < SeaStateWaveHeights.Num(); ++i)
+		{
+			if (FMath::Abs(SeaStateWaveHeights[i] - Env.WaveHeightM) < FMath::Abs(SeaStateWaveHeights[Best] - Env.WaveHeightM))
+			{
+				Best = i;
+			}
+		}
+		if (Best != AppliedWaveIndex)
+		{
+			if (UWaterWavesBase* Waves = Cast<UWaterWavesBase>(SeaStateWaveAssets[Best].TryLoad()))
+			{
+				for (TActorIterator<AWaterBody> It(World); It; ++It)
+				{
+					if (It->GetWaterBodyType() == EWaterBodyType::Ocean)
+					{
+						It->SetWaterWaves(Waves);
+					}
+				}
+				AppliedWaveIndex = Best;
+			}
+		}
+		return;
+	}
+
+	const float Hs = FMath::Clamp(Env.WaveHeightM, 0.0f, 8.0f);
+	if (FMath::Abs(Hs - AppliedWaveHeight) < 0.01f && FMath::Abs(Env.WindFromDeg - AppliedWaveWindDeg) < 1.0f)
+	{
+		return;
+	}
+	AppliedWaveHeight = Hs;
+	AppliedWaveWindDeg = Env.WindFromDeg;
+
+	// Gerstner sea: a sum of 16 wave trains. Significant height Hs ~ 6.5 x the largest amplitude for this spread;
+	// the longest waves grow with the sea (~30 x Hs, wind sea), short ripples stay ~1.5 m. Low steepness = rolling,
+	// realistic swells instead of spiky "cartoon" waves. Units: cm.
+	UGerstnerWaterWaves* Waves = NewObject<UGerstnerWaterWaves>(this);
+	UGerstnerWaterWaveGeneratorSimple* Gen = NewObject<UGerstnerWaterWaveGeneratorSimple>(Waves);
+	Gen->NumWaves = 16;
+	Gen->Seed = 1234;
+	Gen->MinWavelength = 150.0f;
+	Gen->MaxWavelength = FMath::Max(Hs * 3000.0f, 800.0f);
+	Gen->WavelengthFalloff = 2.0f;
+	Gen->MaxAmplitude = FMath::Max(Hs * 100.0f / 6.5f, 0.5f);
+	Gen->MinAmplitude = FMath::Max(Gen->MaxAmplitude * 0.04f, 0.2f);
+	Gen->AmplitudeFalloff = 2.0f;
+	Gen->WindAngleDeg = Env.WindFromDeg + 180.0f; // waves run downwind
+	Gen->DirectionAngularSpreadDeg = 70.0f;
+	Gen->SmallWaveSteepness = 0.25f;
+	Gen->LargeWaveSteepness = Hs > 2.5f ? 0.2f : 0.12f;
+	Gen->SteepnessFalloff = 1.0f;
+	Waves->GerstnerWaveGenerator = Gen;
+	Waves->RecomputeWaves(false);
+	for (TActorIterator<AWaterBody> It(World); It; ++It)
+	{
+		if (It->GetWaterBodyType() == EWaterBodyType::Ocean)
+		{
+			It->SetWaterWaves(Waves);
+		}
+	}
+	GeneratedWaves = Waves;
+}
+
 void ABlueCoastGameState::ApplyEnvironmentToWorld()
 {
 	UWorld* World = GetWorld();
@@ -116,32 +238,8 @@ void ABlueCoastGameState::ApplyEnvironmentToWorld()
 		}
 	}
 
-	// Sea state: pick the wave asset whose height is closest to the requested significant wave height.
-	if (SeaStateWaveAssets.Num() > 0 && SeaStateWaveAssets.Num() == SeaStateWaveHeights.Num())
-	{
-		int32 Best = 0;
-		for (int32 i = 1; i < SeaStateWaveHeights.Num(); ++i)
-		{
-			if (FMath::Abs(SeaStateWaveHeights[i] - Env.WaveHeightM) < FMath::Abs(SeaStateWaveHeights[Best] - Env.WaveHeightM))
-			{
-				Best = i;
-			}
-		}
-		if (Best != AppliedWaveIndex)
-		{
-			if (UWaterWavesBase* Waves = Cast<UWaterWavesBase>(SeaStateWaveAssets[Best].TryLoad()))
-			{
-				for (TActorIterator<AWaterBody> It(World); It; ++It)
-				{
-					if (It->GetWaterBodyType() == EWaterBodyType::Ocean)
-					{
-						It->SetWaterWaves(Waves);
-					}
-				}
-				AppliedWaveIndex = Best;
-			}
-		}
-	}
+	ApplyWeatherLight();
+	ApplySeaState();
 }
 
 FVector ABlueCoastGameState::GetWindAt(const FVector& WorldLocation) const
