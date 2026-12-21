@@ -55,12 +55,12 @@ ABlueCoastShowroom::ABlueCoastShowroom()
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	PP.bOverride_AutoExposureMinBrightness = true;
 	PP.bOverride_AutoExposureMaxBrightness = true;
-	PP.AutoExposureMinBrightness = 4.0f; // EV100 (UE5 extended luminance range)
-	PP.AutoExposureMaxBrightness = 4.0f;
+	PP.AutoExposureMinBrightness = 5.0f; // EV100 (UE5 extended luminance range)
+	PP.AutoExposureMaxBrightness = 5.0f;
 	PP.bOverride_AutoExposureBias = true;
 	PP.AutoExposureBias = 0.0f;
 	PP.bOverride_BloomIntensity = true;
-	PP.BloomIntensity = 0.15f;
+	PP.BloomIntensity = 0.05f;
 	PP.bOverride_VignetteIntensity = true;
 	PP.VignetteIntensity = 0.45f;
 	Camera->PostProcessBlendWeight = 1.0f;
@@ -79,6 +79,8 @@ UStaticMeshComponent* ABlueCoastShowroom::AddSlab(const FName& Name, const FVect
 	{
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BaseMaterial, this);
 		M->SetVectorParameterValue(TEXT("Color"), Color);
+		M->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+		M->SetScalarParameterValue(TEXT("Roughness"), 0.55f);
 		C->SetMaterial(0, M);
 	}
 	Slabs.Add(C);
@@ -88,6 +90,10 @@ UStaticMeshComponent* ABlueCoastShowroom::AddSlab(const FName& Name, const FVect
 void ABlueCoastShowroom::BeginPlay()
 {
 	Super::BeginPlay();
+	if (UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastPaint.M_BlueCoastPaint")))
+	{
+		BaseMaterial = Paint;
+	}
 
 	if (CubeMesh)
 	{
@@ -105,17 +111,19 @@ void ABlueCoastShowroom::BeginPlay()
 	if (BaseMaterial)
 	{
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BaseMaterial, this);
-		M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.05f, 0.055f, 0.06f));
+		M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.03f, 0.033f, 0.037f));
+		M->SetScalarParameterValue(TEXT("Metallic"), 0.0f);
+		M->SetScalarParameterValue(TEXT("Roughness"), 0.35f);
 		Turntable->SetMaterial(0, M);
 	}
 
 	// Studio lighting: key, rim and two side spots aimed at the turntable, plus a soft fill.
 	struct FSpot { FVector Pos; float Candela; FLinearColor Color; };
 	const FSpot SpotDefs[] = {
-		{FVector(-900.0f, -900.0f, 1250.0f), 2600.0f, FLinearColor(1.0f, 0.97f, 0.92f)},
-		{FVector(900.0f, 800.0f, 1250.0f), 1800.0f, FLinearColor(0.85f, 0.92f, 1.0f)},
-		{FVector(0.0f, 1300.0f, 900.0f), 900.0f, FLinearColor(1.0f, 1.0f, 1.0f)},
-		{FVector(0.0f, -1300.0f, 900.0f), 900.0f, FLinearColor(1.0f, 1.0f, 1.0f)},
+		{FVector(-900.0f, -900.0f, 1250.0f), 1500.0f, FLinearColor(1.0f, 0.97f, 0.92f)},
+		{FVector(900.0f, 800.0f, 1250.0f), 1000.0f, FLinearColor(0.85f, 0.92f, 1.0f)},
+		{FVector(0.0f, 1300.0f, 900.0f), 450.0f, FLinearColor(1.0f, 1.0f, 1.0f)},
+		{FVector(0.0f, -1300.0f, 900.0f), 450.0f, FLinearColor(1.0f, 1.0f, 1.0f)},
 	};
 	int32 Idx = 0;
 	for (const FSpot& D : SpotDefs)
@@ -137,7 +145,7 @@ void ABlueCoastShowroom::BeginPlay()
 	Fill->SetupAttachment(Root);
 	Fill->SetRelativeLocation(FVector(-600.0f, 0.0f, 600.0f));
 	Fill->SetIntensityUnits(ELightUnits::Candelas);
-	Fill->SetIntensity(250.0f);
+	Fill->SetIntensity(90.0f);
 	Fill->SetAttenuationRadius(5000.0f);
 	Fill->SetCastShadows(false);
 	Fill->RegisterComponent();

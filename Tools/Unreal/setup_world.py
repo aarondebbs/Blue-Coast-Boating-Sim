@@ -10,6 +10,13 @@ level = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 existing = actors.get_all_level_actors()
 log = []
 
+try:
+    _playing = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world() is not None
+except Exception:
+    _playing = False
+if _playing:
+    raise SystemExit("Blue Coast setup: STOP PLAY first (press Esc or the red Stop button), then run this script again.")
+
 
 def have(cls):
     # cls is either a Python wrapper type (unreal.SkyLight) or an unreal.Class loaded by path (our C++ classes)
@@ -26,6 +33,9 @@ def spawn(cls, label, loc=(0, 0, 0), rot=(0, 0, 0)):
         log.append(f"kept existing {label}")
         return None
     a = actors.spawn_actor_from_class(cls, unreal.Vector(*loc), unreal.Rotator(*rot))
+    if a is None:
+        log.append(f"could not add {label} (is the editor in Play mode? press Stop and run again)")
+        return None
     a.set_actor_label(label)
     log.append(f"added {label}")
     return a
@@ -188,11 +198,22 @@ make_fx_material("M_SprayFoam", build_foam)
 content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
 jobs = [(f, "/Game/Boats") for f in sorted(glob.glob(os.path.join(content, "Boats", "Source", "SM_*.fbx")))]
 jobs += [(f, "/Game/Boats/Props") for f in sorted(glob.glob(os.path.join(content, "Boats", "Props", "Source", "SM_*.fbx")))]
+jobs += [(f, "/Game/Boats/Outboards") for f in sorted(glob.glob(os.path.join(content, "Boats", "Outboards", "Source", "SM_*.fbx")))]
+# Re-import a model when its FBX changed since the last run (e.g. after git pull brings new boat models).
+import json
+stamp_path = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "BlueCoastImports.json")
+try:
+    stamps = json.load(open(stamp_path))
+except Exception:
+    stamps = {}
 imported = 0
 for fbx, dest in jobs:
     name = os.path.splitext(os.path.basename(fbx))[0]
-    if unreal.EditorAssetLibrary.does_asset_exist(dest + "/" + name):
+    key = dest + "/" + name
+    size = os.path.getsize(fbx)
+    if unreal.EditorAssetLibrary.does_asset_exist(key) and stamps.get(key) == size:
         continue
+    stamps[key] = size
     opts = unreal.FbxImportUI()
     opts.set_editor_property("import_mesh", True)
     opts.set_editor_property("import_as_skeletal", False)
@@ -213,6 +234,10 @@ for fbx, dest in jobs:
     task.set_editor_property("options", opts)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     imported += 1
+try:
+    json.dump(stamps, open(stamp_path, "w"), indent=1)
+except Exception:
+    pass
 log.append(f"imported {imported} boat and prop models" if imported else "boat and prop models already imported (or none found)")
 
 has_ocean = any(a.get_class().get_name() == "WaterBodyOcean" for a in existing)

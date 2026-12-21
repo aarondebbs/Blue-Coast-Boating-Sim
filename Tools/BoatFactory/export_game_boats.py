@@ -44,10 +44,67 @@ def export_props(folder):
                                      apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE",
                                      add_leaf_bones=False)
             print("prop", tag, flush=True)
+# Outboards are separate models so the game can show the engine count, trim and tilt, and jack plate height.
+# One model per brand and power class; origin = trim/tilt pivot on the transom bracket, SOCKET_Prop at the hub.
+OB_CLASSES = [("S", 6), ("M", 25), ("L", 60), ("XL", 115), ("XXL", 200), ("V8", 300), ("V12", 450)]
+
+
+def ob_shape(brand, cls):
+    import drives
+    base = drives.BRANDS[brand]["shape"]
+    if cls in ("V8", "V12"):
+        return "tall"                         # modern big-block hoods
+    if brand == "Apex" and cls in ("S", "M", "L", "XL"):
+        return "boxy"                         # classic two-stroke boxes
+    return base
+
+
+def export_outboards(folder):
+    import drives
+    os.makedirs(folder, exist_ok=True)
+    for brand in drives.BRANDS:
+        for cls, hp in OB_CLASSES:
+            R.reset_scene()
+            mats = boats.make_materials(brand=brand)
+            bm = dict(paint=mats["engine"], stainless=mats["stainless"], prop=mats["prop"])
+            root = drives.outboard("OB", brand, hp, bm, (14, 19, 3, 1), os.path.join(folder, "decals"),
+                                   shaft_len=0.508 if hp <= 25 else (0.635 if hp < 200 else 0.762), shape=ob_shape(brand, cls))
+            prop = bpy.data.objects["OB_Prop"]
+            bpy.context.view_layer.update()
+            hub = prop.matrix_world.translation.copy()
+            for ch in list(prop.children_recursive):
+                bpy.data.objects.remove(ch, do_unlink=True)
+            bpy.data.objects.remove(prop, do_unlink=True)
+            kids = [o for o in root.children_recursive if o.type in ("MESH", "CURVE")]
+            bpy.ops.object.select_all(action="DESELECT")
+            for o in kids:
+                o.select_set(True)
+            bpy.context.view_layer.objects.active = kids[0]
+            bpy.ops.object.convert(target="MESH")
+            bpy.ops.object.join()
+            ob = bpy.context.active_object
+            bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+            tag = f"SM_OB_{brand}_{cls}"
+            ob.name = tag
+            e = bpy.data.objects.new("SOCKET_Prop", None)
+            bpy.context.scene.collection.objects.link(e)
+            e.location = hub
+            e.parent = ob
+            e.select_set(True)
+            ob.select_set(True)
+            bpy.ops.export_scene.fbx(filepath=os.path.join(folder, tag + ".fbx"), use_selection=True, apply_unit_scale=True,
+                                     apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE",
+                                     path_mode="COPY", embed_textures=True, add_leaf_bones=False)
+            print("outboard", tag, flush=True)
+
+
 want = set(sys.argv[2:])
 os.makedirs(out, exist_ok=True)
 if not want or "props" in want:
     export_props(os.path.join(out, "..", "Props", "Source"))
+if not want or "outboards" in want:
+    export_outboards(os.path.join(out, "..", "Outboards", "Source"))
 rows = ROW.findall(CPP)
 assert rows, "could not read BoatCatalog.cpp"
 for bid, name, cat, L, B, H, mass, hp, n in rows:
@@ -75,8 +132,16 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
                    key=lambda o: o.matrix_world.translation.y)
     for i, pr in enumerate(props):
         sockets.append((f"SOCKET_Prop{i}", pr.matrix_world.translation.copy()))
-        for ch in list(pr.children_recursive):
+    # Engines: the game fits the chosen outboards (count, model, trim, jack plate) at these mount points.
+    roots = sorted([o for o in bpy.context.scene.objects if o.type == "EMPTY" and re.fullmatch(r"Outboard\d+", o.name)],
+                   key=lambda o: o.matrix_world.translation.y)
+    if roots:
+        mid = roots[len(roots) // 2].matrix_world.translation
+        sockets.append(("SOCKET_Engine", mathutils.Vector((mid.x, 0.0, mid.z))))
+    for r in roots:
+        for ch in list(r.children_recursive):
             bpy.data.objects.remove(ch, do_unlink=True)
+        bpy.data.objects.remove(r, do_unlink=True)
     # Driver's eye: standing at the helm, 0.55 m behind the wheel, eyes ~0.45 m above the wheel rim.
     wheel = bpy.data.objects.get("Wheel")
     if wheel:

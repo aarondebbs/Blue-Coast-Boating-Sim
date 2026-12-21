@@ -5,6 +5,9 @@
 #include "BlueCoastGameState.h"
 #include "BoatPawn.h"
 #include "BlueCoastShowroom.h"
+#include "Components/AudioComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -103,6 +106,24 @@ void ABlueCoastPlayerController::ShowMainMenu()
 	TWeakObjectPtr<UBlueCoastGameInstance> GI = GetGameInstance<UBlueCoastGameInstance>();
 	OpenWidget(SNew(SBlueCoastMainMenu).GameInstance(GI).Controller(this), false);
 	EnterShowroom();
+	if (!IsLocalController())
+	{
+		return;
+	}
+	if (!MenuMusic)
+	{
+		if (USoundBase* Music = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/Music_MenuLoop.Music_MenuLoop")))
+		{
+			MenuMusic = UGameplayStatics::CreateSound2D(this, Music, 1.0f, 1.0f, 0.0f, nullptr, true, false);
+		}
+	}
+	if (MenuMusic)
+	{
+		// OpenWidget above started a fade-out of any previous menu music: start it again cleanly.
+		const float Master = GI.IsValid() ? GI->GetOptions().MasterVolume : 1.0f;
+		MenuMusic->SetVolumeMultiplier(0.5f * Master);
+		MenuMusic->FadeIn(2.5f, 1.0f);
+	}
 }
 
 void ABlueCoastPlayerController::EnterShowroom()
@@ -172,6 +193,10 @@ void ABlueCoastPlayerController::OpenMap()
 
 void ABlueCoastPlayerController::CloseMenus()
 {
+	if (MenuMusic && MenuMusic->IsPlaying())
+	{
+		MenuMusic->FadeOut(1.5f, 0.0f);
+	}
 	if (MenuContainer.IsValid())
 	{
 		if (UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)

@@ -1,4 +1,5 @@
 #include "BoatPawn.h"
+#include "EngineCatalog.h"
 #include "BoatSprayComponent.h"
 
 #include "BlueCoastGameMode.h"
@@ -888,7 +889,10 @@ void ABoatPawn::ApplyThrust()
 	const float SpeedFrac = FMath::Clamp(Vx / TopSpeedMps, 0.0f, 1.0f);
 	// low speed: static thrust scaled by the prop's grip (diameter, blades, cup); high speed: blade efficiency
 	// (top-end efficiency and lugging are already in Spec.TopSpeedKnots, which sizes MaxThrustN and the drag)
-	const float SpeedBoost = FMath::Lerp(1.6f * Tuning.Grip, 1.0f, SpeedFrac);
+	// Propeller thrust is power-limited (P x efficiency / V): at low speed it is several times the thrust at top speed,
+	// capped by what the prop can grip (static/bollard thrust). This is what pulls a hull over the planing hump.
+	const float SpeedBoost = FMath::Min(2.4f * Tuning.Grip, TopSpeedMps / FMath::Max(Vx, TopSpeedMps * 0.05f));
+	(void)SpeedFrac;
 	const float Gear = EngagedGear > 0 ? 1.0f : -0.45f;
 	const float Ventilation = bPropInWater ? 1.0f : Tuning.VentilationGrip;
 	// The prop can't push the boat faster than it screws through the water (prop rpm x pitch, minus slip).
@@ -1470,9 +1474,61 @@ void ABoatPawn::BuildProps()
 		}
 	}
 	PropComps.Reset();
+	for (UStaticMeshComponent* E : EngineComps)
+	{
+		if (E)
+		{
+			E->DestroyComponent();
+		}
+	}
+	EngineComps.Reset();
 	if (Spec.bJetDrive)
 	{
 		return; // jet boats have an impeller inside the hull, nothing to see
+	}
+
+	// Separate outboards: fitted at the hull's engine mount, one per engine, sized by power and styled by brand.
+	const bool bOutboard = Tuning.EngineModel == INDEX_NONE || EngineCatalog::Get(Tuning.EngineModel).Kind == EEngineKind::Outboard;
+	if (bOutboard && Hull->DoesSocketExist(TEXT("SOCKET_Engine")))
+	{
+		const float Hp = FMath::Max(Tuning.HpEach, 2.5f);
+		const TCHAR* Cls = Hp <= 10.0f ? TEXT("S") : Hp <= 40.0f ? TEXT("M") : Hp <= 90.0f ? TEXT("L") : Hp <= 160.0f ? TEXT("XL")
+			: Hp <= 250.0f ? TEXT("XXL") : Hp <= 375.0f ? TEXT("V8") : TEXT("V12");
+		// shaft length used for each class by Tools/BoatFactory/export_game_boats.py (pivot to anti-ventilation plate - 5 cm)
+		const float ShaftCm = Hp <= 40.0f ? 50.8f : Hp < 200.0f ? 63.5f : 76.2f;
+		FString Brand = Tuning.EngineModel != INDEX_NONE ? FString(EngineCatalog::Get(Tuning.EngineModel).Brand) : FString(TEXT("Tidewell"));
+		Brand.ReplaceInline(TEXT(" "), TEXT(""));
+		auto LoadOb = [Cls](const FString& B) -> UStaticMesh*
+		{
+			const FString Name = FString::Printf(TEXT("SM_OB_%s_%s"), *B, Cls);
+			return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Outboards/%s.%s"), *Name, *Name));
+		};
+		UStaticMesh* ObMesh = LoadOb(Brand);
+		if (!ObMesh)
+		{
+			ObMesh = LoadOb(TEXT("Tidewell"));
+		}
+		if (ObMesh)
+		{
+			const FVector Mount = Hull->GetSocketTransform(TEXT("SOCKET_Engine"), RTS_Actor).GetLocation();
+			const float KeelZ = Hull->GetRelativeLocation().Z;            // hull origin is the keel
+			const float Spacing = FMath::Min(78.0f, Spec.BeamM * 100.0f * Tuning.ScaleB * 0.72f / Tuning.Engines);
+			// jack plate: engines sit 20 cm further aft and are raised by the plate
+			const float Setback = Tuning.JackPlateIn > 0.0f ? 20.0f : 0.0f;
+			const float Z = KeelZ + ShaftCm + 5.0f + Tuning.JackPlateIn * 2.54f;
+			for (int32 e = 0; e < Tuning.Engines; ++e)
+			{
+				UStaticMeshComponent* E = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), TEXT("Outboard")));
+				E->SetupAttachment(Body);
+				E->SetStaticMesh(ObMesh);
+				E->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				E->SetGenerateOverlapEvents(false);
+				E->SetRelativeLocation(FVector(Mount.X - Setback, (e - (Tuning.Engines - 1) * 0.5f) * Spacing, Z));
+				E->RegisterComponent();
+				EngineComps.Add(E);
+			}
+			UpdateEngines();
+		}
 	}
 	auto LoadProp = [](int32 Blades, bool bCup) -> UStaticMesh*
 	{
@@ -1544,6 +1600,26 @@ void ABoatPawn::BuildProps()
 		PropComps.Add(P);
 	};
 	PropsPerEngine = (Tuning.bPair && RearMesh) ? 2 : 1;
+	if (EngineComps.Num() > 0)
+	{
+		// props ride on the separate outboards, so they trim, tilt and steer with them
+		for (UStaticMeshComponent* E : EngineComps)
+		{
+			const int32 First = PropComps.Num();
+			AddProp(PropMesh, FVector::ZeroVector, PropScale);
+			if (PropsPerEngine == 2)
+			{
+				AddProp(RearMesh, FVector(-16.0f * PropScale, 0.0f, 0.0f), PropScale * 0.94f);
+			}
+			for (int32 i = First; i < PropComps.Num(); ++i)
+			{
+				const FVector Rel = PropComps[i]->GetRelativeLocation();
+				PropComps[i]->AttachToComponent(E, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("SOCKET_Prop"));
+				PropComps[i]->SetRelativeLocation(Rel);
+			}
+		}
+		return;
+	}
 	for (int32 e = 0; e < Hubs.Num(); ++e)
 	{
 		const FVector Hub = Hubs[e] + FVector(0.0f, 0.0f, Lift);
@@ -1555,8 +1631,23 @@ void ABoatPawn::BuildProps()
 	}
 }
 
+void ABoatPawn::UpdateEngines()
+{
+	// Trim/tilt about the transom pivot (lower unit swings aft and up) and steer about the swivel.
+	const float Pitch = -GetTrimAngleDeg();
+	const float Yaw = -Steer * Spec.MaxSteerDeg;
+	for (UStaticMeshComponent* E : EngineComps)
+	{
+		if (E)
+		{
+			E->SetRelativeRotation(FRotator(Pitch, Yaw, 0.0f));
+		}
+	}
+}
+
 void ABoatPawn::UpdateProps(float Dt)
 {
+	UpdateEngines();
 	if (PropComps.Num() == 0)
 	{
 		return;

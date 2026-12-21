@@ -115,19 +115,22 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 	const bool bDriving = Boat->GetEngineState() == EEngineState::Running && Boat->GetGear() != 0;
 	const float Power = bDriving ? Boat->GetPower() : 0.0f;
 	const float SizeScale = FMath::Clamp(S.LengthM / 7.0f, 0.6f, 2.5f);
+	// Trim: 0 = in (bow down, more hull wet: spray further forward, wider wake), 1 = out (bow up, contact aft, narrow wake).
+	const float TrimOut = FMath::Clamp(Boat->GetTrimPos(), 0.0f, 1.0f);
+	const float TrimWet = FMath::Lerp(1.3f, 0.7f, TrimOut) ; // how much hull bites the water
 
 	// --- bow spray: where the hull meets the water. It moves aft once the boat is on plane.
 	{
-		const float ContactX = Len * (0.32f - 0.28f * Plane);
+		const float ContactX = Len * (0.32f - 0.28f * Plane - 0.12f * Plane * (TrimOut - 0.5f));
 		const FVector BowPt = Loc + Fwd * ContactX;
 		const float Wz = Boat->GetWaterHeightAt(BowPt);
-		const float Rate = FMath::Pow(FMath::Clamp((AbsSpeed - 1.5f) / 10.0f, 0.0f, 1.0f), 1.3f) * 320.0f * SizeScale;
+		const float Rate = FMath::Pow(FMath::Clamp((AbsSpeed - 1.5f) / 10.0f, 0.0f, 1.0f), 1.3f) * 320.0f * SizeScale * FMath::Lerp(1.0f, TrimWet, Plane);
 		EmitRate(BowAccum, Rate, Dt, [&]()
 		{
 			const float Side = FMath::RandBool() ? 1.0f : -1.0f;
 			const FVector Pos = BowPt + Right * Side * Beam * FMath::FRandRange(0.38f, 0.5f) + Fwd * FMath::FRandRange(-0.08f, 0.08f) * Len;
 			const FVector V = Vel * 0.55f
-				+ Right * Side * FMath::FRandRange(120.0f, 220.0f + AbsSpeed * 22.0f)
+				+ Right * Side * FMath::FRandRange(120.0f, 220.0f + AbsSpeed * 22.0f * TrimWet)
 				+ Up * FMath::FRandRange(80.0f, 140.0f + AbsSpeed * 14.0f * (1.0f - 0.5f * Plane));
 			Emit(FVector(Pos.X, Pos.Y, Wz + 5.0f), V, FMath::FRandRange(0.12f, 0.28f) * SizeScale * (0.7f + 0.6f * Plane), FMath::FRandRange(0.6f, 1.2f), false, Wz);
 		});
@@ -179,9 +182,9 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 		EmitRate(FoamAccum, Rate, Dt, [&]()
 		{
 			const float Lane = FMath::RandRange(-1, 1);
-			const FVector Pos = Stern + Right * Lane * Beam * 0.42f + Fwd * FMath::FRandRange(-0.05f, 0.1f) * Len;
+			const FVector Pos = Stern + Right * Lane * Beam * 0.42f * FMath::Lerp(1.0f, TrimWet, Plane) + Fwd * FMath::FRandRange(-0.05f, 0.1f) * Len;
 			const float Size = Beam / 100.0f * FMath::FRandRange(0.35f, 0.6f) * (Lane == 0 ? (0.6f + Power) : 1.0f);
-			Emit(FVector(Pos.X, Pos.Y, SternWz), Right * Lane * FMath::FRandRange(20.0f, 60.0f), Size, FMath::FRandRange(5.0f, 9.0f) * (0.6f + 0.4f * Plane), true, SternWz);
+			Emit(FVector(Pos.X, Pos.Y, SternWz), Right * Lane * FMath::FRandRange(20.0f, 60.0f) * TrimWet, Size, FMath::FRandRange(5.0f, 9.0f) * (0.6f + 0.4f * Plane), true, SternWz);
 		});
 	}
 

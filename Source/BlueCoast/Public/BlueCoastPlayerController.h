@@ -78,4 +78,6 @@ private:
 	bool bFullDash = false;
 	bool bShowHelp = false;
 	TWeakObjectPtr<class ABlueCoastShowroom> Showroom;
+	/** Chill music loop that plays under the main menu (Content/Audio/Source/Music_MenuLoop.wav). */
+	UPROPERTY(Transient) TObjectPtr<class UAudioComponent> MenuMusic;
 };

@@ -134,8 +134,13 @@ COWL_PROFILES = {
     "rounded":  [(0.0, 1.0, 1.0, 0.0), (0.3, 1.03, 1.04, -0.01), (0.62, 0.98, 0.97, -0.04), (0.84, 0.86, 0.84, -0.08), (0.95, 0.66, 0.62, -0.11), (1.0, 0.35, 0.3, -0.13)],
     "sculpted": [(0.0, 1.0, 1.0, 0.0), (0.2, 1.04, 1.05, 0.0), (0.5, 1.0, 0.98, -0.04), (0.75, 0.94, 0.9, -0.09), (0.92, 0.82, 0.76, -0.14), (1.0, 0.55, 0.45, -0.18)],
     "racing":   [(0.0, 1.0, 1.0, 0.0), (0.35, 0.98, 0.98, -0.04), (0.7, 0.88, 0.84, -0.12), (0.9, 0.72, 0.66, -0.2), (1.0, 0.45, 0.38, -0.26)],
+    # older two-stroke look: squared-off box with a flat lid and a sharp shoulder
+    "boxy":     [(0.0, 1.0, 1.0, 0.0), (0.15, 1.03, 1.04, 0.0), (0.8, 1.02, 1.02, -0.01), (0.94, 0.97, 0.96, -0.02), (1.0, 0.88, 0.86, -0.03)],
+    # modern big-block four-stroke: tall, narrow-waisted hood that leans aft
+    "tall":     [(0.0, 1.0, 1.0, 0.0), (0.18, 1.05, 1.06, 0.01), (0.45, 1.02, 1.0, -0.03), (0.7, 0.96, 0.9, -0.08), (0.88, 0.84, 0.74, -0.13), (1.0, 0.58, 0.46, -0.17)],
 }
-COWL_SIZE = {"classic": (0.66, 0.46, 0.66), "rounded": (0.68, 0.47, 0.62), "sculpted": (0.64, 0.45, 0.78), "racing": (0.74, 0.42, 0.52)}
+COWL_SIZE = {"classic": (0.66, 0.46, 0.66), "rounded": (0.68, 0.47, 0.62), "sculpted": (0.64, 0.45, 0.78), "racing": (0.74, 0.42, 0.52),
+             "boxy": (0.62, 0.44, 0.58), "tall": (0.7, 0.44, 0.92)}
 
 
 def _cowling_mesh(name, shape, scale, mat):
@@ -169,9 +174,11 @@ def _cowling_mesh(name, shape, scale, mat):
     return ob, (l, w, h)
 
 
-def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635):
-    """Outboard engine; origin at the transom mounting bolt line (top of bracket). Faces +X (bow)."""
-    cfg = BRANDS[brand]
+def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, shape=None):
+    """Outboard engine; origin at the transom mounting bolt line (top of bracket, the trim/tilt pivot). Faces +X (bow)."""
+    cfg = dict(BRANDS[brand])
+    if shape:
+        cfg["shape"] = shape
     s = max(0.8, min((hp / 300) ** 0.33, 1.35))
     root = _link(bpy.data.objects.new(name, None))
     paint = brand_mats["paint"]

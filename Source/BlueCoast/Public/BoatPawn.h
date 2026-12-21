@@ -315,6 +315,9 @@ private:
 	FBoatSpec Spec;
 	FBoatTuning Tuning;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> PropComps;
+	/** Separate outboard models (when the hull has a SOCKET_Engine): they trim, tilt and steer; props ride on them. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> EngineComps;
+	void UpdateEngines();
 	float PropAngle = 0.0f;
 	int32 PropsPerEngine = 1;
 	// first-person head motion
