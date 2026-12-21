@@ -590,77 +590,146 @@ def day_cruiser(L, B, H, mats, variant=None, **kw):
     return spec
 
 
-def sport_cruiser(L, B, H, mats, **kw):
-    spec = _hull("SportCruiser", L, B, H * 0.78, mats)
+SPORTS = {
+    "Cote33":    dict(vinyl="E9E2D3", insert="3A3A3C", coupe=True, arch=False),
+    "Marmara31": dict(vinyl="EDE6D6", insert="1E2B45", coupe=False, arch=True),
+    "Monaco29":  dict(vinyl="F2EEE6", insert="8C6B3E", coupe=False, arch=False),
+}
+
+
+def sport_cruiser(L, B, H, mats, variant=None, **kw):
+    """Sport cruiser: tall raised foredeck over the cabin (about half the boat) with a sun pad, hull windows,
+    a big raked wrap-round screen on the cabin front, cockpit lounge with wet bar, swim platform.
+    Cote = hardtop coupe with side glass, Marmara = radar arch, Monaco = open with a sun awning frame."""
+    v = SPORTS.get(variant, SPORTS["Marmara31"])
+    mats = upholstery(mats, v["vinyl"], v["insert"])
+    spec = _hull("SportCruiser", L, B, H * 0.8, mats, deck_mat=teak())
     tint = tint_mat()
-    # long low superstructure forward of the cockpit with a big sun pad, hull side window stripe
-    deckhouse("Foredeck", spec, 0.5, 0.92, 0.3, mats["white"], inset=0.06, front_drop=0.9, top_taper=0.9)
-    sunpad(spec, 0.6, 0.8, mats, z_lift=0.24, name="ForeSunPad")
-    for side in (1, -1):
+    tw = 0.5
+    cab_h = 0.5
+    deckhouse("Foredeck", spec, tw, 0.95, cab_h, mats["white"], inset=0.04, front_drop=0.95, top_taper=0.92)
+    sunpad(spec, 0.62, 0.82, mats, z_lift=cab_h * 0.72, name="ForeSunPad")
+    parts.rounded_box("ForeHatch", (0.5, 0.5, 0.03), tint, 0.03, 3, (spec.x(0.86), 0, spec.sheer_z(0.86) + cab_h * 0.28))
+    for side in (1, -1):    # long tapered hull windows
         bm = bmesh.new()
         pts = []
         for k in range(9):
-            t = 0.5 + 0.3 * k / 8
+            t = 0.52 + 0.3 * k / 8
             y = side * (spec.half_beam(t) + 0.006)
-            z = spec.sheer_z(t) - 0.22
-            pts.append((spec.x(t), y, z, z - 0.12 * (1 - abs(k - 4) / 5)))
+            z = spec.sheer_z(t) - 0.2
+            pts.append((spec.x(t), y, z, z - 0.14 * (1 - abs(k - 4) / 5)))
         top = [bm.verts.new((x, y, z)) for x, y, z, _ in pts]
         bot = [bm.verts.new((x, y, zb)) for x, y, _, zb in pts]
         for k in range(len(pts) - 1):
-            bm.faces.new((bot[k], bot[k + 1], top[k + 1], top[k]))
+            bm.faces.new((bot[k], bot[k + 1], top[k + 1], top[k]) if side > 0 else (top[k], top[k + 1], bot[k + 1], bot[k]))
         parts._obj("HullWindow", bm, [tint])
-    tw = 0.5
     hw = spec.gunwale_y(tw)
-    ws = parts.windshield("Windshield", hw * 0.95, 0.38, 45, 0.3, mats)
-    ws.location = (spec.x(tw), 0, spec.sheer_z(tw) + 0.25)
-    helm(spec, tw - 0.04, -hw * 0.5, mats, style="sport3", dash_w=hw * 0.8, dash_h=0.85)
-    side_bench(spec, 0.14, 0.34, mats, "CockpitLounge")
-    bench(spec, 0.12, mats, "AftBench", frac=1.6)
-    # radar arch over the cockpit
-    xa = spec.x(0.25)
-    for side in (1, -1):
-        y = side * spec.gunwale_y(0.25) * 0.92
-        parts.smooth_tube("Arch", [Vector((xa, y, spec.sheer_z(0.25))), Vector((xa - 0.15, y * 0.95, spec.sheer_z(0.25) + 0.9)),
-                                   Vector((xa - 0.4, y * 0.75, spec.sheer_z(0.25) + 1.35))], 0.06, mats["white"])
-    parts.rounded_box("ArchTop", (0.5, spec.gunwale_y(0.25) * 1.5, 0.1), mats["white"], 0.05, 6, (xa - 0.45, 0, spec.sheer_z(0.25) + 1.38))
+    zc = spec.sheer_z(tw) + cab_h * 0.95
+    ws = parts.windshield("Windshield", hw * 0.98, 0.42, 55, 0.4, dict(mats, glass=M.glass("M_CanopyTint", (0.02, 0.03, 0.05))))
+    ws.location = (spec.x(tw) + 0.25, 0, zc - 0.05)
+    helm(spec, tw - 0.04, -hw * 0.5, mats, style="sport3", dash_w=hw * 0.8, dash_h=0.9)
+    ps = parts.seat("CompanionSeat", 0.6, 0.55, 0.5, mats, style="bucket")
+    ps.location = (spec.x(tw - 0.04) - 1.0, hw * 0.5, spec.sole_z(tw - 0.04))
+    # cockpit: U-lounge to port, wet bar to starboard, aft bench, table
+    side_bench(spec, 0.14, 0.32, mats, "CockpitLounge")
+    bench(spec, 0.11, mats, "AftBench", frac=1.6)
+    tb = 0.24
+    parts.rounded_box("WetBar", (0.9, 0.45, 0.9), mats["white"], 0.06, 4, (spec.x(tb), -spec.gunwale_y(tb) * 0.62, spec.sole_z(tb) + 0.45))
+    parts.rounded_box("WetBarTop", (0.92, 0.47, 0.03), mats["carbon"], 0.01, 2, (spec.x(tb), -spec.gunwale_y(tb) * 0.62, spec.sole_z(tb) + 0.91))
+    parts.rounded_box("CockpitTable", (0.8, 0.5, 0.04), teak(), 0.02, 3, (spec.x(0.22), spec.gunwale_y(0.22) * 0.3, spec.sole_z(0.22) + 0.7))
+    parts.tube_path("TableLeg", [(spec.x(0.22), spec.gunwale_y(0.22) * 0.3, spec.sole_z(0.22)), (spec.x(0.22), spec.gunwale_y(0.22) * 0.3, spec.sole_z(0.22) + 0.7)], 0.03, mats["stainless"])
+    if v["coupe"]:
+        # hardtop coupe: roof from the screen header back over the helm, tinted side glass, sunroof
+        xa, xf = spec.x(0.3), spec.x(tw) + 0.2
+        ztop = spec.sole_z(tw) + 1.95
+        parts.rounded_box("CoupeRoof", (xf - xa, hw * 2.02, 0.09), mats["white"], 0.045, 5, ((xa + xf) / 2, 0, ztop))
+        parts.rounded_box("Sunroof", ((xf - xa) * 0.5, hw * 1.1, 0.02), tint, 0.02, 2, ((xa + xf) / 2, 0, ztop + 0.05))
+        for side in (1, -1):
+            y = side * hw * 0.99
+            parts.smooth_tube("CoupePillar", [Vector((xf - 0.05, y, zc)), Vector((xf - 0.35, y, ztop - 0.05))], 0.045, mats["white"])
+            parts.smooth_tube("CoupePillar", [Vector((xa + 0.05, y, spec.sheer_z(0.3))), Vector((xa + 0.1, y, ztop - 0.05))], 0.06, mats["white"])
+            bm = bmesh.new()
+            # side window band (opening lower part stays open like a real coupe)
+            q = [bm.verts.new(c) for c in ((xa + 0.15, y, ztop - 0.55), (xf - 0.25, y, ztop - 0.45), (xf - 0.38, y, ztop - 0.1), (xa + 0.15, y, ztop - 0.1))]
+            bm.faces.new(q if side > 0 else q[::-1])
+            parts._obj("CoupeSideGlass", bm, [tint])
+    elif v["arch"]:
+        xa = spec.x(0.25)
+        for side in (1, -1):
+            y = side * spec.gunwale_y(0.25) * 0.92
+            parts.smooth_tube("Arch", [Vector((xa, y, spec.sheer_z(0.25))), Vector((xa - 0.15, y * 0.95, spec.sheer_z(0.25) + 0.9)),
+                                       Vector((xa - 0.4, y * 0.75, spec.sheer_z(0.25) + 1.35))], 0.07, mats["white"])
+        parts.rounded_box("ArchTop", (0.55, spec.gunwale_y(0.25) * 1.5, 0.12), mats["white"], 0.06, 6, (xa - 0.45, 0, spec.sheer_z(0.25) + 1.38))
+        parts.rounded_box("Radar", (0.5, 0.5, 0.18), mats["white"], 0.09, 6, (xa - 0.45, 0, spec.sheer_z(0.25) + 1.54))
+    else:
+        # folded sun awning on two stainless poles at the transom
+        for side in (1, -1):
+            parts.tube_path("AwningPole", [(spec.x(0.03), side * spec.gunwale_y(0.03) * 0.8, spec.sheer_z(0.03)), (spec.x(0.03), side * spec.gunwale_y(0.03) * 0.8, spec.sheer_z(0.03) + 0.35)], 0.015, mats["stainless"])
+        parts.rounded_box("AwningBag", (0.25, spec.gunwale_y(0.03) * 1.7, 0.14), mats["accent"], 0.06, 4, (spec.x(0.03), 0, spec.sheer_z(0.03) + 0.42))
     swim_platform(spec, mats)
     rail(spec, 0.72, 0.99, 0.5, mats["stainless"])
     cleats(spec, mats)
+    spec.mats = mats
     return spec
 
 
-def cabin_cruiser(L, B, H, mats, **kw):
-    spec = _hull("CabinCruiser", L, B, H * 0.82, mats)
+CABINS = {
+    "Solent36": dict(vinyl="E6E1D3", insert="2E3B4E"),
+    "Baltic46": dict(vinyl="D9D4C7", insert="1E2B45"),
+}
+
+
+def cabin_cruiser(L, B, H, mats, variant=None, **kw):
+    """Motor cruiser: proper superstructure (saloon) with a raked front screen, continuous window band and a roof
+    that runs aft over the cockpit on moulded posts; walk-round side decks with rails; flybridge on the 46."""
+    v = CABINS.get(variant, CABINS["Solent36"])
+    mats = upholstery(mats, v["vinyl"], v["insert"])
+    spec = _hull("CabinCruiser", L, B, H * 0.8, mats, deck_mat=teak())
     tint = tint_mat()
-    deckhouse("Saloon", spec, 0.24, 0.7, 1.05, mats["white"], inset=0.2, front_drop=0.7, top_taper=0.72)
-    windows("SaloonWindows", spec, 0.24, 0.7, 1.05, tint, inset=0.2, front_drop=0.7)
-    # thin hardtop that overhangs the cockpit aft, rounded all round
-    parts.rounded_box("Hardtop", (abs(spec.x(0.5) - spec.x(0.16)), spec.gunwale_y(0.35) * 1.75, 0.07), mats["white"], 0.035, 6,
-                      (spec.x(0.33), 0, spec.sheer_z(0.24) + 1.09))
-    # inside helm (under the saloon roof) for the game's eye point
-    helm(spec, 0.5, -spec.gunwale_y(0.5) * 0.4, mats, style="stainless5", dash_w=0.7, dash_h=0.85)
+    t0, t1 = 0.22, 0.72
+    sh = 1.15                                   # saloon height above the side deck
+    deckhouse("Saloon", spec, t0, t1, sh, mats["white"], inset=0.24, front_drop=0.55, top_taper=0.86)
+    windows("SaloonWindows", spec, t0, t1, sh, tint, inset=0.24, front_drop=0.55)
+    # front screen: dark glass band across the raked saloon front
+    deckhouse("SaloonScreen", spec, t1 - 0.06, t1 - 0.005, sh, tint, inset=0.22, front_drop=0.55, z_from=0.5, z_to=0.92, grow=0.015, top_taper=1.0)
+    # roof extension over the cockpit (one smooth moulding with the saloon roof) and its posts
+    zr = spec.sheer_z(t0) + sh - 0.02
+    xa = spec.x(0.07)
+    rw = (spec.gunwale_y(t0) - 0.24) * 2 * 0.86
+    parts.rounded_box("RoofExtension", (spec.x(t0) - xa + 0.3, rw, 0.12), mats["white"], 0.06, 6, ((spec.x(t0) + xa) / 2 + 0.15, 0, zr))
+    for side in (1, -1):
+        parts.smooth_tube("RoofPost", [Vector((xa + 0.15, side * rw * 0.46, spec.sole_z(0.08))), Vector((xa + 0.1, side * rw * 0.46, zr - 0.05))], 0.05, mats["white"])
+    # aft saloon doors (glass) and cockpit
+    parts.rounded_box("SaloonDoor", (0.04, rw * 0.7, sh * 0.85), tint, 0.02, 2, (spec.x(t0) - 0.01, 0, spec.sheer_z(t0) + sh * 0.42))
+    helm(spec, t1 - 0.1, -spec.gunwale_y(t1 - 0.1) * 0.35, mats, style="stainless5", dash_w=0.7, dash_h=0.85)
     bench(spec, 0.08, mats, "CockpitBench", frac=1.6)
+    parts.rounded_box("CockpitTable", (0.8, 0.5, 0.04), teak(), 0.02, 3, (spec.x(0.14), 0, spec.sole_z(0.14) + 0.7))
     if L >= 13.0:
-        # flybridge on the saloon roof: second helm, seating, rails
-        zr = spec.sheer_z(0.24) + 1.05
-        fx = spec.x(0.44)
-        fw = spec.gunwale_y(0.44) * 1.6
-        parts.rounded_box("FlybridgeDeck", (abs(spec.x(0.6) - spec.x(0.26)), fw, 0.08), mats["white"], 0.03, 3, (fx, 0, zr + 0.04))
-        parts.rounded_box("FlyConsole", (0.55, 0.9, 0.7), mats["white"], 0.15, 6, (spec.x(0.55), -fw * 0.2, zr + 0.43))
-        fws = parts.windshield("FlyScreen", fw * 0.42, 0.3, 40, 0.15, mats)
-        fws.location = (spec.x(0.58), 0, zr + 0.6)
+        # flybridge: moulded coaming on the roof, helm console with screen, U-seating, bimini frame, mast
+        zf = zr + 0.06
+        fx0, fx1 = spec.x(t0 + 0.02), spec.x(0.6)
+        fw = rw * 0.95
+        parts.rounded_box("FlyCoamingL", (fx1 - fx0, 0.1, 0.55), mats["white"], 0.04, 4, ((fx0 + fx1) / 2, fw / 2, zf + 0.27))
+        parts.rounded_box("FlyCoamingR", (fx1 - fx0, 0.1, 0.55), mats["white"], 0.04, 4, ((fx0 + fx1) / 2, -fw / 2, zf + 0.27))
+        parts.rounded_box("FlyCoamingF", (0.3, fw, 0.6), mats["white"], 0.12, 5, (fx1, 0, zf + 0.3))
+        parts.rounded_box("FlyConsole", (0.55, 0.9, 0.75), mats["white"], 0.15, 6, (fx1 - 0.6, -fw * 0.2, zf + 0.38))
+        fws = parts.windshield("FlyScreen", fw * 0.45, 0.3, 40, 0.2, mats)
+        fws.location = (fx1 + 0.05, 0, zf + 0.6)
         s = parts.seat("FlySeats", fw * 0.8, 0.55, 0.45, mats, style="bench")
-        s.location = (spec.x(0.32), 0, zr + 0.08)
+        s.location = (fx0 + 0.6, 0, zf)
         for side in (1, -1):
-            parts.tube_path("FlyRail", [(spec.x(0.27), side * fw / 2, zr + 0.9), (spec.x(0.6), side * fw / 2, zr + 0.9)], 0.015, mats["stainless"])
-            parts.tube_path("FlyRailPost", [(spec.x(0.27), side * fw / 2, zr), (spec.x(0.27), side * fw / 2, zr + 0.9)], 0.015, mats["stainless"])
-        parts.tube_path("Mast", [(spec.x(0.33), 0, zr), (spec.x(0.31), 0, zr + 1.6)], 0.03, mats["stainless"])
+            parts.smooth_tube("BiminiBow", [Vector((fx0 + 0.3, side * fw * 0.48, zf + 0.5)), Vector((fx0 + 0.6, side * fw * 0.4, zf + 1.7)),
+                                            Vector((fx0 + 1.6, side * fw * 0.4, zf + 1.75))], 0.02, mats["stainless"])
+        parts.rounded_box("Bimini", (1.5, fw * 0.85, 0.04), mats["accent"], 0.03, 3, (fx0 + 1.0, 0, zf + 1.78))
+        parts.tube_path("Mast", [(fx0 + 0.2, 0, zf + 0.5), (fx0 + 0.1, 0, zf + 2.4)], 0.035, mats["white"])
+        parts.rounded_box("Radar", (0.6, 0.6, 0.2), mats["white"], 0.1, 6, (fx0 + 0.15, 0, zf + 2.0))
     swim_platform(spec, mats, length=0.9)
-    rail(spec, 0.6, 0.99, 0.7, mats["stainless"], stanchions=6)
+    rail(spec, 0.62, 0.99, 0.7, mats["stainless"], stanchions=6)
     for side in (1, -1):  # side-deck rails along the saloon
-        parts.tube_path("SideRail", [(spec.x(0.24), side * (spec.gunwale_y(0.24) + 0.02), spec.sheer_z(0.24) + 0.7),
-                                     (spec.x(0.6), side * (spec.gunwale_y(0.6) + 0.02), spec.sheer_z(0.6) + 0.7)], 0.014, mats["stainless"])
+        parts.tube_path("SideRail", [(spec.x(0.12), side * (spec.gunwale_y(0.12) + 0.02), spec.sheer_z(0.12) + 0.7),
+                                     (spec.x(0.64), side * (spec.gunwale_y(0.64) + 0.02), spec.sheer_z(0.64) + 0.7)], 0.014, mats["stainless"])
     cleats(spec, mats, ts=(0.04, 0.3, 0.6, 0.93))
+    spec.mats = mats
     return spec
 
 
