@@ -1503,7 +1503,7 @@ void ABoatPawn::BuildProps()
 	{
 		UE_LOG(LogTemp, Warning, TEXT("BlueCoast: hull %s has no SOCKET_Engine - re-run Tools/Unreal/setup_world.py to import the new boat models"),
 			Hull->GetStaticMesh() ? *Hull->GetStaticMesh()->GetName() : TEXT("(none)"));
-		if (GEngine && IsLocallyControlled())
+		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(INDEX_NONE, 12.0f, FColor::Orange, TEXT("Outboards missing: this hull is an old import. Run setup_world.py in the editor (not while playing)."));
 		}
@@ -1530,7 +1530,7 @@ void ABoatPawn::BuildProps()
 		if (!ObMesh)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("BlueCoast: outboard models not found in /Game/Boats/Outboards - re-run Tools/Unreal/setup_world.py"));
-			if (GEngine && IsLocallyControlled())
+			if (GEngine)
 			{
 				GEngine->AddOnScreenDebugMessage(INDEX_NONE, 12.0f, FColor::Orange, TEXT("Outboard models not imported. Run setup_world.py in the editor (not while playing)."));
 			}
@@ -1556,6 +1556,16 @@ void ABoatPawn::BuildProps()
 			}
 			UpdateEngines();
 		}
+	}
+	// Diagnostic line (top left, 15 s): what the outboard fitting found, so a missing import is easy to spot.
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(int32(GetUniqueID() & 0x7fffffff), 15.0f, FColor::Cyan, FString::Printf(
+			TEXT("Engines: hull %s | drive %s | SOCKET_Engine %s | outboards fitted %d of %d"),
+			Hull->GetStaticMesh() ? *Hull->GetStaticMesh()->GetName() : TEXT("none"),
+			*EngineCatalog::KindName(UBoatCatalog::DriveKind(Spec)),
+			Hull->DoesSocketExist(TEXT("SOCKET_Engine")) ? TEXT("yes") : TEXT("NO"),
+			EngineComps.Num(), Tuning.Engines));
 	}
 	auto LoadProp = [](int32 Blades, bool bCup) -> UStaticMesh*
 	{
