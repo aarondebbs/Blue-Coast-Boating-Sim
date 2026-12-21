@@ -346,7 +346,8 @@ TSharedRef<SWidget> BlueCoastUI::CycleRow(const FText& Label, TAttribute<FText> 
 				{
 					return; // held: step every third repeat so lists don't fly past
 				}
-				if (Dir < 0) { OnPrev.ExecuteIfBound(); } else { OnNext.ExecuteIfBound(); }
+				const FOnClicked& Fn = Dir < 0 ? OnPrev : OnNext;
+				if (Fn.IsBound()) { Fn.Execute(); }
 			})
 		];
 }

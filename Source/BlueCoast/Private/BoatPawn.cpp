@@ -44,9 +44,9 @@ ABoatPawn::ABoatPawn()
 	// Multiplayer: the server owns the physics; movement is replicated and smoothed on clients.
 	bReplicates = true;
 	SetReplicateMovement(true);
-	NetUpdateFrequency = 60.0f;
-	MinNetUpdateFrequency = 30.0f;
-	NetCullDistanceSquared = FMath::Square(1500000.0f); // 15 km: see boats far across the water
+	SetNetUpdateFrequency(60.0f);
+	SetMinNetUpdateFrequency(30.0f);
+	SetNetCullDistanceSquared(FMath::Square(1500000.0f)); // 15 km: see boats far across the water
 
 	Body = CreateDefaultSubobject<UBoxComponent>(TEXT("Body"));
 	RootComponent = Body;
