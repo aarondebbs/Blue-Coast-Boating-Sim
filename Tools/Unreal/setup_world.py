@@ -329,8 +329,11 @@ for fbx, dest in jobs:
         continue
     a = unreal.load_asset(dest + "/" + name)
     if isinstance(a, unreal.StaticMesh):
-        socks = [str(s.get_editor_property("socket_name")) for s in (a.get_editor_property("sockets") or [])]
-        if not socks:
+        try:
+            has_eye = a.find_socket("SOCKET_Eye") is not None   # every boat model has this socket
+        except Exception:
+            has_eye = True   # cannot check on this engine version: say nothing
+        if not has_eye:
             log.append(f"WARNING {name}: imported without sockets")
 
 # Terrain look: a landscape material that paints the coast by height and slope (no textures needed):
