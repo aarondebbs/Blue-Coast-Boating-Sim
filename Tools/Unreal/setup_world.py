@@ -322,6 +322,45 @@ except Exception:
 log.append(f"imported {imported} boat, outboard and prop models" if imported else "boat, outboard and prop models already imported (or none found)")
 if failed:
     log.append(f"FAILED to import {len(failed)} models: {', '.join(failed[:8])}{' ...' if len(failed) > 8 else ''}")
+# Sockets: UE 5.9's Interchange importer drops the SOCKET_ empties, so add them from the exporter's
+# SM_*.sockets.json files (Unreal cm). Done every run, so it also repairs models imported earlier.
+sock_fixed, sock_err = 0, ""
+for fbx, dest in jobs:
+    name = os.path.splitext(os.path.basename(fbx))[0]
+    sj = os.path.splitext(fbx)[0] + ".sockets.json"
+    a = unreal.load_asset(dest + "/" + name)
+    if not os.path.exists(sj) or not isinstance(a, unreal.StaticMesh):
+        continue
+    try:
+        for sname, (x, y, z) in json.load(open(sj)).items():
+            old = a.find_socket(sname)
+            if old is not None:
+                a.remove_socket(old)
+            sock = unreal.new_object(unreal.StaticMeshSocket, a)
+            sock.set_editor_property("socket_name", sname)
+            sock.set_editor_property("relative_location", unreal.Vector(x, y, z))
+            a.add_socket(sock)
+        unreal.EditorAssetLibrary.save_loaded_asset(a)
+        sock_fixed += 1
+    except Exception as e:
+        sock_err = str(e)
+log.append(f"added sockets to {sock_fixed} models" + (f" (error: {sock_err})" if sock_err else ""))
+
+# Material usage flags: Nanite meshes and the instanced spray need them, or Unreal draws the grey default material.
+for mpath in ("/Game/Boats/M_BlueCoastPBR", "/Game/Boats/M_BlueCoastGlass", "/Game/Boats/M_BlueCoastPaint",
+              "/Game/FX/M_SprayDrop", "/Game/FX/M_SprayFoam"):
+    m = unreal.load_asset(mpath)
+    if not m:
+        continue
+    for flag in ("used_with_nanite", "used_with_instanced_static_meshes", "used_with_static_lighting"):
+        try:
+            m.set_editor_property(flag, True)
+        except Exception:
+            pass
+    unreal.MaterialEditingLibrary.recompile_material(m)
+    unreal.EditorAssetLibrary.save_loaded_asset(m)
+log.append("material usage flags set (Nanite, instanced spray)")
+
 # sockets drive the engine/prop/eye placement in game: report a boat that lost them in the import
 for fbx, dest in jobs:
     name = os.path.splitext(os.path.basename(fbx))[0]

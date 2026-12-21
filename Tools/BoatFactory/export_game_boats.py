@@ -1,7 +1,7 @@
 """Build every boat in the game's catalog (Source/BlueCoast/Private/BoatCatalog.cpp) with the boat factory and export FBX
 for Unreal: real-world scale, bow along +X, keel at the bottom. Tools/Unreal/setup_world.py imports them to /Game/Boats/SM_<Id>.
 Usage: python export_game_boats.py <out_dir> [Id ...]"""
-import math, os, re, sys
+import json, math, os, re, sys
 import bpy
 import mathutils
 sys.path.insert(0, os.path.dirname(__file__))
@@ -46,6 +46,14 @@ def export_props(folder):
             print("prop", tag, flush=True)
 # Outboards are separate models so the game can show the engine count, trim and tilt, and jack plate height.
 # One model per brand and power class; origin = trim/tilt pivot on the transom bracket, SOCKET_Prop at the hub.
+def write_sockets(fbx_path, sockets):
+    """Socket positions next to the FBX (Unreal cm, Y flipped): UE 5.9's Interchange importer drops SOCKET_ empties,
+    so Tools/Unreal/setup_world.py adds the sockets from this file after the import."""
+    data = {n: [round(p[0] * 100, 2), round(-p[1] * 100, 2), round(p[2] * 100, 2)] for n, p in sockets}
+    with open(os.path.splitext(fbx_path)[0] + ".sockets.json", "w") as f:
+        json.dump(data, f, indent=1)
+
+
 OB_CLASSES = [("S", 6), ("M", 25), ("L", 60), ("XL", 115), ("XXL", 200), ("V8", 300), ("V12", 450)]
 
 
@@ -96,6 +104,7 @@ def export_outboards(folder):
             bpy.ops.export_scene.fbx(filepath=os.path.join(folder, tag + ".fbx"), use_selection=True, apply_unit_scale=True,
                                      apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE",
                                      path_mode="COPY", embed_textures=True, add_leaf_bones=False)
+            write_sockets(os.path.join(folder, tag + ".fbx"), [("SOCKET_Prop", hub)])
             print("outboard", tag, flush=True)
 
 
@@ -172,4 +181,5 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
     bpy.ops.export_scene.fbx(filepath=path, use_selection=True, apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS",
                              axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE", path_mode="COPY", embed_textures=True,
                              add_leaf_bones=False)   # Blender's standard export for Unreal: Blender +X arrives as UE +X
+    write_sockets(path, sockets)
     print(f"{bid}: {name}  {L} m, {n} x {hp_each:.0f} hp, {tris} tris, sockets {[s for s, _ in sockets]} -> {path}", flush=True)

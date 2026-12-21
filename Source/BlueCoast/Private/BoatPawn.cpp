@@ -64,6 +64,7 @@ ABoatPawn::ABoatPawn()
 	Hull->SetupAttachment(Body);
 	Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Hull->SetGenerateOverlapEvents(false);
+	Hull->bDisallowNanite = true;   // the boat has glass (translucent), which Nanite cannot draw
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	if (CubeFinder.Succeeded())
@@ -1550,6 +1551,7 @@ void ABoatPawn::BuildProps()
 				E->SetStaticMesh(ObMesh);
 				E->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				E->SetGenerateOverlapEvents(false);
+				E->bDisallowNanite = true;
 				E->SetRelativeLocation(FVector(Mount.X - Setback, (e - (Tuning.Engines - 1) * 0.5f) * Spacing, Z));
 				E->RegisterComponent();
 				ApplySurfaceMaterials(E);
