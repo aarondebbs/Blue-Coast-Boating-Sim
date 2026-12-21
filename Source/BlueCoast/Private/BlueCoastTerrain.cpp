@@ -129,9 +129,9 @@ void ABlueCoastTerrain::StartLoading()
 	Async(EAsyncExecution::Thread, [State, Folder, ImageModule, CellsPerChunk]()
 	{
 		using namespace BlueCoastTerrainLayout;
-		const int32 N = (FullPx - 1) / Step + 1; // 8065
-		State->N = N;
-		State->Grid.SetNumZeroed(N * N);
+		const int32 NS = (FullPx - 1) / Step + 1; // 8065
+		State->N = NS;
+		State->Grid.SetNumZeroed(NS * NS);
 		int32 Loaded = 0;
 		for (int32 Tx = 0; Tx < Tiles && !State->bCancel; ++Tx)
 		{
@@ -164,14 +164,14 @@ void ABlueCoastTerrain::StartLoading()
 					for (int32 I = I0; I <= I1; ++I)
 					{
 						const int32 Col = I * Step - Gx0;
-						State->Grid[J * N + I] = Px[(int64)Row * TilePx + Col];
+						State->Grid[J * NS + I] = Px[(int64)Row * TilePx + Col];
 					}
 				}
 				++Loaded;
 			}
 		}
 		// per-chunk height range (to skip open sea and place chunks)
-		const int32 CPS = (N - 1) / CellsPerChunk;
+		const int32 CPS = (NS - 1) / CellsPerChunk;
 		State->ChunksPerSide = CPS;
 		State->ChunkMin.SetNumZeroed(CPS * CPS);
 		State->ChunkMax.SetNumZeroed(CPS * CPS);
@@ -184,7 +184,7 @@ void ABlueCoastTerrain::StartLoading()
 				{
 					for (int32 I = Cx * CellsPerChunk; I <= (Cx + 1) * CellsPerChunk; ++I)
 					{
-						const uint16 V = State->Grid[J * N + I];
+						const uint16 V = State->Grid[J * NS + I];
 						Lo = FMath::Min(Lo, V);
 						Hi = FMath::Max(Hi, V);
 					}
@@ -372,9 +372,9 @@ float ABlueCoastTerrain::SmoothZ(double Fi, double Fj, bool bDetail) const
 		const float Land = FMath::Clamp((Z - 150.0f) / 800.0f, 0.0f, 1.0f);
 		if (Land > 0.0f)
 		{
-			const float N = 0.55f * ValueNoise(Xm / 28.0, Ym / 28.0, 11) + 0.3f * ValueNoise(Xm / 11.0, Ym / 11.0, 23) + 0.15f * ValueNoise(Xm / 4.5, Ym / 4.5, 37);
+			const float Relief = 0.55f * ValueNoise(Xm / 28.0, Ym / 28.0, 11) + 0.3f * ValueNoise(Xm / 11.0, Ym / 11.0, 23) + 0.15f * ValueNoise(Xm / 4.5, Ym / 4.5, 37);
 			const float Amp = 60.0f + 120.0f * FMath::Clamp((Z - 2000.0f) / 20000.0f, 0.0f, 1.0f); // rougher up high (cm)
-			Z += N * Amp * Land;
+			Z += Relief * Amp * Land;
 		}
 	}
 	return Z;
