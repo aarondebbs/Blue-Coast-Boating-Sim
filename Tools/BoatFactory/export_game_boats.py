@@ -128,7 +128,7 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
     hp_each = max(2.5, hp / n)
     import layouts
     _, has_outboards = layouts.build(cat, L, B, H, n, int(hp_each), "Tidewell", os.path.join(out, "decals"),
-                                     PAINT.get(cat, (0.0, 0.09, 0.35)), "bracket" if L > 8.5 else "transom")
+                                     PAINT.get(cat, (0.0, 0.09, 0.35)), "bracket" if L > 8.5 else "transom", variant=bid)
     # Origin = hull keel, centred on the hull (not on the motors/T-top), so the game can seat it on its physics body.
     import mathutils
     hull_ob = bpy.data.objects["Hull"]

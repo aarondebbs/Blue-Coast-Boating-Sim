@@ -1754,6 +1754,18 @@ namespace
 		if (S.Contains(TEXT("BootStripe"))) { return Set(FLinearColor(0.01f, 0.01f, 0.012f), 0.0f, 0.15f, 1.0f); }
 		if (S.Contains(TEXT("M_White")) || S.Contains(TEXT("SeatBase"))) { return Set(FLinearColor(0.85f, 0.85f, 0.84f), 0.0f, 0.2f, 1.0f); }
 		if (S.Contains(TEXT("M_Deck"))) { return Set(FLinearColor(0.78f, 0.78f, 0.76f), 0.0f, 0.7f, 0.0f); }   // non-skid
+		// per-boat upholstery: the colour is in the name (M_Vinyl_RRGGBB, sRGB hex)
+		{
+			const int32 At = S.Find(TEXT("M_Vinyl_"));
+			if (At != INDEX_NONE && S.Len() >= At + 14)
+			{
+				const FString Hex = S.Mid(At + 8, 6);
+				bool bHex = true;
+				for (TCHAR Ch : Hex) { bHex &= FChar::IsHexDigit(Ch); }
+				if (bHex) { return Set(FLinearColor(FColor::FromHex(Hex)), 0.0f, 0.45f, 0.0f); }
+			}
+		}
+		if (S.Contains(TEXT("M_Teak"))) { return Set(FLinearColor(FColor::FromHex(TEXT("8A5A32"))), 0.0f, 0.6f, 0.0f); }
 		if (S.Contains(TEXT("M_Vinyl"))) { return Set(FLinearColor(0.8f, 0.76f, 0.66f), 0.0f, 0.45f, 0.0f); }   // marine upholstery
 		if (S.Contains(TEXT("Stitch"))) { return Set(FLinearColor(0.7f, 0.7f, 0.72f), 0.0f, 0.8f, 0.0f); }
 		if (S.Contains(TEXT("Stainless")) || S.Contains(TEXT("M_Prop"))) { return Set(FLinearColor(0.9f, 0.91f, 0.92f), 1.0f, 0.1f, 0.0f); }

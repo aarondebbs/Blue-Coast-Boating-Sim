@@ -231,10 +231,13 @@ def build_hull(spec, name="Hull", stations=72):
                 e = bm.edges.get((rings[i][k], rings[i + 1][k]))
                 if e:
                     e[crease] = 1.0 if p in hard_pts else 0.6
+    # transom edge: crisp along the bottom, softly radiused round the topsides corners (moulded GRP, not plywood)
+    n_out0 = meta[0][1]
+    zc0 = min(p[1] for p in meta[0][3][:n_out0]) + (spec.sheer_z(0.0) - spec.keel_z(0.0)) * 0.3
     for k in range(n - 1):
         e = bm.edges.get((tr[k], tr[k + 1]))
         if e:
-            e[crease] = 1.0
+            e[crease] = 1.0 if (k >= n_out0 - 1 or meta[0][3][k][1] < zc0) else 0.35
 
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)

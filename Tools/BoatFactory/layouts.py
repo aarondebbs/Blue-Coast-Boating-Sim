@@ -45,8 +45,27 @@ INBOARD_TYPES = ("Runabout", "SportCruiser", "CabinCruiser", "JetBoat")
 
 # ------------------------------------------------------------------ shared pieces
 
-def _hull(cat, L, B, H, mats, deck_mat=None):
-    spec = hull.HullSpec(L, B, H, **HULLS[cat])
+def srgb(hexstr):
+    """'RRGGBB' (sRGB, as a designer picks it) -> linear RGB for the materials."""
+    c = [int(hexstr[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
+
+
+def upholstery(mats, hexstr, insert_hex=None):
+    """Seat colour for this boat. The material name carries the colour (M_Vinyl_RRGGBB) so the game can rebuild it."""
+    mats = dict(mats)
+    mats["vinyl"] = M.vinyl("M_Vinyl_" + hexstr, srgb(hexstr))
+    if insert_hex:
+        mats["accent"] = M.vinyl("M_Vinyl_" + insert_hex, srgb(insert_hex))
+    return mats
+
+
+def teak():
+    return M.painted_metal("M_Teak", srgb("8A5A32"), 0.45)
+
+
+def _hull(cat, L, B, H, mats, deck_mat=None, **over):
+    spec = hull.HullSpec(L, B, H, **dict(HULLS[cat], **over))
     hob = hull.build_hull(spec, "Hull")
     for k in ("paint", "bottom", "deck", "boot"):
         hob.data.materials.append(deck_mat if (k == "deck" and deck_mat) else mats[k])
@@ -200,25 +219,55 @@ def tint_mat():
 
 # ------------------------------------------------------------------ boat types
 
-def bowrider(L, B, H, mats, **kw):
-    spec = _hull("Bowrider", L, B, H * 0.88, mats)
+# Every bowrider gets its own character (they share the hull family, not the look).
+BOWRIDERS = {
+    #             windscreen   upholstery  insert     hull height  freeboard notes
+    "Coastline23": dict(ws="split", vinyl="EDE6D6", insert="23324A", h=0.8, sole=None, rear="bench", stripe=True),
+    "Ipanema25":  dict(ws="wrap_low", vinyl="1E2B45", insert="EDE6D6", h=0.78, sole="teak", rear="sunpad", stripe=False),
+    "Setouchi24": dict(ws="wrap", vinyl="5B6068", insert="2A2D31", h=0.8, sole=None, rear="bench", stripe=True),
+    "Corsa21":    dict(ws="wrap_low", vinyl="8E1B1B", insert="EDE6D6", h=0.72, sole="teak", rear="sunpad", stripe=True),
+    "Thames18":   dict(ws="split_small", vinyl="D9D3C5", insert="5B6068", h=0.8, sole=None, rear="bench", stripe=False),
+}
+
+
+def bowrider(L, B, H, mats, variant=None, **kw):
+    v = BOWRIDERS.get(variant, BOWRIDERS["Coastline23"])
+    mats = upholstery(mats, v["vinyl"], v["insert"])
+    deck = teak() if v["sole"] == "teak" else None
+    spec = _hull("Bowrider", L, B, H * v["h"], mats, deck_mat=deck, cockpit_depth=0.55)
     tw = 0.56
     hw = spec.gunwale_y(tw)
-    # split windshield: walk-through gap in the middle to the bow lounge
-    for side in (1, -1):
-        ws = parts.windshield("Windshield", hw * 0.42, 0.42, 38, 0.06, mats)
-        ws.location = (spec.x(tw), side * hw * 0.5, spec.sheer_z(tw) - 0.02)
-    helm(spec, tw - 0.03, -hw * 0.5, mats, style="sport3", dash_w=hw * 0.8, dash_h=0.72)
-    co = parts.rounded_box("PassengerDash", (0.45, hw * 0.8, 0.68), mats["white"], 0.06, 4, (spec.x(tw - 0.03), hw * 0.5, spec.sole_z(tw - 0.03) + 0.34))
+    zs = spec.sheer_z(tw) - 0.02
+    if v["ws"] in ("split", "split_small"):
+        # split windshield: walk-through gap in the middle to the bow lounge
+        hgt = 0.42 if v["ws"] == "split" else 0.32
+        for side in (1, -1):
+            ws = parts.windshield("Windshield", hw * 0.42, hgt, 38, 0.06, mats)
+            ws.location = (spec.x(tw), side * hw * 0.5, zs)
+    else:
+        # one-piece wrap-round screen with a centre walk-through door
+        hgt = 0.36 if v["ws"] == "wrap" else 0.26
+        ws = parts.windshield("Windshield", hw * 0.95, hgt, 50 if v["ws"] == "wrap_low" else 42, 0.32, mats)
+        ws.location = (spec.x(tw), 0, zs)
+    helm(spec, tw - 0.03, -hw * 0.5, mats, style="racing" if variant in ("Corsa21", "Setouchi24") else "sport3",
+         dash_w=hw * 0.8, dash_h=0.7, dash_mat=mats["carbon"] if variant == "Corsa21" else None)
+    parts.rounded_box("PassengerDash", (0.45, hw * 0.8, 0.66), mats["white"], 0.1, 5, (spec.x(tw - 0.03), hw * 0.5, spec.sole_z(tw - 0.03) + 0.33))
     ps = parts.seat("PassengerSeat", 0.6, 0.55, 0.5, mats, style="bucket")
     ps.location = (spec.x(tw - 0.03) - 1.0, hw * 0.5, spec.sole_z(tw - 0.03))
     side_bench(spec, 0.66, 0.86, mats, "BowLounge")          # wrap-round bow seating
-    bench(spec, 0.12, mats, "RearBench", frac=1.75)
     side_bench(spec, 0.14, 0.24, mats, "CockpitSide")
-    sunpad(spec, 0.0, 0.08, mats, z_lift=-0.12, name="AftSunPad")
-    hull_stripe(spec, "Stripe", mats["accent"], t0=0.05, t1=0.8, z_off=0.1, height=0.07, sweep=0.15)
-    rail(spec, 0.74, 0.99, 0.32, mats["stainless"], stanchions=3)
+    if v["rear"] == "sunpad":
+        bench(spec, 0.13, mats, "RearBench", frac=1.75, back=False)
+        sunpad(spec, 0.0, 0.11, mats, z_lift=-0.06, name="AftSunPad")
+    else:
+        bench(spec, 0.12, mats, "RearBench", frac=1.75)
+        sunpad(spec, 0.0, 0.07, mats, z_lift=-0.12, name="AftSunPad")
+    if v["stripe"]:
+        hull_stripe(spec, "Stripe", mats["accent"], t0=0.05, t1=0.8, z_off=0.1, height=0.07, sweep=0.15)
+    if L >= 6.0:
+        rail(spec, 0.74, 0.99, 0.32, mats["stainless"], stanchions=3)
     cleats(spec, mats)
+    spec.mats = mats
     return spec
 
 
@@ -608,6 +657,7 @@ OPEN_COCKPIT = ("Bowrider", "Offshore", "DayCruiser", "SportCruiser", "JetBoat",
 
 def finish(cat, spec, mats):
     """Details every real boat has: rub rail, navigation lights, bow eye, trim tabs (no outboards)."""
+    mats = getattr(spec, "mats", mats)   # the boat's own upholstery colours
     if cat != "RIB":
         rub_rail(spec, mats)
         bow_eye(spec, mats)
@@ -623,14 +673,14 @@ BUILDERS = {"Bowrider": bowrider, "Runabout": runabout, "Offshore": offshore, "D
             "SportCruiser": sport_cruiser, "CabinCruiser": cabin_cruiser, "RIB": rib, "JetBoat": jet_boat}
 
 
-def build(cat, L, B, H, engines, hp, brand, decal_dir, paint, mount):
+def build(cat, L, B, H, engines, hp, brand, decal_dir, paint, mount, variant=None):
     """Build a whole boat of type cat. Returns (spec, has_outboards)."""
     if cat == "CenterConsole" or cat not in BUILDERS:
         spec = boats.center_console(L=L, B=B, H=H, engines=engines, hp=hp, brand=brand, decal_dir=decal_dir, paint=paint, mount=mount)
         finish(cat, spec, boats.make_materials(paint=paint, brand=brand))
         return spec, True
     mats = boats.make_materials(paint=paint, brand=brand)
-    spec = BUILDERS[cat](L, B, H, mats)
+    spec = BUILDERS[cat](L, B, H, mats, variant=variant)
     finish(cat, spec, mats)
     if cat in INBOARD_TYPES:
         if cat != "JetBoat":
