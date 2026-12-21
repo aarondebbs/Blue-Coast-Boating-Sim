@@ -172,6 +172,7 @@ private:
 	TWeakObjectPtr<ABlueCoastPlayerController> PC;
 	TSharedPtr<SWidgetSwitcher> Switcher;
 	TArray<TSharedPtr<SWidget>> Pages;
+	bool bOpenedOnMap = false;
 	FBlueCoastEnvironment LiveEnv;
 };
 

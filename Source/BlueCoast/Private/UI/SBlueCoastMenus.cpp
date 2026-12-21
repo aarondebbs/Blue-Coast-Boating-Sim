@@ -1001,6 +1001,7 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 		]
 		+ SOverlay::Slot()[Sw]
 	];
+	bOpenedOnMap = InArgs._StartPage == 5;
 	if (InArgs._StartPage != 0 && Pages.IsValidIndex(InArgs._StartPage))
 	{
 		Switcher->SetActiveWidgetIndex(InArgs._StartPage);
@@ -1034,14 +1035,17 @@ FReply SBlueCoastPauseMenu::Show(int32 Page)
 FReply SBlueCoastPauseMenu::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
 	const FKey K = Event.GetKey();
-	if (IsBackKey(K) || K == EKeys::Gamepad_Special_Right)
+	const bool bOnMap = Switcher.IsValid() && Switcher->GetActiveWidgetIndex() == 5;
+	if (IsBackKey(K) || K == EKeys::Gamepad_Special_Right || (K == EKeys::M && bOnMap))
 	{
 		if (GI.IsValid())
 		{
 			GI->ApplyOptions();
 			GI->SaveAll();
 		}
-		if (Switcher.IsValid() && Switcher->GetActiveWidgetIndex() != 0 && K != EKeys::Gamepad_Special_Right)
+		// opened straight onto the map with M: Back / M returns to the game, not to the pause menu
+		const bool bCloseFromMap = bOnMap && (bOpenedOnMap || K == EKeys::M);
+		if (Switcher.IsValid() && Switcher->GetActiveWidgetIndex() != 0 && K != EKeys::Gamepad_Special_Right && !bCloseFromMap)
 		{
 			return Show(0);
 		}

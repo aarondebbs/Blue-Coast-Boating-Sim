@@ -1574,6 +1574,18 @@ void ABoatPawn::BuildProps()
 			Hubs.Add(FVector(Base.X, CenterY + (e - (Tuning.Engines - 1) * 0.5f) * 66.0f, Base.Z));
 		}
 	}
+	// Outboard-ready hull fitted with a sterndrive/inboard model: no outboards to carry the props, so put the props
+	// where a drive leg would put them, under the transom, instead of floating where the outboards were.
+	if (EngineComps.Num() == 0 && Hull->DoesSocketExist(TEXT("SOCKET_Engine")))
+	{
+		const FVector Mount = Hull->GetSocketTransform(TEXT("SOCKET_Engine"), RTS_Actor).GetLocation();
+		const float KeelZ = Hull->GetRelativeLocation().Z;
+		Hubs.Reset();
+		for (int32 e = 0; e < Tuning.Engines; ++e)
+		{
+			Hubs.Add(FVector(Mount.X - 25.0f, (e - (Tuning.Engines - 1) * 0.5f) * 66.0f, KeelZ + 12.0f));
+		}
+	}
 	// Jack plate raises the engines (and props) with the plate.
 	const float Lift = Tuning.JackPlateIn * 2.54f;
 	auto AddProp = [&](UStaticMesh* Mesh, const FVector& Where, float Scale)
