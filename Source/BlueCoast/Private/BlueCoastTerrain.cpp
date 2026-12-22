@@ -53,6 +53,9 @@ ABlueCoastTerrain::ABlueCoastTerrain()
 	RootComponent->SetMobility(EComponentMobility::Static);
 	bReplicates = false;
 	CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	CylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	ConeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
 }
 
 ABlueCoastTerrain* ABlueCoastTerrain::Get(const UWorld* World)
@@ -679,7 +682,12 @@ UMaterialInterface* ABlueCoastTerrain::SurfaceMaterial(const FLinearColor& Color
 
 UStaticMeshComponent* ABlueCoastTerrain::AddBox(const FVector& Center, const FVector& SizeCm, const FRotator& Rot, UMaterialInterface* Mat)
 {
-	if (!CubeMesh)
+	return AddShape(CubeMesh, Center, SizeCm, Rot, Mat, true);
+}
+
+UStaticMeshComponent* ABlueCoastTerrain::AddShape(UStaticMesh* Mesh, const FVector& Center, const FVector& SizeCm, const FRotator& Rot, UMaterialInterface* Mat, bool bCollide)
+{
+	if (!Mesh)
 	{
 		return nullptr;
 	}
@@ -688,12 +696,16 @@ UStaticMeshComponent* ABlueCoastTerrain::AddBox(const FVector& Center, const FVe
 	Comp->SetupAttachment(RootComponent);
 	Comp->SetRelativeLocationAndRotation(Center, Rot);
 	Comp->SetRelativeScale3D(SizeCm / 100.0); // engine cube is 100 cm
-	Comp->SetStaticMesh(CubeMesh);
+	Comp->SetStaticMesh(Mesh); // engine basic shapes are 100 cm
 	if (Mat)
 	{
 		Comp->SetMaterial(0, Mat);
 	}
-	Comp->SetCollisionProfileName(TEXT("BlockAll"));
+	Comp->SetCollisionProfileName(bCollide ? TEXT("BlockAll") : TEXT("NoCollision"));
+	if (!bCollide)
+	{
+		Comp->SetCastShadow(Comp->Bounds.SphereRadius > 150.0f);
+	}
 	Comp->RegisterComponent();
 	AddInstanceComponent(Comp);
 	return Comp;
@@ -804,4 +816,191 @@ void ABlueCoastTerrain::BuildPorts()
 		++Built;
 	}
 	UE_LOG(LogBlueCoastTerrain, Log, TEXT("Terrain: built quays/piers at %d locations"), Built);
+	BuildCoastDetail();
+}
+
+bool ABlueCoastTerrain::FindShore(const FVector& Location, FVector& OutEdge, FVector& OutSea) const
+{
+	OutSea = FVector::ForwardVector;
+	float Lowest = TNumericLimits<float>::Max();
+	for (int32 a = 0; a < 32; ++a)
+	{
+		const FVector Dir(FMath::Cos(a * PI / 16.0f), FMath::Sin(a * PI / 16.0f), 0.0f);
+		float Sum = 0.0f;
+		for (const float R : { 15000.0f, 30000.0f, 60000.0f, 100000.0f, 150000.0f })
+		{
+			float Z = 0.0f;
+			GetHeightAt(Location.X + Dir.X * R, Location.Y + Dir.Y * R, Z);
+			Sum += FMath::Max(Z, -3000.0f);
+		}
+		if (Sum < Lowest)
+		{
+			Lowest = Sum;
+			OutSea = Dir;
+		}
+	}
+	OutEdge = Location;
+	for (float D = -30000.0f; D <= 40000.0f; D += 300.0f)
+	{
+		float Z;
+		if (GetHeightAt(Location.X + OutSea.X * D, Location.Y + OutSea.Y * D, Z) && Z < -50.0f)
+		{
+			OutEdge = Location + OutSea * D;
+			OutEdge.Z = 0.0f;
+			return true;
+		}
+	}
+	return false;
+}
+
+void ABlueCoastTerrain::BuildCoastDetail()
+{
+	// Seamarks and beach life, laid out from the real places in world.json:
+	//  - swim zones: a line of yellow buoys about 150-200 m off each beach (5 kn inside), with a marker buoy at each end,
+	//  - harbour and marina entrances: red and green beacons (IALA region A: red on your left as you come in),
+	//  - mooring buoys in bays and at raft-up spots, dive buoys over wrecks, start/finish buoys at speed runs,
+	//  - lighthouse towers, and umbrellas / sun loungers on the beaches.
+	UMaterialInterface* Yellow = SurfaceMaterial(FLinearColor(0.95f, 0.75f, 0.02f));
+	UMaterialInterface* Red = SurfaceMaterial(FLinearColor(0.75f, 0.04f, 0.03f));
+	UMaterialInterface* Green = SurfaceMaterial(FLinearColor(0.02f, 0.45f, 0.12f));
+	UMaterialInterface* White = SurfaceMaterial(FLinearColor(0.9f, 0.9f, 0.88f));
+	UMaterialInterface* Orange = SurfaceMaterial(FLinearColor(0.95f, 0.35f, 0.02f));
+	UMaterialInterface* Steel = SurfaceMaterial(FLinearColor(0.3f, 0.3f, 0.32f));
+	UMaterialInterface* Canvas[] = { SurfaceMaterial(FLinearColor(0.9f, 0.2f, 0.1f)), SurfaceMaterial(FLinearColor(0.1f, 0.3f, 0.7f)),
+		SurfaceMaterial(FLinearColor(0.95f, 0.9f, 0.8f)), SurfaceMaterial(FLinearColor(0.95f, 0.7f, 0.1f)) };
+	FRandomStream Rng(1234);
+	int32 Buoys = 0, Props = 0;
+	auto Buoy = [&](const FVector& P, UMaterialInterface* M, float Size, bool bPole)
+	{
+		AddShape(SphereMesh, FVector(P.X, P.Y, Size * 0.15f), FVector(Size), FRotator::ZeroRotator, M, true);
+		if (bPole)
+		{
+			AddShape(CylinderMesh, FVector(P.X, P.Y, Size * 0.6f), FVector(8.0f, 8.0f, Size * 0.9f), FRotator::ZeroRotator, M, false);
+		}
+		++Buoys;
+	};
+	for (const FBlueCoastLocation& L : PendingLocations)
+	{
+		FVector Edge, Sea;
+		const bool bBeach = L.Type == TEXT("beach");
+		const bool bHarbour = L.Type == TEXT("port") || L.Type == TEXT("marina");
+		if (bBeach || bHarbour)
+		{
+			if (!FindShore(L.Location, Edge, Sea))
+			{
+				continue;
+			}
+		}
+		const FVector Side = FVector::CrossProduct(FVector::UpVector, Sea);
+		if (bBeach)
+		{
+			// swim zone: semicircle of yellow buoys, 25 m apart, about 170 m out; only where there is water
+			const float R = 17000.0f;
+			for (float A = -80.0f; A <= 80.0f; A += 8.0f)
+			{
+				const FVector Dir = Sea.RotateAngleAxis(A, FVector::UpVector);
+				const FVector P = Edge + Dir * R * (0.75f + 0.25f * FMath::Cos(FMath::DegreesToRadians(A)));
+				float Z;
+				if (GetHeightAt(P.X, P.Y, Z) && Z < -80.0f)
+				{
+					Buoy(P, Yellow, FMath::Abs(A) >= 79.0f ? 90.0f : 45.0f, FMath::Abs(A) >= 79.0f);
+				}
+			}
+			// moorings just outside the swim zone
+			for (int32 k = 0; k < 6; ++k)
+			{
+				const FVector P = Edge + Sea * Rng.FRandRange(22000.0f, 32000.0f) + Side * Rng.FRandRange(-15000.0f, 15000.0f);
+				float Z;
+				if (GetHeightAt(P.X, P.Y, Z) && Z < -200.0f)
+				{
+					Buoy(P, White, 55.0f, false);
+				}
+			}
+			// umbrellas and loungers on the sand (low, gentle land just behind the water's edge)
+			for (int32 k = 0; k < 40; ++k)
+			{
+				const FVector P = Edge - Sea * Rng.FRandRange(800.0f, 4500.0f) + Side * Rng.FRandRange(-9000.0f, 9000.0f);
+				float Z;
+				if (!GetHeightAt(P.X, P.Y, Z) || Z < 30.0f || Z > 400.0f)
+				{
+					continue;
+				}
+				UMaterialInterface* C = Canvas[Rng.RandHelper(UE_ARRAY_COUNT(Canvas))];
+				AddShape(CylinderMesh, FVector(P.X, P.Y, Z + 110.0f), FVector(5.0f, 5.0f, 220.0f), FRotator::ZeroRotator, White, false);
+				AddShape(ConeMesh, FVector(P.X, P.Y, Z + 230.0f), FVector(230.0f, 230.0f, 45.0f), FRotator::ZeroRotator, C, false);
+				for (int32 sd = -1; sd <= 1; sd += 2)
+				{
+					AddShape(CubeMesh, P + Side * (sd * 80.0f) + FVector(0, 0, Z + 25.0f - P.Z), FVector(190.0f, 60.0f, 12.0f), Sea.Rotation(), White, false);
+				}
+				++Props;
+			}
+		}
+		if (bHarbour)
+		{
+			// entrance beacons 120-200 m out: red on the left and green on the right of a boat coming in (IALA region A)
+			const float Out = L.Type == TEXT("port") ? 20000.0f : 12000.0f;
+			const float Gap = L.Type == TEXT("port") ? 4500.0f : 2500.0f;
+			const FVector In = -Sea;
+			const FVector Left = -FVector::CrossProduct(FVector::UpVector, In); // UE: Up x Forward = right
+			const FVector Mouth = Edge + Sea * Out;
+			for (int32 sd = -1; sd <= 1; sd += 2)
+			{
+				const FVector P = Mouth + Left * (sd * Gap);
+				float Z;
+				if (GetHeightAt(P.X, P.Y, Z) && Z < -100.0f)
+				{
+					UMaterialInterface* M = sd > 0 ? Red : Green;
+					AddShape(CylinderMesh, FVector(P.X, P.Y, 120.0f), FVector(90.0f, 90.0f, 260.0f), FRotator::ZeroRotator, M, true);
+					AddShape(sd > 0 ? CubeMesh : ConeMesh, FVector(P.X, P.Y, 300.0f), FVector(70.0f), FRotator::ZeroRotator, M, false);
+					++Buoys;
+				}
+			}
+			// moorings in the harbour approach
+			for (int32 k = 0; k < 10; ++k)
+			{
+				const FVector P = Edge + Sea * Rng.FRandRange(4000.0f, 15000.0f) + Side * Rng.FRandRange(-8000.0f, 8000.0f);
+				float Z;
+				if (GetHeightAt(P.X, P.Y, Z) && Z < -200.0f)
+				{
+					Buoy(P, White, 55.0f, false);
+				}
+			}
+		}
+		if (L.Type == TEXT("hotspot_sandbar"))
+		{
+			for (int32 k = 0; k < 14; ++k)
+			{
+				const FVector P = L.Location + FVector(Rng.FRandRange(-12000.0f, 12000.0f), Rng.FRandRange(-12000.0f, 12000.0f), 0.0f);
+				float Z;
+				if (GetHeightAt(P.X, P.Y, Z) && Z < -150.0f)
+				{
+					Buoy(P, White, 55.0f, false);
+				}
+			}
+		}
+		if (L.Type == TEXT("wreck"))
+		{
+			Buoy(L.Location, Red, 70.0f, true);   // dive site buoy (red with a white band = dive flag colours)
+			AddShape(CylinderMesh, FVector(L.Location.X, L.Location.Y, 60.0f), FVector(72.0f, 72.0f, 18.0f), FRotator::ZeroRotator, White, false);
+		}
+		if (L.Type == TEXT("hotspot_speed"))
+		{
+			for (int32 sd = -1; sd <= 1; sd += 2)
+			{
+				Buoy(L.Location + FVector(sd * 50000.0f, -2000.0f, 0.0f), Orange, 120.0f, true);
+				Buoy(L.Location + FVector(sd * 50000.0f, 2000.0f, 0.0f), Orange, 120.0f, true);
+			}
+		}
+		if (L.Type == TEXT("lighthouse"))
+		{
+			float Z = 0.0f;
+			GetHeightAt(L.Location.X, L.Location.Y, Z);
+			Z = FMath::Max(Z, 0.0f);
+			AddShape(CylinderMesh, FVector(L.Location.X, L.Location.Y, Z + 900.0f), FVector(320.0f, 320.0f, 1800.0f), FRotator::ZeroRotator, White, true);
+			AddShape(CylinderMesh, FVector(L.Location.X, L.Location.Y, Z + 1900.0f), FVector(260.0f, 260.0f, 250.0f), FRotator::ZeroRotator, Steel, false);
+			AddShape(ConeMesh, FVector(L.Location.X, L.Location.Y, Z + 2130.0f), FVector(300.0f, 300.0f, 220.0f), FRotator::ZeroRotator, Red, false);
+			++Props;
+		}
+	}
+	UE_LOG(LogBlueCoastTerrain, Log, TEXT("Terrain: %d buoys and beacons, %d beach/lighthouse props"), Buoys, Props);
 }

@@ -64,6 +64,11 @@ private:
 	void StartLoading();
 	UMaterialInterface* SurfaceMaterial(const FLinearColor& Color);
 	UStaticMeshComponent* AddBox(const FVector& Center, const FVector& SizeCm, const FRotator& Rot, UMaterialInterface* Mat);
+	UStaticMeshComponent* AddShape(UStaticMesh* Mesh, const FVector& Center, const FVector& SizeCm, const FRotator& Rot, UMaterialInterface* Mat, bool bCollide);
+	/** Seaward direction and the water's edge near a shore location. */
+	bool FindShore(const FVector& Location, FVector& OutEdge, FVector& OutSea) const;
+	/** Swim-zone buoys, harbour beacons, moorings, dive and speed-run buoys, lighthouses, beach umbrellas. */
+	void BuildCoastDetail();
 	void OnGridLoaded();
 	UStaticMesh* BuildChunkMesh(const FChunk& C, int32 Lod) const;
 	void UpdateLods();
@@ -98,5 +103,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> BuiltMeshes;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> ResolvedMaterial;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CubeMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> SphereMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CylinderMesh;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> ConeMesh;
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> PortMaterials;
 };
