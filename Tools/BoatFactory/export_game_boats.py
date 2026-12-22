@@ -77,8 +77,8 @@ def boat_graphics(bid, name, cat, decal_dir):
     light = sum(paint) / 3 > 0.35
     ink = (20, 28, 42, 255) if light else (240, 240, 238, 255)
     gold = (196, 160, 70, 255)
-    builder = BUILDERS.get(cat, "CORVANE")
-    model = re.sub(r"\s+(Bowrider|Sport Cuddy|Cuddy|Go-Fast|Offshore|Open|RIB|Sports|Speedster|Speedboat|Lancha|Classic)$", "", name)
+    builder = "XLOKK MARINE" if bid.startswith("Xlokk") else BUILDERS.get(cat, "CORVANE")
+    model = re.sub(r"\s+(Bowrider|Sport Cuddy|Cuddy|Go-Fast|Offshore|Open|RIB|Sports|Speedster|Speedboat|Lancha|Fast Open|Classic)$", "", name)
     side_png = _graphic_png(os.path.join(decal_dir, f"T_Hull2_{bid}.png"), [(builder, 0.42, True, ink), (model.upper(), 0.3, True, gold)], 2048, 512, ink, gold)
     tr_png = _graphic_png(os.path.join(decal_dir, f"T_Transom2_{bid}.png"), [(model.upper(), 0.5, False, ink), ("BLUE COAST", 0.3, False, gold)], 2048, 512, ink, gold)
     side_mat = D._decal_material(side_png, f"M_HullGraphic_{bid}")
@@ -110,7 +110,9 @@ PAINT = {"Bowrider": (0.75, 0.04, 0.03), "Runabout": (0.25, 0.08, 0.02), "Offsho
          "CenterConsole": (0.0, 0.09, 0.35), "DayCruiser": (0.85, 0.86, 0.86), "SportCruiser": (0.85, 0.86, 0.86),
          "CabinCruiser": (0.05, 0.1, 0.2), "RIB": (0.3, 0.32, 0.35), "JetBoat": (0.9, 0.45, 0.02)}
 
-PAINT_BY_ID = {"Lampuka18": (0.85, 0.86, 0.86)}   # white hull, navy trim (Maltese style)
+PAINT_BY_ID = {"Lampuka18": (0.85, 0.86, 0.86), "Xlokk26": (0.85, 0.86, 0.86), "Xlokk30": (0.02, 0.05, 0.12), "Xlokk35": (0.85, 0.86, 0.86),
+               "Xlokk40": (0.2, 0.22, 0.25), "Xlokk45": (0.85, 0.86, 0.86), "Solent32": (0.85, 0.86, 0.86), "Solent36": (0.85, 0.86, 0.86),
+               "Solent42": (0.85, 0.86, 0.86), "Baltic46": (0.85, 0.86, 0.86)}   # white hull, navy trim (Maltese style)
 
 out = os.path.abspath(sys.argv[1])
 

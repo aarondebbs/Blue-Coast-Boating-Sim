@@ -721,7 +721,9 @@ def sport_cruiser(L, B, H, mats, variant=None, **kw):
 
 
 CABINS = {
+    "Solent32": dict(vinyl="E6E1D3", insert="2E3B4E"),
     "Solent36": dict(vinyl="E6E1D3", insert="2E3B4E"),
+    "Solent42": dict(vinyl="E9E2D3", insert="1E2B45"),
     "Baltic46": dict(vinyl="D9D4C7", insert="1E2B45"),
 }
 
@@ -734,11 +736,11 @@ def cabin_cruiser(L, B, H, mats, variant=None, **kw):
     spec = _hull("CabinCruiser", L, B, H * 0.8, mats, deck_mat=teak())
     tint = tint_mat()
     t0, t1 = 0.22, 0.72
-    sh = 1.15                                   # saloon height above the side deck
-    deckhouse("Saloon", spec, t0, t1, sh, mats["white"], inset=0.24, front_drop=0.55, top_taper=0.86)
-    windows("SaloonWindows", spec, t0, t1, sh, tint, inset=0.24, front_drop=0.55)
-    # front screen: dark glass band across the raked saloon front
-    deckhouse("SaloonScreen", spec, t1 - 0.06, t1 - 0.005, sh, tint, inset=0.22, front_drop=0.55, z_from=0.5, z_to=0.92, grow=0.015, top_taper=1.0)
+    sh = 0.95                                   # low sleek saloon (modern sport-cruiser look)
+    deckhouse("Saloon", spec, t0, t1, sh, mats["white"], inset=0.24, front_drop=0.85, top_taper=0.8)
+    windows("SaloonWindows", spec, t0, t1, sh, tint, inset=0.24, front_drop=0.85)
+    # swept front screen: dark glass across the steeply raked saloon front
+    deckhouse("SaloonScreen", spec, t1 - 0.09, t1 - 0.005, sh, tint, inset=0.22, front_drop=0.85, z_from=0.35, z_to=0.95, grow=0.015, top_taper=1.0)
     # roof extension over the cockpit (one smooth moulding with the saloon roof) and its posts
     zr = spec.sheer_z(t0) + sh - 0.02
     xa = spec.x(0.07)
@@ -951,6 +953,45 @@ def finish(cat, spec, mats):
         trim_tabs(spec, mats)
 
 
+# Fast open cruisers (Maltese style): long low foredeck with a sun pad, low wrap screen, open cockpit, outboards.
+FAST_OPEN = {
+    "Xlokk26": dict(vinyl="EDE6D6", insert="1E3A6B", ttop=False),
+    "Xlokk30": dict(vinyl="EDE6D6", insert="1E3A6B", ttop=False),
+    "Xlokk35": dict(vinyl="F2EEE6", insert="2A2D31", ttop=True),
+    "Xlokk40": dict(vinyl="F2EEE6", insert="2A2D31", ttop=True),
+    "Xlokk45": dict(vinyl="E9E2D3", insert="1E2B45", ttop=True),
+}
+
+
+def fast_open(L, B, H, mats, variant=None, **kw):
+    v = FAST_OPEN.get(variant, FAST_OPEN["Xlokk35"])
+    mats = upholstery(mats, v["vinyl"], v["insert"])
+    spec = _hull("Offshore", L, B, H, mats, deck_mat=teak(), cockpit=(0.06, 0.55), sheer_rise=0.1, flare=0.16)
+    tint = M.glass("M_CanopyTint", (0.02, 0.03, 0.05))
+    tc = 0.55
+    hw = spec.gunwale_y(tc)
+    deckhouse("Foredeck", spec, tc - 0.01, 0.93, 0.22, mats["white"], inset=0.05, front_drop=1.0, top_taper=0.9)
+    sunpad(spec, 0.66, 0.84, mats, z_lift=0.18, name="ForeSunPad")
+    ws = parts.windshield("Windshield", hw * 0.98, 0.34, 58, 0.45, dict(mats, glass=tint))
+    ws.location = (spec.x(tc) + 0.1, 0, spec.sheer_z(tc) + 0.12)
+    helm(spec, tc - 0.04, -hw * 0.45, mats, style="sport3", dash_w=hw * 0.8, dash_h=0.8, seat_style="bench", seat_w=hw * 1.5)
+    side_bench(spec, 0.16, 0.36, mats, "CockpitLounge")
+    bench(spec, 0.1, mats, "AftBench", frac=1.6)
+    sunpad(spec, 0.03, 0.1, mats, z_lift=0.25, name="AftSunPad")
+    if v["ttop"]:
+        xa, xf = spec.x(tc - 0.2), spec.x(tc - 0.02)
+        zt = spec.sole_z(tc) + 2.0
+        parts.rounded_box("HardTop", (xf - xa + 0.4, hw * 1.7, 0.08), mats["white"], 0.04, 5, ((xa + xf) / 2, 0, zt))
+        for side in (1, -1):
+            for x in (xa, xf):
+                parts.smooth_tube("TopPost", [Vector((x, side * hw * 0.8, spec.sole_z(tc - 0.1))), Vector((x, side * hw * 0.8, zt - 0.04))], 0.035, mats["stainless"])
+    hull_stripe(spec, "Stripe", mats["accent"], t0=0.04, t1=0.8, z_off=0.1, height=0.07, sweep=0.15)
+    swim_platform(spec, mats, length=0.5)
+    cleats(spec, mats)
+    spec.mats = mats
+    return spec
+
+
 BUILDERS = {"CenterConsole": center_console, "Bowrider": bowrider, "Runabout": runabout, "Offshore": offshore, "DayCruiser": day_cruiser,
             "SportCruiser": sport_cruiser, "CabinCruiser": cabin_cruiser, "RIB": rib, "JetBoat": jet_boat}
 
@@ -962,7 +1003,7 @@ def build(cat, L, B, H, engines, hp, brand, decal_dir, paint, mount, variant=Non
         finish(cat, spec, boats.make_materials(paint=paint, brand=brand))
         return spec, True
     mats = boats.make_materials(paint=paint, brand=brand)
-    spec = BUILDERS[cat](L, B, H, mats, variant=variant)
+    spec = (fast_open if variant in FAST_OPEN else BUILDERS[cat])(L, B, H, mats, variant=variant)
     finish(cat, spec, mats)
     if cat in INBOARD_TYPES:
         if cat != "JetBoat":
