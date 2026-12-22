@@ -88,6 +88,38 @@ struct FBlueCoastPlayerOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRumble = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RumbleStrength = 1.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bShowCaptain = true;
+	// Detailed graphics (-1 = follow the quality preset; 0 Low .. 4 Cinematic)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ViewDistanceQuality = -1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ShadowQuality = -1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 GlobalIlluminationQuality = -1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ReflectionQuality = -1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PostProcessQuality = -1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 TextureQuality = -1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 EffectsQuality = -1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 FoliageQuality = -1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ShadingQuality = -1;
+	/** 0 Off, 1 FXAA, 2 TAA, 3 TSR */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 AntiAliasing = 3;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ResolutionScale = 100.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bMotionBlur = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bDepthOfField = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bBloom = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bAmbientOcclusion = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bLensFlares = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bFilmGrain = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHardwareRayTracing = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bVolumetricClouds = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Brightness = 2.2f;
+	/** 0 = unlimited */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxFPS = 0;
+	/** 0 Fullscreen, 1 Borderless window, 2 Window */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 WindowMode = 1;
+	/** 0 = desktop resolution */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ResolutionX = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ResolutionY = 0;
+	// World detail
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TownDensity = 1.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TownDrawDistanceKm = 8.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString LastJoinAddress = TEXT("127.0.0.1");
 };
 

@@ -2048,9 +2048,9 @@ void ABoatPawn::BuildInput()
 		{
 			return;
 		}
-		if (bDefaults && Custom.Contains(ActionNames.FindRef(Action)))
+		if (bDefaults && !Key.IsGamepadKey() && Custom.Contains(ActionNames.FindRef(Action)))
 		{
-			return; // the player rebound this action
+			return; // the player rebound this action's keyboard keys (gamepad defaults stay)
 		}
 		FEnhancedActionKeyMapping& Mapping = MappingContext->MapKey(Action, Key);
 		if (bNegate)
@@ -2923,6 +2923,27 @@ void ABoatPawn::OnRep_CollidesWithBoats()
 	Body->SetCollisionResponseToChannel(ECC_PhysicsBody, bCollidesWithBoats ? ECR_Block : ECR_Ignore);
 }
 
+void ABoatPawn::RebuildInput()
+{
+	if (!MappingContext || !IsLocallyControlled())
+	{
+		return;
+	}
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (ULocalPlayer* LP = PC->GetLocalPlayer())
+		{
+			if (UEnhancedInputLocalPlayerSubsystem* Subsystem = LP->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+			{
+				Subsystem->RemoveMappingContext(MappingContext);
+				MappingContext = nullptr;
+				BuildInput();
+				Subsystem->AddMappingContext(MappingContext, 0);
+			}
+		}
+	}
+}
+
 void ABoatPawn::ApplyPlayerOptions(const FBlueCoastPlayerOptions& Options)
 {
 	FovOffset = FMath::Clamp(Options.FieldOfView, 60.0f, 110.0f) - 80.0f;
@@ -2941,22 +2962,7 @@ void ABoatPawn::ApplyPlayerOptions(const FBlueCoastPlayerOptions& Options)
 	{
 		bInvertWheelSteering = Options.bInvertWheelSteering;
 		// Steering inversion lives in the input mapping: rebuild it on the next input setup.
-		if (MappingContext && IsLocallyControlled())
-		{
-			if (APlayerController* PC = Cast<APlayerController>(GetController()))
-			{
-				if (ULocalPlayer* LP = PC->GetLocalPlayer())
-				{
-					if (UEnhancedInputLocalPlayerSubsystem* Subsystem = LP->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
-					{
-						Subsystem->RemoveMappingContext(MappingContext);
-						MappingContext = nullptr;
-						BuildInput();
-						Subsystem->AddMappingContext(MappingContext, 0);
-					}
-				}
-			}
-		}
+		RebuildInput();
 	}
 }
 

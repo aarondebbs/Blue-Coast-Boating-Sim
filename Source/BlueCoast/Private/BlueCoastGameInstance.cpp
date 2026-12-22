@@ -1,4 +1,5 @@
 #include "BlueCoastGameInstance.h"
+#include "HAL/IConsoleManager.h"
 
 #include "BoatPawn.h"
 
@@ -96,12 +97,66 @@ void UBlueCoastGameInstance::EnsureDefaultGarage()
 
 void UBlueCoastGameInstance::ApplyOptions()
 {
+	const FBlueCoastPlayerOptions& O = Options;
 	if (UGameUserSettings* GUS = GEngine ? GEngine->GetGameUserSettings() : nullptr)
 	{
-		GUS->SetOverallScalabilityLevel(FMath::Clamp(Options.GraphicsQuality, 0, 4));
-		GUS->SetFullscreenMode(Options.bFullscreen ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
-		GUS->SetVSyncEnabled(Options.bVSync);
+		const int32 Preset = FMath::Clamp(O.GraphicsQuality, 0, 4);
+		GUS->SetOverallScalabilityLevel(Preset);
+		auto Q = [Preset](int32 V) { return V < 0 ? Preset : FMath::Clamp(V, 0, 4); };
+		GUS->SetViewDistanceQuality(Q(O.ViewDistanceQuality));
+		GUS->SetShadowQuality(Q(O.ShadowQuality));
+		GUS->SetGlobalIlluminationQuality(Q(O.GlobalIlluminationQuality));
+		GUS->SetReflectionQuality(Q(O.ReflectionQuality));
+		GUS->SetPostProcessingQuality(Q(O.PostProcessQuality));
+		GUS->SetTextureQuality(Q(O.TextureQuality));
+		GUS->SetVisualEffectQuality(Q(O.EffectsQuality));
+		GUS->SetFoliageQuality(Q(O.FoliageQuality));
+		GUS->SetShadingQuality(Q(O.ShadingQuality));
+		GUS->SetResolutionScaleNormalized(FMath::Clamp(O.ResolutionScale, 30.0f, 100.0f) / 100.0f);
+		const int32 Mode = FMath::Clamp(O.WindowMode, 0, 2);
+		GUS->SetFullscreenMode(Mode == 0 ? EWindowMode::Fullscreen : Mode == 1 ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+		if (O.ResolutionX > 0 && O.ResolutionY > 0)
+		{
+			GUS->SetScreenResolution(FIntPoint(O.ResolutionX, O.ResolutionY));
+		}
+		else
+		{
+			GUS->SetScreenResolution(GUS->GetDesktopResolution());
+		}
+		GUS->SetVSyncEnabled(O.bVSync);
+		GUS->SetFrameRateLimit(O.MaxFPS > 0 ? float(O.MaxFPS) : 0.0f);
 		GUS->ApplySettings(false);
+	}
+	// rendering features the presets don't cover separately
+	auto CVar = [](const TCHAR* Name, int32 V)
+	{
+		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			C->Set(V, ECVF_SetByGameSetting);
+		}
+	};
+	auto CVarF = [](const TCHAR* Name, float V)
+	{
+		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			C->Set(V, ECVF_SetByGameSetting);
+		}
+	};
+	static const int32 AAMethod[] = { 0, 1, 2, 4 };
+	CVar(TEXT("r.AntiAliasingMethod"), AAMethod[FMath::Clamp(O.AntiAliasing, 0, 3)]);
+	CVar(TEXT("r.MotionBlurQuality"), O.bMotionBlur ? 4 : 0);
+	CVar(TEXT("r.DepthOfFieldQuality"), O.bDepthOfField ? 2 : 0);
+	CVar(TEXT("r.BloomQuality"), O.bBloom ? 5 : 0);
+	CVar(TEXT("r.AmbientOcclusionLevels"), O.bAmbientOcclusion ? -1 : 0);
+	CVar(TEXT("r.LensFlareQuality"), O.bLensFlares ? 2 : 0);
+	CVar(TEXT("r.FilmGrain"), O.bFilmGrain ? 1 : 0);
+	CVar(TEXT("r.Lumen.HardwareRayTracing"), O.bHardwareRayTracing ? 1 : 0);
+	CVar(TEXT("r.VolumetricCloud"), O.bVolumetricClouds ? 1 : 0);
+	CVarF(TEXT("bc.TownDensity"), FMath::Clamp(O.TownDensity, 0.1f, 1.0f));
+	CVarF(TEXT("bc.TownDrawDistanceKm"), FMath::Clamp(O.TownDrawDistanceKm, 1.0f, 30.0f));
+	if (GEngine)
+	{
+		GEngine->DisplayGamma = FMath::Clamp(O.Brightness, 1.5f, 3.2f);
 	}
 	// Live update of the boat the local player is driving (FOV, wheel inversion).
 	if (UWorld* World = GetWorld())

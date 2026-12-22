@@ -114,6 +114,8 @@ public:
 	FString GetHelmMessage() const { return HelmMessageTime > 0.0f ? HelmMessage : FString(); }
 	float GetSteer() const { return Steer; }
 	EBoatCameraMode GetCameraMode() const { return CameraMode; }
+	/** Re-reads key bindings (after the Controls menu changed them). */
+	void RebuildInput();
 	const FBoatTuning& GetTuning() const { return Tuning; }
 	float GetPropRPM() const { return EngineRPM / FMath::Max(Tuning.GearRatio, 1.0f); }
 	bool HasWaterBody() const { return WaterBody.IsValid(); }
