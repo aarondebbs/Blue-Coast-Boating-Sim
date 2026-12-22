@@ -1045,7 +1045,12 @@ void ABoatPawn::UpdateEngine(float Dt)
 	const float PlaneV = FMath::Max(Spec.PlaningSpeedKnots * KnotsToMps, 1.0f);
 	const float Hole = bInGear ? FMath::Lerp(0.72f, 1.0f, FMath::Clamp(Vx / PlaneV, 0.0f, 1.0f)) : 1.0f;
 	// Prop lifted out of the water (tilted / big trim): nothing loads it, so it over-revs towards the limiter.
-	const float TopFree = (bInGear && TrimPos > 1.25f) ? Spec.MaxRPM : TopRPM * Hole;
+	// Trimming out lifts the bow and frees the prop: a few hundred rpm more at speed. A prop that ventilates
+	// (too high on the jack plate, trimmed too far, hard turns) loses its load and the engine flares up.
+	const float SpeedFrac = FMath::Clamp(Vx / FMath::Max(Spec.TopSpeedKnots * KnotsToMps, 1.0f), 0.0f, 1.0f);
+	const float TrimFree = 1.0f + 0.05f * FMath::Clamp(TrimPos, 0.0f, 1.0f) * SpeedFrac + 0.006f * FMath::Min(GetJackPlateIn(), 8.0f) * SpeedFrac;
+	const float BlowOut = 1.0f + 0.22f * PropVentilation;
+	const float TopFree = (bInGear && TrimPos > 1.25f) ? Spec.MaxRPM : FMath::Min(TopRPM * Hole * TrimFree * BlowOut, Spec.MaxRPM);
 	const float TargetRPM = IdleRPM * (1.0f + 1.1f * CatchFlare) + (TopFree - IdleRPM) * EngineLoad;
 	EngineRPM = FMath::FInterpTo(EngineRPM, FMath::Min(TargetRPM, Spec.MaxRPM * 1.02f), Dt, 3.0f);
 }
@@ -1131,6 +1136,24 @@ void ABoatPawn::UpdateHelm(float Dt)
 	if (EngineState != EEngineState::Running || (!bManualGears && EngagedGear != RequestedGear))
 	{
 		Power = 0.0f;
+	}
+
+	// Hydraulic jack plate: raise / lower the engines while driving (needs the key on for the pump).
+	if (HasHydraulicJack() && !FMath::IsNearlyZero(JackInput))
+	{
+		if (EngineState == EEngineState::Off)
+		{
+			ShowHelmMessage(TEXT("Turn the key ON to use the hydraulic jack plate"));
+		}
+		else
+		{
+			JackLiftIn = FMath::Clamp(JackLiftIn + JackInput * 1.5f * Dt, 0.0f, GetJackTravelIn()); // ~1.5 in/s
+		}
+	}
+	if (IsLocallyControlled() && !HasAuthority() && FMath::Abs(JackLiftIn - LastSentJack) > 0.05f)
+	{
+		ServerSetJack(JackLiftIn);
+		LastSentJack = JackLiftIn;
 	}
 
 	// Power trim / tilt: one switch. Up runs through the trim range and on into tilt, which is only allowed at low rpm.
@@ -1576,8 +1599,22 @@ void ABoatPawn::ApplyThrust()
 	const FTransform T(Q, Body->GetComponentLocation());
 	// Trimming out swings the prop aft and up; tilting lifts it clear of the water.
 	const float PropRaiseCm = TrimPos <= 1.0f ? TrimPos * 6.0f : 6.0f + (TrimPos - 1.0f) * 120.0f;
-	const FVector PropPoint = T.TransformPosition(FVector(-HalfExtent.X, 0.0f, -HalfExtent.Z + Spec.HullHeightM * MetresToCm * 0.12f + Tuning.JackPlateIn * 2.54f + PropRaiseCm));
+	const FVector PropPoint = T.TransformPosition(FVector(-HalfExtent.X, 0.0f, -HalfExtent.Z + Spec.HullHeightM * MetresToCm * 0.12f + GetJackPlateIn() * 2.54f + PropRaiseCm));
 	const bool bPropInWater = SampleWaterZ(PropPoint) > PropPoint.Z;
+	// How well the prop bites: depth of the hub below the surface against the blade radius. A prop high on the
+	// jack plate or trimmed out sucks air (ventilates) - more so at low speed and in turns, where the hull's
+	// flow doesn't keep the water packed round it. Surfacing (cleaver) props are made to run half out.
+	{
+		const float DiaCm = FMath::Max(Tuning.PropDiameterIn, 10.0f) * 2.54f;
+		PropDepthCm = SampleWaterZ(PropPoint) - PropPoint.Z;
+		const float VxNow = FMath::Abs(FVector::DotProduct(Body->GetPhysicsLinearVelocity(), Q.GetForwardVector())) / MetresToCm;
+		const float PlaneNow = FMath::SmoothStep(0.3f, 1.0f, VxNow / FMath::Max(Spec.PlaningSpeedKnots * KnotsToMps, 1.0f));
+		const float Turning = FMath::Abs(Steer) * PlaneNow;
+		// a planing hull packs water under the transom: the prop can run higher at speed
+		const float NeedCm = DiaCm * FMath::Lerp(0.55f, 0.15f, PlaneNow) * (1.0f + 0.6f * Turning) * (Tuning.bSurfacing ? 0.45f : 1.0f);
+		const float Raw = 1.0f - FMath::Clamp((PropDepthCm + DiaCm * 0.25f) / FMath::Max(NeedCm + DiaCm * 0.25f, 1.0f), 0.0f, 1.0f);
+		PropVentilation = FMath::FInterpTo(PropVentilation, Raw, GetWorld()->GetDeltaSeconds(), 6.0f);
+	}
 	if (!bPropInWater && TrimPos > 1.15f)
 	{
 		return; // tilted up: the prop just spins in the air
@@ -1604,7 +1641,9 @@ void ABoatPawn::ApplyThrust()
 	const float SpeedBoost = FMath::Min(2.4f * Tuning.Grip, TopSpeedMps / FMath::Max(Vx, TopSpeedMps * 0.05f));
 	(void)SpeedFrac;
 	const float Gear = EngagedGear > 0 ? 1.0f : -0.45f;
-	const float Ventilation = bPropInWater ? 1.0f : Tuning.VentilationGrip;
+	// losing grip to ventilation; raising the lower unit out of the water also cuts its drag (faster when it bites)
+	const float Ventilation = bPropInWater ? FMath::Lerp(1.0f, Tuning.VentilationGrip, PropVentilation) : Tuning.VentilationGrip;
+	const float JackGain = (1.0f + 0.012f * FMath::Min(GetJackPlateIn(), 8.0f)) / (1.0f + 0.012f * FMath::Min(Tuning.JackPlateIn, 8.0f));
 	// The prop can't push the boat faster than it screws through the water (prop rpm x pitch, minus slip).
 	float PitchLimit = 1.0f;
 	if (!Spec.bJetDrive && EngagedGear > 0)
@@ -1612,7 +1651,7 @@ void ABoatPawn::ApplyThrust()
 		const float PropMps = GetPropRPM() / 60.0f * Tuning.PropPitchIn * 0.0254f;
 		PitchLimit = FMath::Clamp((PropMps * 0.97f - Vx) / FMath::Max(0.12f * PropMps, 0.5f), 0.0f, 1.0f);
 	}
-	const float ThrustN = MaxThrustN * SpeedBoost * EngineLoad * Gear * Ventilation * PitchLimit;
+	const float ThrustN = MaxThrustN * SpeedBoost * EngineLoad * Gear * Ventilation * PitchLimit * JackGain;
 	Body->AddForceAtLocation(Dir * ThrustN * MetresToCm, PropPoint);
 }
 
@@ -2356,6 +2395,7 @@ void ABoatPawn::BuildInput()
 	IA_ResetBoat      = MakeAction(TEXT("IA_ResetBoat"),      EInputActionValueType::Boolean);
 	IA_Key            = MakeAction(TEXT("IA_Key"),            EInputActionValueType::Boolean);
 	IA_Trim           = MakeAction(TEXT("IA_Trim"),           EInputActionValueType::Axis1D);
+	IA_Jack           = MakeAction(TEXT("IA_Jack"),           EInputActionValueType::Axis1D);
 	IA_ShiftFwd       = MakeAction(TEXT("IA_ShiftFwd"),       EInputActionValueType::Boolean);
 	IA_ShiftNeutral   = MakeAction(TEXT("IA_ShiftNeutral"),   EInputActionValueType::Boolean);
 	IA_ShiftRev       = MakeAction(TEXT("IA_ShiftRev"),       EInputActionValueType::Boolean);
@@ -2366,7 +2406,7 @@ void ABoatPawn::BuildInput()
 		{ IA_ThrottleKeys, TEXT("ThrottleKeys") }, { IA_ThrottleAnalog, TEXT("ThrottleAnalog") }, { IA_SteerKeys, TEXT("SteerKeys") },
 		{ IA_SteerAnalog, TEXT("SteerAnalog") }, { IA_Look, TEXT("Look") }, { IA_LookStick, TEXT("LookStick") },
 		{ IA_CycleCamera, TEXT("CycleCamera") }, { IA_FirstPerson, TEXT("FirstPerson") }, { IA_NextBoat, TEXT("NextBoat") },
-		{ IA_PrevBoat, TEXT("PrevBoat") }, { IA_ResetBoat, TEXT("ResetBoat") }, { IA_Key, TEXT("Ignition") }, { IA_Trim, TEXT("Trim") },
+		{ IA_PrevBoat, TEXT("PrevBoat") }, { IA_ResetBoat, TEXT("ResetBoat") }, { IA_Key, TEXT("Ignition") }, { IA_Trim, TEXT("Trim") }, { IA_Jack, TEXT("JackPlate") },
 		{ IA_ShiftFwd, TEXT("ShiftForward") }, { IA_ShiftNeutral, TEXT("ShiftNeutral") }, { IA_ShiftRev, TEXT("ShiftReverse") },
 		{ IA_Lanyard, TEXT("Lanyard") }, { IA_Zoom, TEXT("Zoom") }, { IA_Photo, TEXT("PhotoMode") } };
 	for (const auto& N : Named)
@@ -2394,6 +2434,8 @@ void ABoatPawn::BuildInput()
 	Map(IA_Trim, EKeys::PageDown, true, 0.0f);
 	Map(IA_Trim, EKeys::Home, false, 0.0f);
 	Map(IA_Trim, EKeys::End, true, 0.0f);
+	Map(IA_Jack, EKeys::Insert, false, 0.0f);   // hydraulic jack plate up
+	Map(IA_Jack, EKeys::Delete, true, 0.0f);    // and down
 	Map(IA_ShiftFwd, EKeys::F, false, 0.0f);
 	Map(IA_ShiftNeutral, EKeys::N, false, 0.0f);
 	Map(IA_ShiftRev, EKeys::B, false, 0.0f);
@@ -2503,6 +2545,8 @@ void ABoatPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	EIC->BindAction(IA_Key, ETriggerEvent::Completed, this, &ABoatPawn::OnKeyReleased);
 	EIC->BindAction(IA_Trim, ETriggerEvent::Triggered, this, &ABoatPawn::OnTrim);
 	EIC->BindAction(IA_Trim, ETriggerEvent::Completed, this, &ABoatPawn::OnTrimDone);
+	EIC->BindAction(IA_Jack, ETriggerEvent::Triggered, this, &ABoatPawn::OnJack);
+	EIC->BindAction(IA_Jack, ETriggerEvent::Completed, this, &ABoatPawn::OnJackDone);
 	EIC->BindAction(IA_ShiftFwd, ETriggerEvent::Started, this, &ABoatPawn::OnShiftForward);
 	EIC->BindAction(IA_ShiftNeutral, ETriggerEvent::Started, this, &ABoatPawn::OnShiftNeutral);
 	EIC->BindAction(IA_ShiftRev, ETriggerEvent::Started, this, &ABoatPawn::OnShiftReverse);
@@ -2542,6 +2586,28 @@ void ABoatPawn::OnKeyReleased(const FInputActionValue& V)
 
 void ABoatPawn::OnTrim(const FInputActionValue& V) { TrimInput = FMath::Clamp(V.Get<float>(), -1.0f, 1.0f); }
 void ABoatPawn::OnTrimDone(const FInputActionValue& V) { TrimInput = 0.0f; }
+void ABoatPawn::OnJack(const FInputActionValue& V) { JackInput = FMath::Clamp(V.Get<float>(), -1.0f, 1.0f); }
+void ABoatPawn::OnJackDone(const FInputActionValue& V) { JackInput = 0.0f; }
+
+bool ABoatPawn::HasHydraulicJack() const
+{
+	return Loadout.JackPlateType == 1 && Loadout.JackPlateIn > 0.5f;
+}
+
+float ABoatPawn::GetJackTravelIn() const
+{
+	return HasHydraulicJack() ? FMath::Clamp(Loadout.JackPlateIn, 0.0f, 14.0f) : 0.0f;
+}
+
+float ABoatPawn::GetJackPlateIn() const
+{
+	return HasHydraulicJack() ? FMath::Clamp(JackLiftIn, 0.0f, GetJackTravelIn()) : Tuning.JackPlateIn;
+}
+
+void ABoatPawn::ServerSetJack_Implementation(float InLiftIn)
+{
+	JackLiftIn = FMath::Clamp(InLiftIn, 0.0f, GetJackTravelIn());
+}
 void ABoatPawn::OnShiftForward(const FInputActionValue& V) { RequestGear(1); }
 void ABoatPawn::OnShiftNeutral(const FInputActionValue& V) { RequestGear(0); }
 void ABoatPawn::OnShiftReverse(const FInputActionValue& V) { RequestGear(-1); }
@@ -2722,6 +2788,7 @@ void ABoatPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 	DOREPLIFETIME_CONDITION(ABoatPawn, EngineState, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(ABoatPawn, EngagedGear, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(ABoatPawn, TrimPos, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ABoatPawn, JackLiftIn, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(ABoatPawn, bLanyardOn, COND_SkipOwner);
 }
 
@@ -2814,6 +2881,7 @@ void ABoatPawn::BuildProps()
 		}
 	}
 	EngineComps.Reset();
+	EngineBaseLoc.Reset();
 	if (Spec.bJetDrive)
 	{
 		return; // jet boats have an impeller inside the hull, nothing to see
@@ -3009,11 +3077,21 @@ void ABoatPawn::UpdateEngines()
 	// Trim/tilt about the transom pivot (lower unit swings aft and up) and steer about the swivel.
 	const float Pitch = -GetTrimAngleDeg();
 	const float Yaw = -Steer * Spec.MaxSteerDeg;
-	for (UStaticMeshComponent* E : EngineComps)
+	if (EngineBaseLoc.Num() != EngineComps.Num())
 	{
-		if (E)
+		EngineBaseLoc.Reset();
+		for (UStaticMeshComponent* E : EngineComps)
 		{
-			E->SetRelativeRotation(FRotator(Pitch, Yaw, 0.0f));
+			EngineBaseLoc.Add(E ? E->GetRelativeLocation() : FVector::ZeroVector);
+		}
+		EngineBuiltJack = Tuning.JackPlateIn;
+	}
+	const float LiftCm = (GetJackPlateIn() - EngineBuiltJack) * 2.54f;
+	for (int32 i = 0; i < EngineComps.Num(); ++i)
+	{
+		if (UStaticMeshComponent* E = EngineComps[i])
+		{
+			E->SetRelativeLocationAndRotation(EngineBaseLoc[i] + FVector(0.0f, 0.0f, LiftCm), FRotator(Pitch, Yaw, 0.0f));
 		}
 	}
 }

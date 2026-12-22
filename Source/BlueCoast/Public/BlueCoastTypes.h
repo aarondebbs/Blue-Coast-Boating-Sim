@@ -143,6 +143,8 @@ struct FBoatLoadout
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 EngineCount = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Mount = TEXT("transom");
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float JackPlateIn = 0.0f;
+	/** Jack plate: 0 = fixed (set at the dock), 1 = hydraulic (raise / lower while driving, up to JackPlateIn of travel). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 JackPlateType = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString PropId;
 	/** Prop pitch in inches (0 = matched to the boat). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PropPitchIn = 0;

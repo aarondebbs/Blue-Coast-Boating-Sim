@@ -332,6 +332,20 @@ void ABlueCoastHUD::DrawTach(const ABoatPawn* Boat, float CX, float CY, float R)
 	DrawRect(Trim > 1.0f ? Amber : AccentC, TX, TY + TH * (1.0f - F), 8.0f, TH * F);
 	DrawRect(FLinearColor(1, 1, 1, 0.7f), TX - 3.0f, TY + TH * (1.0f - 1.0f / 1.6f), 14.0f, 2.0f);
 	DrawTextC(TEXT("TRIM"), TX + 4.0f, TY + TH + 8.0f, TextDim, 0.9f, false);
+	// hydraulic jack plate: second bar, with the prop's bite under it (amber when it ventilates)
+	if (Boat->HasHydraulicJack())
+	{
+		const float JX = TX - 30.0f;
+		const float JF = FMath::Clamp(Boat->GetJackPlateIn() / FMath::Max(Boat->GetJackTravelIn(), 0.1f), 0.0f, 1.0f);
+		DrawRect(PanelBg, JX - 4.0f, TY - 4.0f, 16.0f, TH + 8.0f);
+		DrawRect(FLinearColor(1, 1, 1, 0.15f), JX, TY, 8.0f, TH);
+		DrawRect(Boat->GetPropVentilation() > 0.35f ? Amber : AccentC, JX, TY + TH * (1.0f - JF), 8.0f, TH * JF);
+		DrawTextC(FString::Printf(TEXT("JACK %.1f\""), Boat->GetJackPlateIn()), JX + 4.0f, TY + TH + 8.0f, TextDim, 0.9f, false);
+	}
+	if (Boat->GetPropVentilation() > 0.35f && Boat->GetPower() > 0.2f)
+	{
+		DrawTextC(TEXT("PROP VENTILATING - trim in or lower the jack plate"), CX, TY - 28.0f, Amber, 1.0f, true);
+	}
 }
 
 float ABlueCoastHUD::MeasureDepthM(const ABoatPawn* Boat)
@@ -430,6 +444,7 @@ void ABlueCoastHUD::DrawHelp()
 		TEXT("Steer                         A D  /  left stick"),
 		TEXT("Gears (shift buttons)         F N B  /  A X B"),
 		TEXT("Trim / tilt                   PgUp PgDn  /  D-pad up down"),
+		TEXT("Hydraulic jack plate          Insert Delete"),
 		TEXT("Camera / first person         C V  /  Y  R-stick click"),
 		TEXT("Map  /  menu                  M  /  Esc  Start"),
 		TEXT("HUD dash  /  this help        H  /  F1"),

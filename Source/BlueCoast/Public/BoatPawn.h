@@ -108,6 +108,11 @@ public:
 	bool IsLanyardAttached() const { return bLanyardOn; }
 	/** 0 = trimmed fully in, 1 = top of the trim range, above 1 = tilted (up to TiltMax: trailer position). */
 	float GetTrimPos() const { return TrimPos; }
+	/** Engine height on the jack plate, inches (the fixed plate, or the hydraulic plate's current lift). */
+	float GetJackPlateIn() const;
+	bool HasHydraulicJack() const;
+	float GetJackTravelIn() const;
+	float GetPropVentilation() const { return PropVentilation; }
 	float GetTrimAngleDeg() const;
 	bool IsManualGears() const { return bManualGears; }
 	/** A short message for the HUD ("Shift to neutral to start" ...), empty when there is none. */
@@ -168,6 +173,11 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Helm) EEngineState EngineState = EEngineState::Off;
 	UPROPERTY(ReplicatedUsing = OnRep_Helm) int8 EngagedGear = 0;
 	UPROPERTY(Replicated) float TrimPos = 0.3f;
+	/** Hydraulic jack plate height now (inches above the transom mount). */
+	UPROPERTY(Replicated) float JackLiftIn = 0.0f;
+	/** How far the props are out of the water (0 = fully bitten, 1 = blown out) and their depth below the surface (cm). */
+	float PropVentilation = 0.0f;
+	float PropDepthCm = 30.0f;
 	UPROPERTY(Replicated) bool bLanyardOn = true;
 
 	/** Air drag area factor: frontal area (m^2) per metre of beam times hull height above water. */
@@ -247,6 +257,7 @@ private:
 	UFUNCTION(Server, Unreliable) void ServerSendControls(float InPower, float InSteer, float InTrimPos);
 	UFUNCTION(Server, Reliable) void ServerSetHelm(EEngineState InState, int8 InGear, bool bInLanyard);
 	UFUNCTION(Server, Reliable) void ServerResetBoat();
+	UFUNCTION(Server, Unreliable) void ServerSetJack(float InLiftIn);
 	UFUNCTION(Server, Reliable) void ServerSwitchBoat(int32 Direction);
 	void DoResetBoat();
 	void ApplyLoadoutVisuals();
@@ -347,6 +358,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ResetBoat;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Key;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Trim;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Jack;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ShiftFwd;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ShiftNeutral;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ShiftRev;
@@ -483,6 +495,12 @@ private:
 	FVector CaptainPrevVel = FVector::ZeroVector;
 	FVector CaptainLean = FVector::ZeroVector;
 	bool bShowCaptain = true;
+	float JackInput = 0.0f;
+	float LastSentJack = -1.0f;
+	TArray<FVector> EngineBaseLoc;
+	float EngineBuiltJack = 0.0f;
+	void OnJack(const FInputActionValue& V);
+	void OnJackDone(const FInputActionValue& V);
 	void BuildCaptain();
 	void UpdateCaptain(float Dt);
 	// working helm: gauge needles, steering wheel and throttle levers (sockets from the boat model)

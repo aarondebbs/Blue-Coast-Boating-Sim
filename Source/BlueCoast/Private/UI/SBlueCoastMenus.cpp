@@ -638,6 +638,7 @@ namespace
 		{ TEXT("Throttle up"), TEXT("ThrottleKeys"), false, TEXT("W") }, { TEXT("Throttle down / astern"), TEXT("ThrottleKeys"), true, TEXT("S") },
 		{ TEXT("Steer right"), TEXT("SteerKeys"), false, TEXT("D") }, { TEXT("Steer left"), TEXT("SteerKeys"), true, TEXT("A") },
 		{ TEXT("Trim up"), TEXT("Trim"), false, TEXT("PageUp") }, { TEXT("Trim down"), TEXT("Trim"), true, TEXT("PageDown") },
+		{ TEXT("Jack plate up"), TEXT("JackPlate"), false, TEXT("Insert") }, { TEXT("Jack plate down"), TEXT("JackPlate"), true, TEXT("Delete") },
 		{ TEXT("Ignition key"), TEXT("Ignition"), false, TEXT("I") }, { TEXT("Kill-switch lanyard"), TEXT("Lanyard"), false, TEXT("K") },
 		{ TEXT("Shift forward"), TEXT("ShiftForward"), false, TEXT("F") }, { TEXT("Shift neutral"), TEXT("ShiftNeutral"), false, TEXT("N") },
 		{ TEXT("Shift reverse"), TEXT("ShiftReverse"), false, TEXT("B") }, { TEXT("Next camera"), TEXT("CycleCamera"), false, TEXT("C") },
@@ -1893,15 +1894,26 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 			}
 			return FReply::Handled();
 		};
-		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Jack", "Jack plate (engine raised by)"),
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("JackType", "Jack plate type"),
+			TAttribute<FText>::CreateLambda([L]()
+			{
+				const FBoatLoadout* B = L();
+				return (B && B->JackPlateType == 1) ? LOCTEXT("JackHyd", "Hydraulic (adjust while driving: Insert / Delete)") : LOCTEXT("JackFixed", "Fixed (set here at the dock)");
+			}),
+			FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->JackPlateType = 1 - FMath::Clamp(B->JackPlateType, 0, 1); if (B->JackPlateType == 1 && B->JackPlateIn < 0.5f) { B->JackPlateIn = 6.0f; } Save(); } return FReply::Handled(); }),
+			FOnClicked::CreateLambda([L, Save]() { if (FBoatLoadout* B = L()) { B->JackPlateType = 1 - FMath::Clamp(B->JackPlateType, 0, 1); if (B->JackPlateType == 1 && B->JackPlateIn < 0.5f) { B->JackPlateIn = 6.0f; } Save(); } return FReply::Handled(); }))];
+		Box->AddSlot().AutoHeight()[BlueCoastUI::CycleRow(LOCTEXT("Jack", "Jack plate height / travel"),
 			TAttribute<FText>::CreateLambda([L]()
 			{
 				const FBoatLoadout* B = L();
 				const float In = B ? B->JackPlateIn : 0.0f;
-				return In < 0.5f ? LOCTEXT("NoJack", "None (bolted to transom)") : FText::FromString(FString::Printf(TEXT("%.0f in  (%.0f cm)"), In, In * 2.54f));
+				if (In < 0.5f) { return LOCTEXT("NoJack", "None (bolted to transom)"); }
+				return FText::FromString(FString::Printf(B->JackPlateType == 1 ? TEXT("0 - %.0f in travel  (%.0f cm)") : TEXT("%.0f in  (%.0f cm)"), In, In * 2.54f));
 			}),
 			FOnClicked::CreateLambda([StepJack]() { return StepJack(-1); }),
 			FOnClicked::CreateLambda([StepJack]() { return StepJack(1); }))];
+		Box->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(11)).ColorAndOpacity(FSlateColor(DimText))
+			.Text(LOCTEXT("JackHelp", "Raising the engine cuts lower-unit drag: more top speed and a few hundred more rpm, and a flatter, freer ride. Too high and the prop ventilates - it loses grip, the rpm flares and the boat slows, worst out of the hole and in turns. Trimming out does the same in a smaller way: bow up, more rpm, until the prop starts to blow out or the boat porpoises."))];
 		Box->AddSlot().AutoHeight()[BlueCoastUI::FloatRow(LOCTEXT("CustomHp", "Custom engine power (0 = catalog engine)"),
 			TAttribute<float>::CreateLambda([L]() { const FBoatLoadout* B = L(); return B ? B->EngineHP : 0.0f; }),
 			[L, Tune, Save](float V) { if (FBoatLoadout* B = L()) { if (B->EngineHP <= 0.0f) { B->EngineCount = Tune().Engines; } B->EngineHP = V < 2.5f ? 0.0f : V; Save(); } }, 0.0f, 5000.0f, 5.0f, LOCTEXT("hp", "hp"))];
