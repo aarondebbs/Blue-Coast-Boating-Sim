@@ -135,6 +135,49 @@ def cleats(spec, mats, ts=(0.04, 0.5, 0.93)):
             c.location = (spec.x(t), side * (spec.gunwale_y(t) + spec.half_beam(t)) / 2, spec.sheer_z(t) + 0.005)
 
 
+def helm_extras(name, x, y, floor, dash_h, dash_w, mats):
+    """Small helm detail: rocker-switch bank with indicator LEDs, ignition key with kill-cord lanyard, compass on the
+    dash top, horn button and two cup holders."""
+    blk = parts._plain("M_SwitchBody", (0.015, 0.015, 0.017), 0.5)
+    led = parts._plain("M_SwitchLED", (0.1, 0.6, 1.0), 0.3, emit=4.0)
+    side = 1 if y <= 0 else -1                      # toward the boat's centre line
+    zt = floor + dash_h                             # flat top of the console
+    # switch panel on the console top, inboard of the compass, tilted up toward the driver
+    px, py = x - 0.16, y + side * min(0.2, dash_w * 0.5 - 0.12)
+    panel = parts.rounded_box(name + "SwitchPanel", (0.09, 0.22, 0.02), parts._plain("M_SwitchPanel", (0.04, 0.04, 0.045), 0.35), 0.005, 2, (px, py, zt + 0.01))
+    for k in range(6):
+        yy = py + (k - 2.5) * 0.034
+        sw = parts.rounded_box(name + "Rocker", (0.034, 0.022, 0.014), blk, 0.004, 2, (px, yy, zt + 0.024))
+        sw.rotation_euler = (0, math.radians(8 if k % 2 else -8), 0)
+        parts.rounded_box(name + "RockerLED", (0.006, 0.008, 0.004), led, 0.001, 1, (px + 0.025, yy, zt + 0.022))
+    # ignition on the other side: chrome bezel, key and the coiled red kill cord hanging from it
+    ix, iy, iz = x - 0.16, y - side * min(0.2, dash_w * 0.5 - 0.12), zt + 0.006
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.02, depth=0.012, vertices=24, location=(ix, iy, iz))
+    bpy.context.active_object.data.materials.append(mats["stainless"])
+    parts.rounded_box(name + "Key", (0.012, 0.006, 0.04), parts._plain("M_KeyFob", (0.02, 0.02, 0.02), 0.6), 0.003, 1, (ix, iy, iz + 0.025))
+    red = parts._plain("M_Lanyard", (0.6, 0.02, 0.02), 0.5)
+    pts = [Vector((ix, iy, iz + 0.02))]
+    for k in range(1, 26):
+        a = k * 0.9
+        pts.append(Vector((ix - 0.012 - k * 0.006, iy + math.cos(a) * 0.012, iz + 0.01 - k * 0.012 + math.sin(a) * 0.012)))
+    parts.smooth_tube(name + "KillCord", pts, 0.0025, red)
+    # horn button
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.012, depth=0.01, vertices=20, location=(ix + 0.05, iy, zt + 0.005))
+    bpy.context.active_object.data.materials.append(parts._plain("M_Horn", (0.5, 0.02, 0.02), 0.3))
+    # compass in a binnacle on the dash top
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.05, depth=0.03, vertices=32, location=(x - 0.12, y, floor + dash_h + 0.015))
+    bpy.context.active_object.data.materials.append(parts._plain("M_Binnacle", (0.01, 0.01, 0.012), 0.4))
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.045, segments=24, ring_count=12, location=(x - 0.12, y, floor + dash_h + 0.03))
+    dome = bpy.context.active_object
+    dome.scale = (1, 1, 0.55)
+    dome.data.materials.append(mats.get("glass") or parts._plain("M_CompassGlass", (0.6, 0.65, 0.7), 0.05))
+    # cup holders
+    for k in range(2):
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.042, depth=0.006, vertices=28,
+                                            location=(x + 0.12, y + (k - 0.5) * 0.12, floor + dash_h + 0.002))
+        bpy.context.active_object.data.materials.append(mats["stainless"])
+
+
 def helm(spec, t, y, mats, style="sport3", dash_w=0.6, dash_h=0.75, seat_style="bucket", seat_w=0.62, name="Helm", dash_mat=None):
     """Dash console with wheel and gauges at station t, offset y (starboard is negative); helm seat behind it."""
     floor = spec.sole_z(t)
@@ -154,6 +197,7 @@ def helm(spec, t, y, mats, style="sport3", dash_w=0.6, dash_h=0.75, seat_style="
     if not parts.GAUGE_MARKS:      # the first helm built is the one the game animates
         parts.gauge_row(name + "Gauge", x - 0.29 - 0.94 * 0.019, y, floor + dash_h - 0.16 + 0.342 * 0.019, 20, dash_w * 0.8, 0.05, mats,
                         count=4 if dash_w >= 0.55 else (3 if dash_w >= 0.4 else 2))
+    helm_extras(name, x, y, floor, dash_h, dash_w, mats)
     wh = parts.steering_wheel("Wheel", style, mats)
     wh.location = (x - 0.36, y, floor + dash_h - 0.2)
     wh.rotation_euler = (0, math.radians(-62), 0)
