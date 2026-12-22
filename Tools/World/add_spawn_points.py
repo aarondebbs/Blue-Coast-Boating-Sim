@@ -9,7 +9,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORLD = os.path.join(HERE, "..", "..", "Data", "World")
 TILES, TPX = 4, 4033
 FULL = TILES * (TPX - 1) + 1
-CM_PER_PX = 12000000.0 / (FULL - 1)
+SIZE_CM = json.load(open(os.path.join(WORLD, "world.json")))["size_km"] * 100000.0
+HALF = SIZE_CM / 2
+CM_PER_PX = SIZE_CM / (FULL - 1)
 ZMIN, ZRANGE = -15000.0, 105000.0
 cache = {}
 RAYS = (15000.0, 30000.0, 60000.0, 100000.0, 150000.0)   # cm: seaward = lowest mean ground along the ray
@@ -21,7 +23,7 @@ def tile(tx, yf):
     return cache[k]
 
 def height(x, y):   # world cm (origin at map centre) -> cm
-    i = int(round((x + 6000000.0) / CM_PER_PX)); j = int(round((y + 6000000.0) / CM_PER_PX))
+    i = int(round((x + HALF) / CM_PER_PX)); j = int(round((y + HALF) / CM_PER_PX))
     if not (0 <= i < FULL and 0 <= j < FULL):
         return -10000.0
     tx = min(i // (TPX - 1), TILES - 1); ty = min(j // (TPX - 1), TILES - 1)
@@ -33,7 +35,7 @@ def main():
     path = os.path.join(WORLD, "world.json")
     w = json.load(open(path))
     for L in w["locations"]:
-        x, y = L["location_cm"][0] - 6000000.0, L["location_cm"][1] - 6000000.0
+        x, y = L["location_cm"][0] - HALF, L["location_cm"][1] - HALF
         best, sea = 1e9, (1.0, 0.0)
         for a in range(32):
             d = (math.cos(a * math.pi / 16), math.sin(a * math.pi / 16))
@@ -62,7 +64,7 @@ def main():
                         break
                 if found:
                     break
-        L["spawn_cm"] = [round(sx + 6000000.0, 1), round(sy + 6000000.0, 1)]
+        L["spawn_cm"] = [round(sx + HALF, 1), round(sy + HALF, 1)]
         L["sea_yaw_deg"] = round(math.degrees(math.atan2(sea[1], sea[0])), 1)
         L["spawn_depth_m"] = round(-height(sx, sy) / 100.0, 1)
     json.dump(w, open(path, "w"), indent=1)

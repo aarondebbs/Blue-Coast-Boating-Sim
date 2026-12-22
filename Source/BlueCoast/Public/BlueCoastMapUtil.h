@@ -6,9 +6,9 @@
 /** Shared by the HUD minimap and the full-screen map: the chart image and world <-> chart conversion. */
 namespace BlueCoastMap
 {
-	/** The world is 120 km square, centred on the origin (Tools/World/generate_world.py). */
-	constexpr double WorldSizeCm = 12000000.0;
-	constexpr double WorldMinCm = -6000000.0;
+	/** The world is 48 km square, centred on the origin (Tools/World/generate_world.py). */
+	constexpr double WorldSizeCm = 4800000.0; // 48 km: the Maltese islands (Tools/World/build_malta.py)
+	constexpr double WorldMinCm = -2400000.0;
 
 	/** Chart image: Content/Data/World/map_preview.png (staged as a loose file). */
 	inline FString ChartFile() { return FPaths::ProjectContentDir() / TEXT("Data/World/map_preview.png"); }

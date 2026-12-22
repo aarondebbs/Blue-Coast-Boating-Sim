@@ -22,7 +22,7 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogBlueCoastTerrain, Log, All);
 
-// Heightmap layout (Tools/World/generate_world.py): 4 x 4 tiles of 4033 px (shared edges) = 16129 px over 120 km,
+// Heightmap layout (Tools/World/build_malta.py): 4 x 4 tiles of 4033 px (shared edges) = 16129 px over 48 km,
 // heights 16-bit from -150 m to +900 m. Tile file x{tx}_y{Yf}: column = world X index; rows run towards -Y and
 // tile rows are numbered from the north (ty = 3 - Yf).
 namespace BlueCoastTerrainLayout
@@ -31,7 +31,7 @@ namespace BlueCoastTerrainLayout
 	constexpr int32 TilePx = 4033;
 	constexpr int32 FullPx = Tiles * (TilePx - 1) + 1; // 16129
 	constexpr int32 Step = 2;                          // grid keeps every 2nd pixel: 14.88 m
-	constexpr double WorldSizeCm = 12000000.0;
+	constexpr double WorldSizeCm = 4800000.0; // 48 km: the Maltese islands (Tools/World/build_malta.py)
 }
 
 struct FBlueCoastTerrainLoad
@@ -384,7 +384,7 @@ UStaticMesh* ABlueCoastTerrain::BuildChunkMesh(const FChunk& Ch, int32 Lod) cons
 {
 	const int32 Stride = Lod == 0 ? 1 : (Lod == 1 ? 4 : 16);
 	// full detail: two vertices per height sample (7.4 m), smooth bicubic between samples plus fine dunes / rocks
-	const int32 Sub = Lod == 0 ? 2 : 1;
+	const int32 Sub = (Lod == 0 && CellCm > 1000.0) ? 2 : 1; // fine grids (Malta: 6 m) need no extra subdivision
 	const double StepCells = (double)Stride / Sub;
 	const int32 Q = ChunkCells * Sub / Stride; // quads per side
 	const int32 I0 = Ch.CX * ChunkCells, J0 = Ch.CY * ChunkCells;

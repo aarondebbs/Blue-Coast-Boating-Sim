@@ -53,7 +53,7 @@ public:
 	/** Path of the location file relative to the project directory. */
 	UPROPERTY(EditAnywhere, Category = "World") FString LocationsFile = TEXT("Data/World/world.json");
 	/** world.json coordinates start at the map corner; this offset centres the world on the origin (keep in sync with the landscape). */
-	UPROPERTY(EditAnywhere, Category = "World") FVector WorldOffset = FVector(-6000000.0, -6000000.0, 0.0);
+	UPROPERTY(EditAnywhere, Category = "World") FVector WorldOffset = FVector(-2400000.0, -2400000.0, 0.0);
 	/** Show 3D name markers above locations. */
 	UPROPERTY(EditAnywhere, Category = "World") bool bShowMarkers = true;
 	/** Markers only for these types. */

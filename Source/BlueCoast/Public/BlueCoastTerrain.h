@@ -78,7 +78,7 @@ private:
 	TArray<uint16> Grid;
 	int32 N = 0;
 	double CellCm = 1488.096;
-	double WorldMin = -6000000.0;
+	double WorldMin = -2400000.0;
 	float ZMinCm = -15000.0f;
 	float ZRangeCm = 105000.0f;
 
