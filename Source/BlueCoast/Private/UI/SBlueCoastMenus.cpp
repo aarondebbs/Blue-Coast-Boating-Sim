@@ -1,6 +1,7 @@
 #include "UI/SBlueCoastMenus.h"
 
 #include "BlueCoastGameInstance.h"
+#include "BlueCoastWheelFF.h"
 #include "GameFramework/PlayerController.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -900,6 +901,22 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("InvSteer", "Invert steering"), &FBlueCoastPlayerOptions::bInvertWheelSteering)];
 	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("InvPedal", "Invert pedals"), &FBlueCoastPlayerOptions::bInvertWheelPedals)];
 	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("PedalRange", "Pedals use full range (off if they only work from halfway)"), &FBlueCoastPlayerOptions::bWheelPedalFullRange)];
+	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("WheelFF", "Force feedback"), &FBlueCoastPlayerOptions::bWheelForceFeedback)];
+	Ctrl->AddSlot().AutoHeight()[FRow(LOCTEXT("WheelFFStr", "Force feedback strength"), &FBlueCoastPlayerOptions::WheelForceStrength, 0.0f, 200.0f, 10.0f, LOCTEXT("pctFF", "%"), 100.0f)];
+	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("WheelFFInv", "Invert force direction (if the wheel pulls away from centre)"), &FBlueCoastPlayerOptions::bInvertWheelForce)];
+	Ctrl->AddSlot().AutoHeight()
+	[
+		SNew(SBox).Padding(FMargin(0, 2, 0, 6))
+		[
+			SNew(STextBlock).Font(BlueCoastUI::Font(11)).ColorAndOpacity(FSlateColor(DimText)).AutoWrapText(true)
+			.Text_Lambda([]()
+			{
+				const FBlueCoastWheelFF& FF = FBlueCoastWheelFF::Get();
+				return FF.HasWheel() ? FText::Format(LOCTEXT("FFOn", "Force feedback wheel: {0}"), FText::FromString(FF.GetDeviceName()))
+					: LOCTEXT("FFOff", "No force-feedback wheel active yet (it connects once you are driving with the game window in front).");
+			})
+		]
+	];
 	Ctrl->AddSlot().AutoHeight()[Section(LOCTEXT("KeysS", "KEYBOARD BINDINGS (click, then press the new key)"))];
 	for (int32 k = 0; k < (int32)UE_ARRAY_COUNT(BindRows); ++k)
 	{

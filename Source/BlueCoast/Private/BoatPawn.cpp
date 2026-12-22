@@ -1,6 +1,7 @@
 #include "BoatPawn.h"
 #include "BlueCoastTerrain.h"
 #include "EngineSynthWave.h"
+#include "BlueCoastWheelFF.h"
 #include "ProceduralMeshComponent.h"
 #include "EngineCatalog.h"
 #include "BoatCatalog.h"
@@ -727,6 +728,10 @@ namespace
 
 void ABoatPawn::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (IsLocallyControlled())
+	{
+		FBlueCoastWheelFF::Get().Stop(); // forces off while there is no boat (menus, boat switch)
+	}
 	GWakeBoats.Remove(this);
 	Super::EndPlay(Reason);
 }
@@ -964,6 +969,7 @@ void ABoatPawn::Tick(float DeltaSeconds)
 	UpdateCamera(DeltaSeconds);
 	UpdateCaptain(DeltaSeconds);
 	UpdateRumble(DeltaSeconds);
+	UpdateWheelFF(DeltaSeconds);
 	UpdateAudio();
 }
 
@@ -1900,6 +1906,36 @@ void ABoatPawn::UpdateCaptain(float Dt)
 		const float Side = k == 0 ? -1.0f : 1.0f;
 		CaptainArms[k]->SetRelativeLocation(FVector(16.0f + Side * Steer * 4.0f, Side * 22.0f, 42.0f + Side * Steer * 6.0f + CaptainLean.Z));
 	}
+}
+
+void ABoatPawn::UpdateWheelFF(float Dt)
+{
+	if (!IsLocallyControlled() || Dt <= 0.0f)
+	{
+		return;
+	}
+	if (!bWheelFF || bPhotoPaused)
+	{
+		if (FBlueCoastWheelFF::Get().HasWheel())
+		{
+			FBlueCoastWheelFF::Get().Update(0.0f, 0.0f, 30.0f);
+		}
+		return;
+	}
+	// The helm loads up with speed: water on the drive/rudder pushes the wheel back to centre, light at idle and
+	// heavy on plane. Waves add small kicks from the boat's sideways jolts; engine and slams come through as buzz.
+	const float Kn = GetVelocity().Size2D() / 51.44f;
+	const float SpeedLoad = FMath::Clamp(Kn / 40.0f, 0.0f, 1.0f);
+	const FVector LocalVel = GetActorTransform().InverseTransformVectorNoScale(GetVelocity());
+	const float Yaw = Body->GetPhysicsAngularVelocityInDegrees().Z;
+	float Torque = -Steer * (0.1f + 0.5f * SpeedLoad) - FMath::Clamp(Yaw / 90.0f, -0.15f, 0.15f) * SpeedLoad
+		+ FMath::Clamp(LocalVel.Y / 400.0f, -0.12f, 0.12f) * SpeedLoad;
+	Torque *= FMath::Clamp(WheelFFStrength, 0.0f, 2.0f) * (bInvertWheelFF ? -1.0f : 1.0f);
+	const float MaxRpm = FMath::Max(Spec.MaxRPM, 1000.0f);
+	const float Buzz = EngineRPM > 100.0f ? 0.03f + 0.05f * FMath::Clamp(EngineRPM / MaxRpm, 0.0f, 1.0f) : 0.0f;
+	const float Vib = FMath::Clamp((Buzz + SlamRumble * 0.6f) * FMath::Clamp(WheelFFStrength, 0.0f, 2.0f), 0.0f, 1.0f);
+	const float Hz = SlamRumble > 0.1f ? 12.0f : FMath::Clamp(EngineRPM / 60.0f, 15.0f, 90.0f);
+	FBlueCoastWheelFF::Get().Update(Torque, Vib, Hz);
 }
 
 void ABoatPawn::UpdateRumble(float Dt)
@@ -2950,6 +2986,9 @@ void ABoatPawn::ApplyPlayerOptions(const FBlueCoastPlayerOptions& Options)
 	bRumble = Options.bRumble;
 	RumbleStrength = Options.RumbleStrength;
 	bShowCaptain = Options.bShowCaptain;
+	bWheelFF = Options.bWheelForceFeedback;
+	WheelFFStrength = Options.WheelForceStrength;
+	bInvertWheelFF = Options.bInvertWheelForce;
 	bInvertWheelPedals = Options.bInvertWheelPedals;
 	bWheelPedalFullRange = Options.bWheelPedalFullRange;
 	if (bManualGears != Options.bManualGears)

@@ -492,6 +492,10 @@ private:
 	float SlamRumble = 0.0f;
 	FVector RumblePrevVel = FVector::ZeroVector;
 	void UpdateRumble(float Dt);
+	bool bWheelFF = true;
+	float WheelFFStrength = 1.0f;
+	bool bInvertWheelFF = false;
+	void UpdateWheelFF(float Dt);
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Zoom;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Photo;
 	void OnZoom(const FInputActionValue& V);

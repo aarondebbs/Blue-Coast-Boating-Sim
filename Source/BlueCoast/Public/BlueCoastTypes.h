@@ -88,6 +88,9 @@ struct FBlueCoastPlayerOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRumble = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RumbleStrength = 1.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bShowCaptain = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bWheelForceFeedback = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WheelForceStrength = 1.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bInvertWheelForce = false;
 	// Detailed graphics (-1 = follow the quality preset; 0 Low .. 4 Cinematic)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ViewDistanceQuality = -1;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ShadowQuality = -1;
