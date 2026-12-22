@@ -48,7 +48,7 @@ namespace
 		B.Add(MakeBoat(TEXT("Solent42"),     TEXT("Solent 42 Cabin Cruiser"),    C::CabinCruiser,  TEXT("UK"),          TEXT("Large modern cabin cruiser with a sleek saloon."), 12.8f, 4.0f, 3.0f, 13000, 1200, 2, 33, 15, 27, 3600));
 		B.Add(MakeBoat(TEXT("Xlokk26"),      TEXT("Xlokk 26 Speedboat"),         C::Offshore,      TEXT("Malta"),       TEXT("Maltese speedboat: low sun-pad foredeck, wrap screen."), 7.9f, 2.6f, 1.5f, 2300, 300, 1, 48, 15, 30, 6000));
 		B.Add(MakeBoat(TEXT("Xlokk30"),      TEXT("Xlokk 30 Speedboat"),         C::Offshore,      TEXT("Malta"),       TEXT("Maltese speedboat for Gozo runs, twin outboards."), 9.1f, 2.8f, 1.6f, 3600, 500, 2, 52, 16, 29, 6000));
-		B.Add(MakeBoat(TEXT("Xlokk35"),      TEXT("Xlokk 35 Speedboat"),         C::Offshore,      TEXT("Malta"),       TEXT("speedboat with hardtop, race-bred deep V."), 10.7f, 3.0f, 1.8f, 5200, 700, 2, 55, 17, 28, 6000));
+		B.Add(MakeBoat(TEXT("Xlokk35"),      TEXT("Xlokk 35 Speedboat"),         C::Offshore,      TEXT("Malta"),       TEXT("Speedboat with hardtop, race-bred deep V."), 10.7f, 3.0f, 1.8f, 5200, 700, 2, 55, 17, 28, 6000));
 		B.Add(MakeBoat(TEXT("Xlokk40"),      TEXT("Xlokk 40 Speedboat"),         C::Offshore,      TEXT("Malta"),       TEXT("Triple-outboard speedboat."), 12.2f, 3.3f, 2.0f, 7400, 1050, 3, 58, 18, 27, 6000));
 		B.Add(MakeBoat(TEXT("Xlokk45"),      TEXT("Xlokk 45 Speedboat"),         C::Offshore,      TEXT("Malta"),       TEXT("Flagship quad-outboard speedboat."), 13.7f, 3.6f, 2.2f, 9800, 1600, 4, 60, 19, 26, 6000));
 		B.Add(MakeBoat(TEXT("Baltic46"),     TEXT("Baltic 46 Flybridge"),        C::CabinCruiser,  TEXT("Finland"),     TEXT("Heavy flybridge motor yacht."),                14.2f, 4.4f,  3.4f, 17500, 1400, 2, 30,  15, 26, 2800));
