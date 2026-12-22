@@ -59,6 +59,10 @@ public:
 	bool IsHelpShown() const { return bShowHelp; }
 	/** M / gamepad Back: open the pause menu straight on the map. */
 	void OpenMap();
+	/** Dockyard within reach (a port or marina, boat nearly stopped): name for the HUD prompt, empty if none. */
+	const FString& GetNearbyDockyard() const { return NearbyDockyard; }
+	void OpenDockyard();
+	virtual void PlayerTick(float DeltaTime) override;
 
 	/** Wheel button name that opens the pause menu (Raw Input). */
 	UPROPERTY(EditAnywhere, Category = "Input|Wheel") FName WheelMenuButton = TEXT("GenericUSBController_Button8");
@@ -77,6 +81,9 @@ private:
 	bool bHasWaypoint = false;
 	bool bFullDash = false;
 	bool bShowHelp = false;
+	FString NearbyDockyard;
+	float DockyardCheckTimer = 0.0f;
+	TWeakObjectPtr<class ABlueCoastLocations> CachedLocations;
 	TWeakObjectPtr<class ABlueCoastShowroom> Showroom;
 	/** Chill music loop that plays under the main menu (Content/Audio/Source/Music_MenuLoop.wav). */
 	UPROPERTY(Transient) TObjectPtr<class UAudioComponent> MenuMusic;

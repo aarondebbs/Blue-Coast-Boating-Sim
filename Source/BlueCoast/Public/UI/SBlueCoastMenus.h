@@ -99,6 +99,9 @@ public:
 		/** The local controller: turns the studio turntable; in game also "Take this boat out". */
 		SLATE_ARGUMENT(TWeakObjectPtr<ABlueCoastPlayerController>, Controller)
 		SLATE_ARGUMENT(bool, InGame)
+		/** In game: true = at a dockyard (every mod), false = quick changes from the pause menu (boat and paint). */
+		SLATE_ARGUMENT(bool, Dockyard)
+		SLATE_ARGUMENT(FString, DockyardName)
 		SLATE_EVENT(FOnClicked, OnBack)
 	SLATE_END_ARGS()
 
@@ -120,6 +123,9 @@ private:
 	TSharedPtr<SBox> TabHost;
 	int32 Tab = 0;
 	bool bInGame = false;
+	bool bDockyard = false;
+	FString DockyardName;
+	bool IsLocked(int32 InTab) const { return bInGame && !bDockyard && InTab >= 2; }
 };
 
 /** Settings page (used by main and pause menus). */
@@ -162,6 +168,9 @@ public:
 		SLATE_ARGUMENT(TWeakObjectPtr<ABlueCoastPlayerController>, Controller)
 		/** 0 = menu, 5 = map */
 		SLATE_ARGUMENT(int32, StartPage)
+		/** Opened at a dockyard: the garage page has every mod unlocked. */
+		SLATE_ARGUMENT(bool, Dockyard)
+		SLATE_ARGUMENT(FString, DockyardName)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -175,6 +184,7 @@ private:
 	TSharedPtr<SWidgetSwitcher> Switcher;
 	TArray<TSharedPtr<SWidget>> Pages;
 	bool bOpenedOnMap = false;
+	bool bOpenedAtDockyard = false;
 	FBlueCoastEnvironment LiveEnv;
 };
 

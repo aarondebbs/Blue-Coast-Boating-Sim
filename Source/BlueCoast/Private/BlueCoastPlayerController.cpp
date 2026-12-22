@@ -5,6 +5,8 @@
 #include "BlueCoastGameState.h"
 #include "BoatPawn.h"
 #include "BlueCoastShowroom.h"
+#include "BlueCoastLocations.h"
+#include "EngineUtils.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
@@ -60,6 +62,8 @@ void ABlueCoastPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::H, IE_Pressed, this, &ABlueCoastPlayerController::ToggleDash);
 	InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ABlueCoastPlayerController::ToggleHelp);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ABlueCoastPlayerController::OpenMap).bExecuteWhenPaused = true;
+	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ABlueCoastPlayerController::OpenDockyard);
+	InputComponent->BindKey(EKeys::Gamepad_LeftThumbstick, IE_Pressed, this, &ABlueCoastPlayerController::OpenDockyard);
 	const FKey WheelKey(WheelMenuButton);
 	if (WheelKey.IsValid())
 	{
@@ -189,6 +193,65 @@ void ABlueCoastPlayerController::OpenMap()
 		return;
 	}
 	OpenWidget(SNew(SBlueCoastPauseMenu).GameInstance(GI).Controller(this).StartPage(5), true);
+}
+
+void ABlueCoastPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	DockyardCheckTimer -= DeltaTime;
+	if (DockyardCheckTimer > 0.0f)
+	{
+		return;
+	}
+	DockyardCheckTimer = 0.25f;
+	NearbyDockyard.Reset();
+	const APawn* Boat = GetPawn();
+	if (!Boat || IsMenuOpen())
+	{
+		return;
+	}
+	if (!CachedLocations.IsValid())
+	{
+		for (TActorIterator<ABlueCoastLocations> It(GetWorld()); It; ++It)
+		{
+			CachedLocations = *It;
+			break;
+		}
+	}
+	if (!CachedLocations.IsValid())
+	{
+		return;
+	}
+	// every port and marina has a yard: within 150 m of its quay (or its spawn berth) and below 6 knots
+	if (Boat->GetVelocity().Size() > 6.0f * 51.44f)
+	{
+		return;
+	}
+	const FVector P = Boat->GetActorLocation();
+	float Best = 15000.0f * 15000.0f;
+	for (const FBlueCoastLocation& L : CachedLocations->GetLocations())
+	{
+		if (L.Type != TEXT("port") && L.Type != TEXT("marina") && !L.Services.Contains(TEXT("garage")))
+		{
+			continue;
+		}
+		const float D = FMath::Min(FVector::DistSquared2D(P, L.Location), L.bHasSpawn ? FVector::DistSquared2D(P, L.Spawn) : 1e30f);
+		if (D < Best)
+		{
+			Best = D;
+			NearbyDockyard = L.Name;
+		}
+	}
+}
+
+void ABlueCoastPlayerController::OpenDockyard()
+{
+	UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>();
+	if ((GI && GI->ShouldShowMainMenu()) || IsMenuOpen() || NearbyDockyard.IsEmpty())
+	{
+		return;
+	}
+	OpenWidget(SNew(SBlueCoastPauseMenu).GameInstance(GI).Controller(this).StartPage(1).Dockyard(true).DockyardName(NearbyDockyard), true);
 }
 
 void ABlueCoastPlayerController::CloseMenus()

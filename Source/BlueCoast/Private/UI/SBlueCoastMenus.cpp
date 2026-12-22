@@ -37,6 +37,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBackgroundBlur.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -1273,7 +1274,7 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 	Home->AddSlot().AutoHeight()[BlueCoastUI::Title(LOCTEXT("Paused", "Menu"))];
 	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Resume", "Resume"), FOnClicked::CreateLambda([P]() { if (P.IsValid()) P->CloseMenus(); return FReply::Handled(); }))];
 	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("MapBtn", "Map"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 5))];
-	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Swap", "Garage"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 1))];
+	Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("Swap", "Quick change (boat, paint)"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 1))];
 	if (bHost)
 	{
 		Home->AddSlot().AutoHeight()[BlueCoastUI::MenuButton(LOCTEXT("EnvBtn", "Weather & sea (host)"), FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 2))];
@@ -1320,7 +1321,14 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 		return SNew(SBox).HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(FMargin(80, 40))[Panel(Content, Width)];
 	};
 	Pages.Add(LeftPanel(Home, 480.0f));
-	Pages.Add(SNew(SBlueCoastGarage).GameInstance(GI).Controller(PC).InGame(true).OnBack(FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 0)));
+	bOpenedAtDockyard = InArgs._Dockyard;
+	Pages.Add(SNew(SBlueCoastGarage).GameInstance(GI).Controller(PC).InGame(true).Dockyard(InArgs._Dockyard).DockyardName(InArgs._DockyardName)
+		.OnBack(FOnClicked::CreateLambda([this]()
+		{
+			// opened at a dockyard: Back returns straight to the water
+			if (bOpenedAtDockyard && PC.IsValid()) { if (GI.IsValid()) { GI->SaveAll(); } PC->CloseMenus(); return FReply::Handled(); }
+			return Show(0);
+		})));
 	Pages.Add(LeftPanel(SNew(SBox).MaxDesiredHeight(900.0f)[SNew(SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll) + SScrollBox::Slot()[EnvPage]], 760.0f));
 	Pages.Add(LeftPanel(SNew(SBlueCoastSettings).GameInstance(W).OnBack(FOnClicked::CreateSP(this, &SBlueCoastPauseMenu::Show, 0)), 760.0f));
 	Pages.Add(LeftPanel(PlayersPage, 480.0f));
@@ -1341,10 +1349,16 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 	ChildSlot
 	[
 		SNew(SOverlay)
+		// the game keeps showing behind the menu, softly blurred (not over the garage studio)
+		+ SOverlay::Slot()
+		[
+			SNew(SBackgroundBlur)
+			.BlurStrength_Lambda([this]() { return Switcher.IsValid() && Switcher->GetActiveWidgetIndex() == 1 ? 0.0f : 12.0f; })
+		]
 		+ SOverlay::Slot()
 		[
 			SNew(SBorder).BorderImage(White())
-			.BorderBackgroundColor_Lambda([this]() { return FSlateColor(FLinearColor(0, 0, 0, Switcher.IsValid() && Switcher->GetActiveWidgetIndex() == 1 ? 0.0f : 0.35f)); })
+			.BorderBackgroundColor_Lambda([this]() { return FSlateColor(FLinearColor(0, 0, 0, Switcher.IsValid() && Switcher->GetActiveWidgetIndex() == 1 ? 0.0f : 0.25f)); })
 		]
 		+ SOverlay::Slot()[Sw]
 	];
@@ -1352,6 +1366,10 @@ void SBlueCoastPauseMenu::Construct(const FArguments& InArgs)
 	if (InArgs._StartPage != 0 && Pages.IsValidIndex(InArgs._StartPage))
 	{
 		Switcher->SetActiveWidgetIndex(InArgs._StartPage);
+		if (InArgs._StartPage == 1 && PC.IsValid())
+		{
+			PC->EnterShowroom();   // straight into the dockyard studio
+		}
 	}
 	BlueCoastUI::FocusFirstIn(AsShared(), Pages[Switcher->GetActiveWidgetIndex()]);
 }
@@ -1442,6 +1460,8 @@ void SBlueCoastGarage::Construct(const FArguments& InArgs)
 	PC = InArgs._Controller;
 	OnBack = InArgs._OnBack;
 	bInGame = InArgs._InGame;
+	bDockyard = InArgs._Dockyard;
+	DockyardName = InArgs._DockyardName;
 	ChildSlot[SAssignNew(Host, SBox)];
 	Rebuild();
 }
@@ -1597,13 +1617,21 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildContent()
 			.OnClicked_Lambda([Self, i]() { if (Self.IsValid()) { Self.Pin()->SetTab(i); } return FReply::Handled(); })
 			.ButtonColorAndOpacity_Lambda([Self, i]() { return FSlateColor(Self.IsValid() && Self.Pin()->Tab == i ? Accent : FLinearColor(0.1f, 0.15f, 0.24f)); })
 			[
-				SNew(STextBlock).Text(TabNames[i]).Font(BlueCoastUI::Font(12, true))
+				SNew(STextBlock).Text_Lambda([Self, i]() { return (Self.IsValid() && Self.Pin()->IsLocked(i)) ? FText::Format(LOCTEXT("LockedTab", "{0} (dockyard)"), TabNames[i]) : TabNames[i]; })
+				.Font(BlueCoastUI::Font(12, true))
 			]
 		];
 	}
 
 	TSharedRef<SVerticalBox> Left = SNew(SVerticalBox);
-	Left->AddSlot().AutoHeight()[BlueCoastUI::Title(LOCTEXT("GarageEdTitle", "GARAGE"))];
+	Left->AddSlot().AutoHeight()[BlueCoastUI::Title(bInGame && bDockyard
+		? FText::Format(LOCTEXT("DockTitle", "DOCKYARD  -  {0}"), FText::FromString(DockyardName.ToUpper()))
+		: (bInGame ? LOCTEXT("QuickTitle", "QUICK CHANGE") : LOCTEXT("GarageEdTitle", "GARAGE")))];
+	if (bInGame && !bDockyard)
+	{
+		Left->AddSlot().AutoHeight().Padding(0, 0, 0, 4)[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(11)).ColorAndOpacity(FSlateColor(DimText))
+			.Text(LOCTEXT("QuickNote", "Swap boats and repaint here. Engines, propellers and tuning are fitted at a dockyard: drive slowly up to any port or marina and press G (left stick click)."))];
+	}
 	Left->AddSlot().AutoHeight().Padding(0, 4, 0, 2)[Tabs];
 	Left->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[SNew(STextBlock).Font(BlueCoastUI::Font(11)).ColorAndOpacity(FSlateColor(DimText))
 		.Text(LOCTEXT("TabHint", "LB / RB (PgUp / PgDn): change tab     LT / RT (Q / E): turn the boat"))];
@@ -1638,6 +1666,13 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildContent()
 
 TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 {
+	if (IsLocked(Tab))
+	{
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 20, 0, 8)[SNew(STextBlock).Font(BlueCoastUI::Font(18, true)).Text(LOCTEXT("LockedHead", "Fitted at a dockyard"))]
+			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).AutoWrapText(true).Font(BlueCoastUI::Font(13)).ColorAndOpacity(FSlateColor(DimText))
+				.Text(LOCTEXT("LockedBody", "Engines, propellers, the jack plate and tuning need the yard's crane and mechanics. Head for any port or marina (shown on the map, M), slow down near the quay and press G or click the left stick."))];
+	}
 	TWeakObjectPtr<UBlueCoastGameInstance> W = GI;
 	TWeakPtr<SBlueCoastGarage> Self = SharedThis(this);
 	auto L = [W]() -> FBoatLoadout*

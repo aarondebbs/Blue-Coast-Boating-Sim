@@ -157,6 +157,20 @@ void ABlueCoastHUD::DrawHUD()
 		DrawText(Hint, Msg.IsEmpty() ? TextDim : Amber, W * 0.5f - TW * 0.5f, H * 0.78f, GEngine->GetSmallFont(), 1.3f);
 	}
 
+	// dockyard in reach: invite the player in
+	if (const ABlueCoastPlayerController* DPC = Cast<ABlueCoastPlayerController>(PlayerOwner))
+	{
+		if (!DPC->GetNearbyDockyard().IsEmpty())
+		{
+			const FString Dock = FString::Printf(TEXT("DOCKYARD  %s   -   press G / left stick to mod your boat"), *DPC->GetNearbyDockyard());
+			float TW = 0.0f, TH = 0.0f;
+			Canvas->StrLen(GEngine->GetSmallFont(), Dock, TW, TH);
+			TW *= 1.4f;
+			DrawRect(PanelBg, W * 0.5f - TW * 0.5f - 18.0f, H * 0.70f - 10.0f, TW + 36.0f, 38.0f);
+			DrawRect(AccentC, W * 0.5f - TW * 0.5f - 18.0f, H * 0.70f - 10.0f, 4.0f, 38.0f);
+			DrawText(Dock, TextW, W * 0.5f - TW * 0.5f, H * 0.70f, GEngine->GetSmallFont(), 1.4f);
+		}
+	}
 	DrawArrival(Boat);
 
 	if (PC && PC->IsHelpShown())
@@ -442,6 +456,7 @@ void ABlueCoastHUD::DrawHelp()
 		TEXT("Gears (shift buttons)         F N B  /  A X B"),
 		TEXT("Trim / tilt                   PgUp PgDn  /  D-pad up down"),
 		TEXT("Hydraulic jack plate          Insert Delete"),
+		TEXT("Dockyard (at a port/marina)   G  /  left stick click"),
 		TEXT("Camera / first person         C V  /  Y  R-stick click"),
 		TEXT("Map  /  menu                  M  /  Esc  Start"),
 		TEXT("HUD dash  /  this help        H  /  F1"),
