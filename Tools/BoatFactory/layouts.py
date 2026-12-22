@@ -957,8 +957,8 @@ def finish(cat, spec, mats):
 FAST_OPEN = {
     "Xlokk26": dict(vinyl="EDE6D6", insert="1E3A6B", ttop=False),
     "Xlokk30": dict(vinyl="EDE6D6", insert="1E3A6B", ttop=False),
-    "Xlokk35": dict(vinyl="F2EEE6", insert="2A2D31", ttop=True),
-    "Xlokk40": dict(vinyl="F2EEE6", insert="2A2D31", ttop=True),
+    "Xlokk35": dict(vinyl="F2EEE6", insert="2A2D31", ttop=False),
+    "Xlokk40": dict(vinyl="F2EEE6", insert="2A2D31", ttop=False),
     "Xlokk45": dict(vinyl="E9E2D3", insert="1E2B45", ttop=True),
 }
 
@@ -966,14 +966,14 @@ FAST_OPEN = {
 def fast_open(L, B, H, mats, variant=None, **kw):
     v = FAST_OPEN.get(variant, FAST_OPEN["Xlokk35"])
     mats = upholstery(mats, v["vinyl"], v["insert"])
-    spec = _hull("Offshore", L, B, H, mats, deck_mat=teak(), cockpit=(0.06, 0.55), sheer_rise=0.1, flare=0.16)
+    spec = _hull("Offshore", L, B, H, mats, deck_mat=teak(), cockpit=(0.06, 0.5), sheer_rise=0.04, flare=0.1, rake=0.2, deck_crown=0.07)
     tint = M.glass("M_CanopyTint", (0.02, 0.03, 0.05))
-    tc = 0.55
+    tc = 0.5
     hw = spec.gunwale_y(tc)
-    deckhouse("Foredeck", spec, tc - 0.01, 0.93, 0.22, mats["white"], inset=0.05, front_drop=1.0, top_taper=0.9)
-    sunpad(spec, 0.66, 0.84, mats, z_lift=0.18, name="ForeSunPad")
-    ws = parts.windshield("Windshield", hw * 0.98, 0.34, 58, 0.45, dict(mats, glass=tint))
-    ws.location = (spec.x(tc) + 0.1, 0, spec.sheer_z(tc) + 0.12)
+    deckhouse("Foredeck", spec, tc - 0.01, 0.93, 0.12, mats["white"], inset=0.05, front_drop=1.0, top_taper=0.9)
+    sunpad(spec, 0.62, 0.8, mats, z_lift=0.1, name="ForeSunPad")
+    ws = parts.windshield("Windshield", hw * 0.98, 0.24, 64, 0.5, dict(mats, glass=tint))
+    ws.location = (spec.x(tc) + 0.1, 0, spec.sheer_z(tc) + 0.07)
     helm(spec, tc - 0.04, -hw * 0.45, mats, style="sport3", dash_w=hw * 0.8, dash_h=0.8, seat_style="bench", seat_w=hw * 1.5)
     side_bench(spec, 0.16, 0.36, mats, "CockpitLounge")
     bench(spec, 0.1, mats, "AftBench", frac=1.6)
