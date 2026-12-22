@@ -811,6 +811,35 @@ void ABlueCoastTerrain::BuildPorts()
 				}
 			}
 		}
+		if (bPort || bMarina)
+		{
+			// the dockyard (press G nearby): a big boat shed on the hard, a travel-lift straddling its slip, a blue sign
+			const FVector Hard = Edge - Sea * 2600.0f + Side * ((Piers * 0.5f + 1.0f) * (bMarina ? 2600.0f : 3500.0f));
+			float Ground = 0.0f;
+			GetHeightAt(Hard.X, Hard.Y, Ground);
+			Ground = FMath::Max(Ground, 50.0f);
+			UMaterialInterface* Shed = SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(214, 218, 222)));
+			UMaterialInterface* Blue = SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(20, 70, 160)));
+			UMaterialInterface* Steel = SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(60, 64, 70)));
+			AddBox(FVector(Hard.X, Hard.Y, Ground + 600.0f), FVector(3000.0f, 1800.0f, 1200.0f), Rot, Shed);             // shed
+			AddBox(FVector(Hard.X, Hard.Y, Ground + 1260.0f), FVector(3100.0f, 1900.0f, 120.0f), Rot, Steel);            // roof
+			AddBox(FVector(Hard.X, Hard.Y, Ground + 400.0f) + Sea * 1505.0f, FVector(10.0f, 1200.0f, 800.0f), Rot, Steel); // big door
+			AddBox(FVector(Hard.X, Hard.Y, Ground + 1000.0f) + Sea * 1510.0f, FVector(10.0f, 1400.0f, 250.0f), Rot, Blue); // sign
+			// travel-lift slip: two concrete runways into the water, the lift's blue portal frames over them
+			const FVector Slip = Edge + Side * ((Piers * 0.5f + 1.0f) * (bMarina ? 2600.0f : 3500.0f)) + Sea * 600.0f;
+			for (int32 sd = -1; sd <= 1; sd += 2)
+			{
+				AddBox(Slip + Side * (sd * 450.0f) + FVector(0, 0, Deck * 0.5f - 100.0f), FVector(2400.0f, 250.0f, Deck + 200.0f), Rot, Concrete);
+				for (int32 fr = -1; fr <= 1; fr += 2)
+				{
+					AddBox(Slip + Side * (sd * 450.0f) + Sea * (fr * 350.0f) + FVector(0, 0, Deck + 450.0f), FVector(40.0f, 40.0f, 900.0f), FRotator::ZeroRotator, Blue);
+				}
+			}
+			for (int32 fr = -1; fr <= 1; fr += 2)
+			{
+				AddBox(Slip + Sea * (fr * 350.0f) + FVector(0, 0, Deck + 900.0f), FVector(50.0f, 980.0f, 60.0f), Rot, Blue);
+			}
+		}
 		if (bFuel)
 		{
 			AddBox(Edge + Sea * (Len - 300.0f) + Side * 300.0f + FVector(0, 0, Deck + 110.0f), FVector(120.0f, 120.0f, 200.0f), Rot, SurfaceMaterial(FLinearColor(0.7f, 0.08f, 0.05f)));
