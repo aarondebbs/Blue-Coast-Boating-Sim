@@ -3,6 +3,8 @@
 #include "Async/Async.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -817,6 +819,168 @@ void ABlueCoastTerrain::BuildPorts()
 	}
 	UE_LOG(LogBlueCoastTerrain, Log, TEXT("Terrain: built quays/piers at %d locations"), Built);
 	BuildCoastDetail();
+	BuildTowns();
+}
+
+static TAutoConsoleVariable<float> CVarTownDensity(TEXT("bc.TownDensity"), 1.0f,
+	TEXT("Fraction of town buildings, trees and farmhouses built (0.1-1). Applies on the next map load."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarTownDrawKm(TEXT("bc.TownDrawDistanceKm"), 8.0f,
+	TEXT("How far away buildings are drawn, in km (trees and roads: half of this)."), ECVF_Default);
+
+UHierarchicalInstancedStaticMeshComponent* ABlueCoastTerrain::AddInstancer(UStaticMesh* Mesh, UMaterialInterface* Mat, float CullCm, bool bShadows)
+{
+	UHierarchicalInstancedStaticMeshComponent* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+	H->SetMobility(EComponentMobility::Static);
+	H->SetupAttachment(RootComponent);
+	H->SetStaticMesh(Mesh);
+	H->SetMaterial(0, Mat);
+	H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	H->SetCastShadow(bShadows);
+	H->SetCullDistances(0, FMath::RoundToInt(CullCm));
+	H->RegisterComponent();
+	AddInstanceComponent(H);
+	TownInstancers.Add(H);
+	return H;
+}
+
+void ABlueCoastTerrain::BuildTowns()
+{
+	// Towns, roads, trees and farmhouses from Data/World/towns.bin (Tools/World/build_towns.py); heights from this terrain.
+	TArray<uint8> Data;
+	const FString A = FPaths::ProjectDir() / TEXT("Data/World/towns.bin");
+	const FString B = FPaths::ProjectContentDir() / TEXT("Data/World/towns.bin");
+	if (!FFileHelper::LoadFileToArray(Data, *A) && !FFileHelper::LoadFileToArray(Data, *B))
+	{
+		UE_LOG(LogBlueCoastTerrain, Warning, TEXT("Terrain: no towns.bin - run Tools/World/build_towns.py"));
+		return;
+	}
+	constexpr int32 RecSize = 2 + 6 * 4;
+	if (Data.Num() < 8 || FMemory::Memcmp(Data.GetData(), "BCT1", 4) != 0)
+	{
+		UE_LOG(LogBlueCoastTerrain, Warning, TEXT("Terrain: towns.bin has the wrong format"));
+		return;
+	}
+	int32 Count = 0;
+	FMemory::Memcpy(&Count, Data.GetData() + 4, 4);
+	Count = FMath::Clamp(Count, 0, (Data.Num() - 8) / RecSize);
+
+	const float Density = FMath::Clamp(CVarTownDensity.GetValueOnGameThread(), 0.05f, 1.0f);
+	const float Far = FMath::Clamp(CVarTownDrawKm.GetValueOnGameThread(), 1.0f, 50.0f) * 100000.0f;
+	// Maltese limestone in a few tones, green-painted wooden balconies are left to the textures later
+	UMaterialInterface* Stone[4] = {
+		SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(222, 199, 150))), SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(210, 184, 134))),
+		SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(232, 214, 176))), SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(196, 170, 124))) };
+	UHierarchicalInstancedStaticMeshComponent* Blocks[4];
+	for (int32 k = 0; k < 4; ++k)
+	{
+		Blocks[k] = AddInstancer(CubeMesh, Stone[k], Far, true);
+	}
+	UHierarchicalInstancedStaticMeshComponent* Roof = AddInstancer(CubeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(185, 178, 165))), Far * 0.5f, false);
+	UHierarchicalInstancedStaticMeshComponent* Road = AddInstancer(CubeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(58, 58, 60))), Far * 0.5f, false);
+	UHierarchicalInstancedStaticMeshComponent* Trunk = AddInstancer(CylinderMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(92, 72, 52))), Far * 0.4f, false);
+	UHierarchicalInstancedStaticMeshComponent* Crown = AddInstancer(SphereMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(70, 98, 48))), Far * 0.5f, true);
+	UHierarchicalInstancedStaticMeshComponent* Pine = AddInstancer(ConeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(52, 84, 46))), Far * 0.5f, true);
+	UHierarchicalInstancedStaticMeshComponent* Church = AddInstancer(CubeMesh, Stone[2], Far * 2.0f, true);
+	UHierarchicalInstancedStaticMeshComponent* Dome = AddInstancer(SphereMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(150, 40, 36))), Far * 2.0f, true);
+
+	TArray<FTransform> T[16];
+	auto Put = [&T](int32 Slot, const FVector& C, const FVector& S, float Yaw, float Pitch = 0.0f)
+	{
+		T[Slot].Add(FTransform(FRotator(Pitch, Yaw, 0.0f), C, S / 100.0));
+	};
+	FRandomStream Rng(77);
+	int32 Made = 0;
+	const uint8* P = Data.GetData() + 8;
+	for (int32 i = 0; i < Count; ++i, P += RecSize)
+	{
+		const uint8 Type = P[0], Var = P[1];
+		float F[6];
+		FMemory::Memcpy(F, P + 2, sizeof(F));
+		const float X = F[0], Y = F[1], Sx = F[2], Sy = F[3], Sz = F[4], Yaw = F[5];
+		if (Type != 1 && Type != 3 && Rng.FRand() > Density)
+		{
+			continue;
+		}
+		const FVector2D Ax(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)));
+		const FVector2D Ay(-Ax.Y, Ax.X);
+		// lowest ground under the footprint, so nothing floats on a slope
+		float Zmin = TNumericLimits<float>::Max(), Zmax = -TNumericLimits<float>::Max();
+		for (int32 c = 0; c < 4; ++c)
+		{
+			const FVector2D Q = FVector2D(X, Y) + Ax * (Sx * 0.5f * ((c & 1) ? 1 : -1)) + Ay * (Sy * 0.5f * ((c & 2) ? 1 : -1));
+			float Z = 0.0f;
+			GetHeightAt(Q.X, Q.Y, Z);
+			Zmin = FMath::Min(Zmin, Z);
+			Zmax = FMath::Max(Zmax, Z);
+		}
+		if (Zmin < 20.0f)
+		{
+			continue; // in the water
+		}
+		switch (Type)
+		{
+		case 0: case 4:
+		{
+			const float Hgt = Sz + (Zmax - Zmin);
+			Put(Var & 3, FVector(X, Y, Zmin + Hgt * 0.5f - 30.0f), FVector(Sx, Sy, Hgt), Yaw);
+			if (Type == 0)
+			{
+				Put(4, FVector(X, Y, Zmin + Hgt - 30.0f + 45.0f), FVector(Sx * 0.98f, Sy * 0.98f, 90.0f), Yaw); // parapet / roof
+			}
+			break;
+		}
+		case 1:
+		{
+			// road segment along the ground: pitch from the height at its two ends
+			float Z0 = 0.0f, Z1 = 0.0f;
+			GetHeightAt(X - Ax.X * Sx * 0.5f, Y - Ax.Y * Sx * 0.5f, Z0);
+			GetHeightAt(X + Ax.X * Sx * 0.5f, Y + Ax.Y * Sx * 0.5f, Z1);
+			const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Z1 - Z0, Sx));
+			Put(5, FVector(X, Y, (Z0 + Z1) * 0.5f + 20.0f), FVector(Sx, Sy, Sz + 30.0f), Yaw, Pitch);
+			break;
+		}
+		case 2:
+		{
+			Put(6, FVector(X, Y, Zmin + Sz * 0.25f), FVector(Sx * 0.08f, Sy * 0.08f, Sz * 0.5f), Yaw);
+			if (Var == 2)
+			{
+				Put(8, FVector(X, Y, Zmin + Sz * 0.7f), FVector(Sx, Sy, Sz * 0.7f), Yaw);
+			}
+			else
+			{
+				Put(7, FVector(X, Y, Zmin + Sz * 0.65f), FVector(Sx, Sy, Sz * 0.6f), Yaw);
+			}
+			break;
+		}
+		case 3:
+		{
+			// parish church: nave, dome on a drum, two bell towers at the front
+			Put(9, FVector(X, Y, Zmin + Sz * 0.5f), FVector(Sx, Sy, Sz), Yaw);
+			Put(9, FVector(X, Y, Zmin + Sz + 300.0f), FVector(Sy * 0.55f, Sy * 0.55f, 600.0f), Yaw);
+			Put(10, FVector(X, Y, Zmin + Sz + 600.0f), FVector(Sy * 0.6f, Sy * 0.6f, Sy * 0.7f), Yaw);
+			for (int32 sd = -1; sd <= 1; sd += 2)
+			{
+				const FVector2D Tw = FVector2D(X, Y) + Ax * (Sx * 0.5f - 300.0f) + Ay * (sd * (Sy * 0.5f - 250.0f));
+				Put(9, FVector(Tw.X, Tw.Y, Zmin + Sz * 0.8f), FVector(500.0f, 500.0f, Sz * 1.6f), Yaw);
+			}
+			break;
+		}
+		default:
+			continue;
+		}
+		++Made;
+	}
+	UHierarchicalInstancedStaticMeshComponent* Slots[11] = { Blocks[0], Blocks[1], Blocks[2], Blocks[3], Roof, Road, Trunk, Crown, Pine, Church, Dome };
+	int32 Instances = 0;
+	for (int32 k = 0; k < 11; ++k)
+	{
+		if (Slots[k] && T[k].Num() > 0)
+		{
+			Slots[k]->AddInstances(T[k], false, true);
+			Instances += T[k].Num();
+		}
+	}
+	UE_LOG(LogBlueCoastTerrain, Log, TEXT("Terrain: towns built - %d objects, %d instances (density %.2f, draw %.0f km)"), Made, Instances, Density, Far / 100000.0f);
 }
 
 bool ABlueCoastTerrain::FindShore(const FVector& Location, FVector& OutEdge, FVector& OutSea) const

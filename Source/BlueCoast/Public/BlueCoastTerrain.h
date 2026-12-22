@@ -69,6 +69,9 @@ private:
 	bool FindShore(const FVector& Location, FVector& OutEdge, FVector& OutSea) const;
 	/** Swim-zone buoys, harbour beacons, moorings, dive and speed-run buoys, lighthouses, beach umbrellas. */
 	void BuildCoastDetail();
+	/** Towns (limestone blocks, parish churches), farmhouses, main roads and trees from Data/World/towns.bin. */
+	void BuildTowns();
+	class UHierarchicalInstancedStaticMeshComponent* AddInstancer(UStaticMesh* Mesh, UMaterialInterface* Mat, float CullCm, bool bShadows);
 	void OnGridLoaded();
 	UStaticMesh* BuildChunkMesh(const FChunk& C, int32 Lod) const;
 	void UpdateLods();
@@ -106,5 +109,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> SphereMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> CylinderMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMesh> ConeMesh;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UHierarchicalInstancedStaticMeshComponent>> TownInstancers;
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> PortMaterials;
 };
