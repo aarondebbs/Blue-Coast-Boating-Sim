@@ -184,35 +184,66 @@ COWL_SIZE = {"classic": (0.66, 0.46, 0.66), "rounded": (0.68, 0.47, 0.62), "scul
              "boxy": (0.62, 0.44, 0.58), "tall": (0.7, 0.44, 0.92)}
 
 
+def _egg_pts(cx, l, w, z, n=32, e=2.4, nose=0.16):
+    """Plan section of a cowl at height z: rounded, slightly narrower at the front (+X, toward the boat).
+    Point 0 is the front, then round the port side (+Y) to the back and the starboard side: same order as _foil_ring."""
+    pts = []
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        c, si = math.cos(a), math.sin(a)
+        x = l / 2 * math.copysign(abs(c) ** (2 / e), c)
+        y = w / 2 * math.copysign(abs(si) ** (2 / e), si) * (1 - nose * max(c, 0.0))
+        pts.append((cx + x, y, z))
+    return pts
+
+
+# shape: (lean aft per height, top dome fraction, front slope, nose taper)
+COWL_STYLE = {"classic": (0.10, 0.28, 0.10, 0.14), "rounded": (0.16, 0.38, 0.14, 0.18), "sculpted": (0.20, 0.32, 0.2, 0.2),
+              "racing": (0.26, 0.4, 0.24, 0.22), "boxy": (0.04, 0.16, 0.04, 0.08), "tall": (0.18, 0.3, 0.18, 0.2)}
+
+
 def _cowling_mesh(name, shape, scale, mat):
-    """Cowling as lofted rounded-rectangle (superellipse) rings: crisp, realistic engine hood."""
+    """Engine hood: egg-shaped sections lofted up from the parting line, leaning aft, with a domed top
+    and a front face that slopes back (the way real outboard hoods look from the side)."""
     l, w, h = [c * scale for c in COWL_SIZE[shape]]
+    lean, dome, fslope, nose = COWL_STYLE.get(shape, COWL_STYLE["classic"])
     bm = bmesh.new()
-    prof = COWL_PROFILES[shape]
     rings = []
-    # resample the profile for smoothness
-    steps = 20
+    steps = 22
     for i in range(steps + 1):
         f = i / steps
-        for k in range(len(prof) - 1):
-            if prof[k][0] <= f <= prof[k + 1][0]:
-                u = (f - prof[k][0]) / max(prof[k + 1][0] - prof[k][0], 1e-6)
-                u = u * u * (3 - 2 * u)
-                lf, wf, xs = [prof[k][j] + (prof[k + 1][j] - prof[k][j]) * u for j in (1, 2, 3)]
-                break
-        rings.append(_superellipse_ring(bm, xs * l, l / 2 * lf, w / 2 * wf, f * h))
+        # waist just above the parting line, fullest at ~30%, then rounding over into the dome
+        bulge = 1.0 + 0.05 * math.sin(math.pi * min(f / 0.6, 1.0))
+        top = f > 1 - dome and math.sqrt(max(1 - ((f - (1 - dome)) / dome) ** 2, 0.0)) or 1.0
+        lf = bulge * (0.35 + 0.65 * top) * (1 - fslope * f * 0.5)
+        wf = bulge * (0.3 + 0.7 * top)
+        xs = -lean * l * f ** 1.3 - fslope * l * 0.25 * f
+        rings.append([bm.verts.new(p) for p in _egg_pts(xs, l * lf, w * wf, f * h, nose=nose)])
     for a, b2 in zip(rings, rings[1:]):
         n = len(a)
         for k in range(n):
             bm.faces.new((a[k], a[(k + 1) % n], b2[(k + 1) % n], b2[k]))
-    top = bm.verts.new((rings[-1][0].co.x * 0 + sum(v.co.x for v in rings[-1]) / len(rings[-1]), 0, h + 0.012 * scale))
+    c = sum((v.co for v in rings[-1]), Vector()) / len(rings[-1])
+    top_v = bm.verts.new((c.x, 0, h + 0.01 * scale))
     n = len(rings[-1])
     for k in range(n):
-        bm.faces.new((rings[-1][k], rings[-1][(k + 1) % n], top))
+        bm.faces.new((rings[-1][k], rings[-1][(k + 1) % n], top_v))
     bm.faces.new(rings[0][::-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     ob = _obj(name, bm, [mat])
+    for f in ob.data.polygons:
+        f.use_smooth = True
     return ob, (l, w, h)
+
+
+def _foil_pts(x_le, chord, thick, z, n=24, y0=0.0):
+    pts = []
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        u = (1 - math.cos(a)) / 2
+        yt = 5 * thick * (0.2969 * math.sqrt(u) - 0.126 * u - 0.3516 * u ** 2 + 0.2843 * u ** 3 - 0.1036 * u ** 4) * chord
+        pts.append((x_le - u * chord, y0 + (yt if a < math.pi else -yt), z))
+    return pts
 
 
 def _foil_ring(bm, x_le, chord, thick, z, n=24, y0=0.0):
@@ -275,11 +306,34 @@ def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, sh
     root = _link(bpy.data.objects.new(name, None))
     paint = brand_mats["paint"]
     # transom bracket (stainless)
-    rounded_box(name + "_Bracket", (0.14, 0.3 * s, 0.32), brand_mats["stainless"], 0.015, 3, (-0.07, 0, -0.1)).parent = root
+    # clamp bracket: two side plates either side of the swivel tube, tilt tube across the top
+    for side in (1, -1):
+        rounded_box(name + f"_BracketPlate{side}", (0.16, 0.022, 0.34), brand_mats["stainless"], 0.01, 2, (-0.06, side * 0.11 * s, -0.11)).parent = root
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.03, depth=0.26 * s, vertices=20, location=(-0.04, 0, 0.02), rotation=(math.pi / 2, 0, 0))
+    tube = bpy.context.active_object
+    tube.name = name + "_TiltTube"
+    tube.data.materials.append(brand_mats["stainless"])
+    bpy.ops.object.shade_smooth()
+    tube.parent = root
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.05 * s, depth=0.36, vertices=24, location=(-0.13 * s, 0, -0.12))
+    sw = bpy.context.active_object
+    sw.name = name + "_Swivel"
+    sw.data.materials.append(brand_mats.get("paint"))
+    bpy.ops.object.shade_smooth()
+    sw.parent = root
     # cowling: lower chaps + upper cowl
     cx = -0.4 * s
-    rounded_box(name + "_Chaps", (0.6 * s, 0.42 * s, 0.22 * s), paint, 0.06 * s, 4, (cx, 0, 0.05)).parent = root
     cowl, (cl, cw, ch) = _cowling_mesh(name + "_Cowl", cfg["shape"], s, paint)
+    # lower cowl (chaps): flows from the hood's base section down and in to the streamlined leg
+    nose = COWL_STYLE.get(cfg["shape"], COWL_STYLE["classic"])[3]
+    def chaps_ring(bm, i):
+        u = i / 8                                   # 0 at the parting line .. 1 at the leg
+        e = u * u * (3 - 2 * u)
+        top = _egg_pts(cx, cl * 1.02, cw * 1.02, 0.16, 32, nose=nose)
+        bot = [(p.x, p.y, p.z) for p in [Vector(q) for q in _foil_pts(cx + 0.18 * s, 0.46 * s, 0.3, -0.05, 32)]]
+        z = 0.16 - u * 0.21
+        return [bm.verts.new((a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, z)) for a, b in zip(top, bot)]
+    _loft(name + "_Chaps", chaps_ring, 9, paint, cap=True, subsurf=1).parent = root
     cowl.location = (cx, 0, 0.16)
     cowl.parent = root
     # decals both sides
@@ -291,22 +345,33 @@ def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, sh
         pl.scale = (cl * 0.8 * (-1 if side > 0 else 1), cl * 0.2, 1)
         pl.rotation_euler = (math.radians(90) * side, 0, 0)
         pl.location = (cx - 0.02 * s, side * (cw / 2 * 0.97 + 0.004), 0.16 + ch * 0.42)
+        pl.location.y = side * (cw / 2 * 1.08 + 0.02)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)  # keep rotation: the wrap projects along the local normal
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.subdivide(number_cuts=12)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        wrap = pl.modifiers.new("Wrap", "SHRINKWRAP")   # lie on the curved hood
+        wrap.target = cowl
+        wrap.wrap_method = "PROJECT"
+        wrap.use_project_z = True
+        wrap.use_negative_direction = True
+        wrap.use_positive_direction = True
+        wrap.offset = 0.003
         pl.data.materials.append(dm)
         pl.parent = root
     bpy.ops.mesh.primitive_plane_add(size=1)
     bdg = bpy.context.active_object
     bdg.name = name + "_Badge"
     bdg.scale = (min(cl, cw) * 0.32, min(cl, cw) * 0.32, 1)
-    bdg.location = (cx + cl * 0.18, 0, 0.16 + ch + 0.004)
+    bdg.location = (cx - cl * 0.22, 0, 0.16 + ch + 0.006)
     bdg.data.materials.append(_decal_material(badge_texture(brand, out_dir), f"M_Badge_{brand}"))
     bdg.parent = root
     # accent band round the chaps
-    rounded_box(name + "_ChapsBand", (0.6 * s * 1.01, 0.42 * s * 1.01, 0.025), brand_mats.get("accent", brand_mats["stainless"]), 0.01, 2, (cx, 0, 0.0)).parent = root
+    _loft(name + "_ChapsBand", lambda bm, i: [bm.verts.new(p) for p in _egg_pts(cx, cl * 1.035, cw * 1.035, 0.12 + 0.022 * i, 32, nose=nose)], 2,
+          brand_mats.get("accent", brand_mats["stainless"]), subsurf=0).parent = root
     # parting line between cowl and chaps (dark rubber seal band) and rear intake vents
-    rounded_box(name + "_Seal", (cl * 0.98, cw * 0.99, 0.018), brand_mats.get("dark", brand_mats["prop"]), 0.008, 2, (cx, 0, 0.16)).parent = root
-    for k in range(3):
-        rounded_box(name + f"_Vent{k}", (0.012, cw * 0.42, 0.025 * s), brand_mats.get("dark", brand_mats["prop"]), 0.006, 2,
-                    (cx - cl * 0.36 - k * 0.035 * s, 0, 0.16 + ch * 0.82 - k * 0.02 * s)).parent = root
+    _loft(name + "_Seal", lambda bm, i: [bm.verts.new(p) for p in _egg_pts(cx, cl * 1.03, cw * 1.03, 0.152 + 0.016 * i, 32, nose=nose)], 2,
+          brand_mats.get("dark", brand_mats["prop"]), subsurf=0).parent = root
     # midsection / driveshaft housing: streamlined foil, chord tapering toward the plate, leading edge raked
     mid_top, plate_z = -0.02, -(shaft_len + 0.05)
     H = mid_top - plate_z

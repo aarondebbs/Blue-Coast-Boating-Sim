@@ -52,10 +52,14 @@ def _decal_on_hull(name, mat, centre, normal, width, height, hull_ob):
     pl.scale = (width, height, 1)
     pl.rotation_euler = mathutils.Vector(normal).to_track_quat("Z", "Y").to_euler()
     pl.location = centre
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)  # keep rotation: the wrap projects along the local normal
     sw = pl.modifiers.new("Wrap", "SHRINKWRAP")
     sw.target = hull_ob
-    sw.wrap_method = "NEAREST_SURFACEPOINT"
+    sw.wrap_method = "PROJECT"          # straight in along the decal's normal: lands on the outer skin, never the cockpit wall
+    sw.use_project_z = True
+    sw.use_negative_direction = True
+    sw.use_positive_direction = False
+    sw.project_limit = 0.6           # rays that miss the skin must not travel on to the far side
     sw.offset = 0.01
     pl.data.materials.append(mat)
     return pl
@@ -89,14 +93,14 @@ def boat_graphics(bid, name, cat, decal_dir):
         zc = zw + avail * 0.45
         y = sp.inner_half_width(t, zc, wall=0.0)
         for side in (1, -1):
-            _decal_on_hull(f"HullGraphic{side}", side_mat, (sp.x(t), side * (y + 0.02), zc), (0, side, 0), w, h, hull_ob)
+            _decal_on_hull(f"HullGraphic{side}", side_mat, (sp.x(t), side * (y + 0.4), zc), (0, side, 0), w, h, hull_ob)
     zt0 = sp.waterline_z(0.0) + sp.boot_stripe + 0.05
     zt1 = sp.sheer_z(0.0) - 0.05
     if zt1 - zt0 > 0.15:
         h = min((zt1 - zt0) * 0.45, 0.3)
         zc = zt1 - h * 0.7
         xt = sp.x(0.0) + (zc - sp.keel_z(0.0)) * sp.transom_rake
-        _decal_on_hull("TransomName", tr_mat, (xt - 0.02, 0.0, zc), (-1, 0, 0), h * 4, h, hull_ob)
+        _decal_on_hull("TransomName", tr_mat, (xt - 0.4, 0.0, zc), (-1, 0, 0), h * 4, h, hull_ob)
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")

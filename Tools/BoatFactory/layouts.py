@@ -249,9 +249,9 @@ def tint_mat():
 BOWRIDERS = {
     #             windscreen   upholstery  insert     hull height  freeboard notes
     "Coastline23": dict(ws="split", vinyl="EDE6D6", insert="23324A", h=0.8, sole=None, rear="bench", stripe=True),
-    "Ipanema25":  dict(ws="wrap_low", vinyl="1E2B45", insert="EDE6D6", h=0.78, sole="teak", rear="sunpad", stripe=False),
-    "Setouchi24": dict(ws="wrap", vinyl="5B6068", insert="2A2D31", h=0.8, sole=None, rear="bench", stripe=True),
-    "Corsa21":    dict(ws="wrap_low", vinyl="8E1B1B", insert="EDE6D6", h=0.72, sole="teak", rear="sunpad", stripe=True),
+    "Ipanema25":  dict(ws="wrap", vinyl="1E2B45", insert="EDE6D6", h=0.8, sole="teak", rear="sunpad", stripe=False, closed=True),
+    "Setouchi24": dict(ws="wrap", vinyl="5B6068", insert="2A2D31", h=0.8, sole=None, rear="bench", stripe=True, closed=True),
+    "Corsa21":    dict(ws="wrap", vinyl="8E1B1B", insert="EDE6D6", h=0.76, sole="teak", rear="sunpad", stripe=True, closed=True),
     "Thames18":   dict(ws="split_small", vinyl="D9D3C5", insert="5B6068", h=0.8, sole=None, rear="bench", stripe=False),
 }
 
@@ -260,7 +260,11 @@ def bowrider(L, B, H, mats, variant=None, **kw):
     v = BOWRIDERS.get(variant, BOWRIDERS["Coastline23"])
     mats = upholstery(mats, v["vinyl"], v["insert"])
     deck = teak() if v["sole"] == "teak" else None
-    spec = _hull("Bowrider", L, B, H * v["h"], mats, deck_mat=deck, cockpit_depth=0.55)
+    closed = v.get("closed", False)   # closed-bow sport boat: foredeck over the bow, cockpit behind the screen
+    over = dict(cockpit=(0.05, 0.6), sheer_rise=0.16) if closed else {}
+    if closed:
+        deck = None    # moulded white foredeck (teak stays on the cockpit sole only on open boats)
+    spec = _hull("Bowrider", L, B, H * v["h"], mats, deck_mat=deck, cockpit_depth=0.55, **over)
     tw = 0.56
     hw = spec.gunwale_y(tw)
     zs = spec.sheer_z(tw) - 0.02
@@ -280,7 +284,13 @@ def bowrider(L, B, H, mats, variant=None, **kw):
     parts.rounded_box("PassengerDash", (0.45, hw * 0.8, 0.66), mats["white"], 0.1, 5, (spec.x(tw - 0.03), hw * 0.5, spec.sole_z(tw - 0.03) + 0.33))
     ps = parts.seat("PassengerSeat", 0.6, 0.55, 0.5, mats, style="bucket")
     ps.location = (spec.x(tw - 0.03) - 1.0, hw * 0.5, spec.sole_z(tw - 0.03))
-    side_bench(spec, 0.66, 0.86, mats, "BowLounge")          # wrap-round bow seating
+    if closed:
+        # clean foredeck: smoked hatch over the bow locker, stainless grab rails
+        t = 0.74
+        hatch = parts.rounded_box("ForeHatch", (0.55, 0.5, 0.03), tint_mat(), 0.02, 3, (spec.x(t), 0, spec.sheer_z(t) + spec.B * spec.deck_crown + 0.01))
+        hatch.rotation_euler = (0, math.radians(-4), 0)
+    else:
+        side_bench(spec, 0.66, 0.86, mats, "BowLounge")          # wrap-round bow seating
     side_bench(spec, 0.14, 0.24, mats, "CockpitSide")
     if v["rear"] == "sunpad":
         bench(spec, 0.13, mats, "RearBench", frac=1.75, back=False)
