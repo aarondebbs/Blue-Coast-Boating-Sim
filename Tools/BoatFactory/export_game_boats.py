@@ -86,11 +86,17 @@ def boat_graphics(bid, name, cat, decal_dir):
     t = 0.6
     zw = sp.waterline_z(t) + sp.boot_stripe + 0.05
     zs = sp.sheer_z(t) - 0.12
+    # keep the logo clear of hull stripes: fit it between the boot stripe and the lowest stripe near this station
+    for o in bpy.context.scene.objects:
+        if o.type == "MESH" and o.name.startswith("Stripe") and not o.name.startswith("StripeBoot"):
+            zz = [(o.matrix_world @ v.co).z for v in o.data.vertices if abs((o.matrix_world @ v.co).x - sp.x(t)) < 1.2]
+            if zz:
+                zs = min(zs, min(zz) - 0.05)
     avail = zs - zw
     if avail > 0.18 and cat != "RIB":
-        h = min(avail * 0.6, 0.55)
+        h = min(avail * 0.8, 0.55)
         w = h * 4
-        zc = zw + avail * 0.45
+        zc = zw + avail * 0.5
         y = sp.inner_half_width(t, zc, wall=0.0)
         for side in (1, -1):
             _decal_on_hull(f"HullGraphic{side}", side_mat, (sp.x(t), side * (y + 0.4), zc), (0, side, 0), w, h, hull_ob)
@@ -256,7 +262,7 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
         sockets.append(("SOCKET_Engine", mathutils.Vector((mid.x, 0.0, mid.z))))
     else:
         sockets.append(("SOCKET_Inboard", mathutils.Vector((0.0, 0.0, 0.0))))   # inboard/jet: no outboards fitted
-    for r in roots:
+    for r in ([] if os.environ.get("BC_KEEP_OUTBOARDS") else roots):   # preview renders can keep the motors
         for ch in list(r.children_recursive):
             bpy.data.objects.remove(ch, do_unlink=True)
         bpy.data.objects.remove(r, do_unlink=True)
