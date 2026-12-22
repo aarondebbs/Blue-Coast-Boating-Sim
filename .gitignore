@@ -10,3 +10,4 @@ DerivedDataCache/
 *.suo
 Packaged/
 __pycache__/
+__pycache__/
