@@ -94,6 +94,56 @@ def geoms(path, cols=("geometry", "class")):
         yield g, row
 
 
+def landmarks():
+    """Hand-placed landmarks the map data has no shape for (real positions, simplified forms)."""
+    out = []
+
+    def at(lat, lon):
+        return BM.to_xy(lat, lon)
+
+    def row(lat0, lon0, lat1, lon1, step, make):
+        (x0, y0), (x1, y1) = at(lat0, lon0), at(lat1, lon1)
+        L = math.hypot(x1 - x0, y1 - y0)
+        yaw = math.degrees(math.atan2(y1 - y0, x1 - x0))
+        n = max(1, int(L // step))
+        for i in range(n + 1):
+            f = i / n
+            make(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, yaw, L)
+        return yaw, L, ((x0 + x1) / 2, (y0 + y1) / 2)
+
+    # Upper Barrakka Gardens: the arcaded terrace on St Peter & Paul bastion, over the Saluting Battery
+    yaw, L, (cx, cy) = row(35.8961, 14.5117, 35.8951, 14.5127, 5.0, lambda x, y, a, L: out.append((0, 2, x, y, 1.6, 1.6, 7.0, a)))
+    out.append((8, 7, cx, cy, L + 3, 5.0, 1.2, yaw))                                  # arcade roof
+    yaw2, L2, (bx, by) = row(35.8952, 14.5131, 35.8946, 14.5139, 999, lambda *a: None)
+    out.append((6, 0, bx, by, L2 + 10, 18.0, 3.0, yaw2))                               # Saluting Battery platform
+    for i in range(8):                                                               # the battery's guns
+        f = (i + 0.5) / 8
+        gx, gy = at(35.8952 + (35.8946 - 35.8952) * f, 14.5131 + (14.5139 - 14.5131) * f)
+        out.append((8, 4, gx, gy, 3.2, 0.5, 0.5, yaw2 + 90))
+    # Barrakka Lift: the 58 m lift tower from the waterfront up to the gardens, and its bridge
+    lx, ly = at(35.8957, 14.5137)
+    out.append((8, 0, lx, ly, 6.0, 6.0, 58.0, 30.0))
+    bx2, by2 = at(35.8956, 14.5132)
+    out.append((8, 52, bx2, by2, 40.0, 4.0, 1.5, 120.0))
+    # St Elmo and Ricasoli breakwater lighthouses at the Grand Harbour mouth, and the St Elmo breakwater bridge
+    for lat, lon in ((35.9041, 14.5245), (35.9026, 14.5262)):
+        hx, hy = at(lat, lon)
+        out.append((8, 4, hx, hy, 3.5, 3.5, 11.0, 0.0))     # tower
+        out.append((8, 15, hx, hy, 4.5, 4.5, 2.5, 0.0))     # lantern
+    yaw3, L3, (sx_, sy_) = row(35.9024, 14.5201, 35.9030, 14.5214, 999, lambda *a: None)
+    out.append((8, 6, sx_, sy_, L3, 5.0, 1.2, yaw3))                                  # bridge deck
+    for f in (0.2, 0.5, 0.8):                                                         # its piers
+        px, py = sx_ + (f - 0.5) * L3 * math.cos(math.radians(yaw3)), sy_ + (f - 0.5) * L3 * math.sin(math.radians(yaw3))
+        out.append((7, 0, px, py, 3.0, 5.0, 6.0, yaw3))
+    # Fort St Elmo, Fort St Angelo, Fort Ricasoli and Fort Manoel: keep-height blocks inside their walls
+    for lat, lon, sx, sy, h, a in ((35.9022, 14.5190, 90, 70, 16, 40), (35.8925, 14.5183, 70, 50, 22, 30),
+                                   (35.8990, 14.5270, 120, 50, 14, 45), (35.9025, 14.5040, 80, 80, 14, 0)):
+        fx, fy = at(lat, lon)
+        out.append((6, 0, fx, fy, sx, sy, h * 0.4, a))
+    print(f"landmarks: {len(out)} records")
+    return out
+
+
 def main():
     ovt = sys.argv[2]
     recs = []
@@ -144,7 +194,7 @@ def main():
     for g, row in geoms(os.path.join(ovt, "roads.parquet"), ("geometry", "class", "subtype")):
         if row.get("subtype") not in (None, "road") or row["class"] not in W or g.geom_type != "LineString":
             continue
-        recs += line_records(g, 1, W[row["class"]], 0.3)
+        recs += line_records(g, 1, W[row["class"]], 0.3, max_len=15.0)   # short segments follow the ground closely
 
     # walls, bastions, piers
     for g, row in geoms(os.path.join(ovt, "infra.parquet")):
@@ -158,11 +208,14 @@ def main():
             for ln in lines:
                 recs += line_records(LineString(ln.coords), 6, 6.0, 14.0, max_len=25.0)
         elif cls in ("pier", "breakwater", "groyne"):
+            top = 1.2 if cls == "pier" else 4.5      # breakwaters: armour rock several metres above the sea
             if g.geom_type == "Polygon":
-                recs += rect_records(g, 7, 0, 1.2)
+                recs += rect_records(g, 7, 0, top)
             else:
                 for ln in lines:
-                    recs += line_records(LineString(ln.coords), 7, 4.0 if cls == "pier" else 8.0, 1.2)
+                    recs += line_records(LineString(ln.coords), 7, 4.0 if cls == "pier" else 8.0, top)
+
+    recs += landmarks()
 
     # trees: in parks, gardens, orchards, and scattered over farmland edges
     for g, row in geoms(os.path.join(ovt, "landuse.parquet")):

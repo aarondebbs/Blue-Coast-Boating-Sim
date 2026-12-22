@@ -921,7 +921,7 @@ void ABlueCoastTerrain::BuildTowns()
 			Zmin = FMath::Min(Zmin, Z);
 			Zmax = FMath::Max(Zmax, Z);
 		}
-		if (Zmin < 20.0f && Type != 6 && Type != 7)
+		if (Zmin < 20.0f && Type != 6 && Type != 7 && Type != 8)
 		{
 			continue; // in the water
 		}
@@ -944,7 +944,8 @@ void ABlueCoastTerrain::BuildTowns()
 			GetHeightAt(X - Ax.X * Sx * 0.5f, Y - Ax.Y * Sx * 0.5f, Z0);
 			GetHeightAt(X + Ax.X * Sx * 0.5f, Y + Ax.Y * Sx * 0.5f, Z1);
 			const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Z1 - Z0, Sx));
-			Put(5, FVector(X, Y, (Z0 + Z1) * 0.5f + 20.0f), FVector(Sx, Sy, Sz + 30.0f), Yaw, Pitch);
+			// a deep slab (top 30 cm above the ground line) so humps in the ground don't poke through the tarmac
+			Put(5, FVector(X, Y, (Z0 + Z1) * 0.5f + 30.0f - (Sz + 150.0f) * 0.5f), FVector(Sx, Sy, Sz + 150.0f), Yaw, Pitch);
 			break;
 		}
 		case 2:
@@ -988,9 +989,17 @@ void ABlueCoastTerrain::BuildTowns()
 		case 7:
 		{
 			// pier / breakwater / pontoon: deck just above the sea, reaching down to the bed
-			const float Deck = 110.0f;
+			const float Deck = Sz > 150.0f ? Sz : 110.0f;   // breakwaters stand several metres proud of the sea
 			const float Bed = FMath::Clamp(Zmin, -1500.0f, 0.0f) - 50.0f;
 			Put(13, FVector(X, Y, (Deck + Bed) * 0.5f), FVector(Sx, Sy, Deck - Bed), Yaw);
+			break;
+		}
+		case 8:
+		{
+			// landmark part raised off the ground (arcade roofs, lighthouse lanterns, bridge decks): base Var metres above
+			// the ground or sea, Sz thick
+			const float Base = FMath::Max(Zmax, 0.0f) + Var * 100.0f;
+			Put(12, FVector(X, Y, Base + Sz * 0.5f), FVector(Sx, Sy, Sz), Yaw);
 			break;
 		}
 		default:
