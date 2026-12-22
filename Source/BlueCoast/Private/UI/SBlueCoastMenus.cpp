@@ -1908,7 +1908,7 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 				const FBoatLoadout* B = L();
 				const float In = B ? B->JackPlateIn : 0.0f;
 				if (In < 0.5f) { return LOCTEXT("NoJack", "None (bolted to transom)"); }
-				return FText::FromString(FString::Printf(B->JackPlateType == 1 ? TEXT("0 - %.0f in travel  (%.0f cm)") : TEXT("%.0f in  (%.0f cm)"), In, In * 2.54f));
+				return FText::FromString(B->JackPlateType == 1 ? FString::Printf(TEXT("0 - %.0f in travel  (%.0f cm)"), In, In * 2.54f) : FString::Printf(TEXT("%.0f in  (%.0f cm)"), In, In * 2.54f));
 			}),
 			FOnClicked::CreateLambda([StepJack]() { return StepJack(-1); }),
 			FOnClicked::CreateLambda([StepJack]() { return StepJack(1); }))];
