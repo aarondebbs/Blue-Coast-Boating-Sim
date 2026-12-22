@@ -2,7 +2,20 @@
 
 namespace
 {
-	using namespace BoatMeshSection;
+	// section ids (aliases, not a using-directive: unity builds merge this file with others)
+	constexpr BoatMeshSection::Type SecTopsides = BoatMeshSection::Topsides;
+	constexpr BoatMeshSection::Type SecBottom = BoatMeshSection::Bottom;
+	constexpr BoatMeshSection::Type SecDeck = BoatMeshSection::Deck;
+	constexpr BoatMeshSection::Type SecSuperstructure = BoatMeshSection::Superstructure;
+	constexpr BoatMeshSection::Type SecGlass = BoatMeshSection::Glass;
+	constexpr BoatMeshSection::Type SecUpholstery = BoatMeshSection::Upholstery;
+	constexpr BoatMeshSection::Type SecEngine = BoatMeshSection::Engine;
+	constexpr BoatMeshSection::Type SecMetal = BoatMeshSection::Metal;
+	constexpr BoatMeshSection::Type SecTubes = BoatMeshSection::Tubes;
+	constexpr BoatMeshSection::Type SecAccent = BoatMeshSection::Accent;
+	constexpr BoatMeshSection::Type SecStitching = BoatMeshSection::Stitching;
+	constexpr BoatMeshSection::Type SecSticker = BoatMeshSection::Sticker;
+	constexpr BoatMeshSection::Type SecWheelRim = BoatMeshSection::WheelRim;
 
 	FVector Mir(const FVector& V, float Side) { return FVector(V.X, V.Y * Side, V.Z); }
 
@@ -403,8 +416,8 @@ namespace
 				Prof.Add(Profile(StationT(i)));
 			}
 
-			// Bottom: chine(-) .. keel .. chine(+)
-			Strip(Bottom, NS, 5,
+			// SecBottom: chine(-) .. keel .. chine(+)
+			Strip(SecBottom, NS, 5,
 				[&](int32 i, int32 j)
 				{
 					const FHullProfile& Pr = Prof[i];
@@ -419,7 +432,7 @@ namespace
 				},
 				[](const FVector& C) { return FVector(0.0, C.Y > 0.0 ? 0.35 : -0.35, -1.0); });
 
-			// Topsides, split into paint and stripe bands.
+			// SecTopsides, split into paint and stripe bands.
 			struct FBand { float From, To; int32 Sec; };
 			TArray<FBand> Bands;
 			float Cur = 0.0f;
@@ -433,14 +446,14 @@ namespace
 				}
 				if (A > Cur)
 				{
-					Bands.Add({Cur, A, Topsides});
+					Bands.Add({Cur, A, SecTopsides});
 				}
-				Bands.Add({A, E, Accent});
+				Bands.Add({A, E, SecAccent});
 				Cur = E;
 			}
 			if (Cur < 1.0f)
 			{
-				Bands.Add({Cur, 1.0f, Topsides});
+				Bands.Add({Cur, 1.0f, SecTopsides});
 			}
 
 			for (const float Side : {1.0f, -1.0f})
@@ -452,7 +465,7 @@ namespace
 						{
 							const float T = StationT(i);
 							float From = Bd.From, To = Bd.To;
-							if (P.bStripeSweep && Bd.Sec == Accent)
+							if (P.bStripeSweep && Bd.Sec == SecAccent)
 							{
 								const float Rise = 0.3f * FMath::Pow(T, 2.0f);
 								From = FMath::Min(From + Rise, 0.97f);
@@ -472,10 +485,10 @@ namespace
 				}
 			}
 
-			// Deck: gunwale tops, cockpit walls, cockpit sole / foredeck.
+			// SecDeck: gunwale tops, cockpit walls, cockpit sole / foredeck.
 			for (const float Side : {1.0f, -1.0f})
 			{
-				Strip(Deck, NS, 2,
+				Strip(SecDeck, NS, 2,
 					[&](int32 i, int32 j)
 					{
 						const float T = StationT(i);
@@ -483,7 +496,7 @@ namespace
 					},
 					[](const FVector&) { return FVector(0.0, 0.0, 1.0); });
 
-				Strip(Deck, NS, 2,
+				Strip(SecDeck, NS, 2,
 					[&](int32 i, int32 j)
 					{
 						const float T = StationT(i);
@@ -491,7 +504,7 @@ namespace
 					},
 					[Side](const FVector&) { return FVector(0.0, -Side, 0.0); });
 			}
-			Strip(Deck, NS, 3,
+			Strip(SecDeck, NS, 3,
 				[&](int32 i, int32 j)
 				{
 					const float T = StationT(i);
@@ -512,7 +525,7 @@ namespace
 				Tr.Bottom1, Tr.Chine, Tr.Topside1, Tr.Sheer,
 				FVector(Tr.Keel.X, GunwaleY(0.0f), Sole(0.0f)), FVector(Tr.Keel.X, 0.0f, Sole(0.0f) + Crown0),
 				FVector(Tr.Keel.X, -GunwaleY(0.0f), Sole(0.0f))};
-			FlatPoly(Topsides, Poly, FVector(-1.0, 0.0, 0.0));
+			FlatPoly(SecTopsides, Poly, FVector(-1.0, 0.0, 0.0));
 		}
 
 		void BuildRubRail()
@@ -524,7 +537,7 @@ namespace
 				{
 					const FHullProfile A = Profile(StationT(i));
 					const FHullProfile Bp = Profile(StationT(i + 1));
-					Cylinder(Metal, Mir(A.Sheer, Side) + FVector(0.0, Side * R * 0.5, -R), Mir(Bp.Sheer, Side) + FVector(0.0, Side * R * 0.5, -R), R, 6, false);
+					Cylinder(SecMetal, Mir(A.Sheer, Side) + FVector(0.0, Side * R * 0.5, -R), Mir(Bp.Sheer, Side) + FVector(0.0, Side * R * 0.5, -R), R, 6, false);
 				}
 			}
 		}
@@ -553,15 +566,15 @@ namespace
 			const float W = HB(T) * WidthFrac;
 			const FRotator Rot(PitchDeg, 0.0f, 0.0f);
 			const FVector Center(X(T), 0.0f, BaseZ + HalfHeight * FMath::Cos(FMath::DegreesToRadians(PitchDeg)));
-			Box(Glass, Center, FVector(1.2f, W, HalfHeight), Rot);
+			Box(SecGlass, Center, FVector(1.2f, W, HalfHeight), Rot);
 			// stainless frame along top and sides
 			const FVector TL = Center + Rot.RotateVector(FVector(0.0f, -W, HalfHeight));
 			const FVector TR = Center + Rot.RotateVector(FVector(0.0f, W, HalfHeight));
 			const FVector BL = Center + Rot.RotateVector(FVector(0.0f, -W, -HalfHeight));
 			const FVector BR = Center + Rot.RotateVector(FVector(0.0f, W, -HalfHeight));
-			Cylinder(Metal, TL, TR, 1.6f, 6, true);
-			Cylinder(Metal, BL, TL, 1.4f, 6, true);
-			Cylinder(Metal, BR, TR, 1.4f, 6, true);
+			Cylinder(SecMetal, TL, TR, 1.6f, 6, true);
+			Cylinder(SecMetal, BL, TL, 1.4f, 6, true);
+			Cylinder(SecMetal, BR, TR, 1.4f, 6, true);
 		}
 
 		/** Seat on a floor point, facing +X rotated by Yaw. */
@@ -574,18 +587,18 @@ namespace
 
 			// pedestal / base
 			const float BaseH = FMath::Max(Height - 2.0f * Cush, 2.0f);
-			Box(Superstructure, At(FVector(0.0f, 0.0f, BaseH * 0.5f)), FVector(HalfX * 0.9f, HalfY * 0.9f, BaseH * 0.5f), R);
+			Box(SecSuperstructure, At(FVector(0.0f, 0.0f, BaseH * 0.5f)), FVector(HalfX * 0.9f, HalfY * 0.9f, BaseH * 0.5f), R);
 			// cushion
-			Box(Upholstery, At(FVector(0.0f, 0.0f, Height - Cush)), FVector(HalfX, HalfY, Cush), R);
-			Box(Stitching, At(FVector(HalfX - 1.5f, 0.0f, Height + 0.4f)), FVector(0.7f, HalfY - 2.0f, 0.7f), R);
-			Box(Stitching, At(FVector(0.0f, HalfY - 1.5f, Height + 0.4f)), FVector(HalfX - 2.0f, 0.7f, 0.7f), R);
-			Box(Stitching, At(FVector(0.0f, -HalfY + 1.5f, Height + 0.4f)), FVector(HalfX - 2.0f, 0.7f, 0.7f), R);
+			Box(SecUpholstery, At(FVector(0.0f, 0.0f, Height - Cush)), FVector(HalfX, HalfY, Cush), R);
+			Box(SecStitching, At(FVector(HalfX - 1.5f, 0.0f, Height + 0.4f)), FVector(0.7f, HalfY - 2.0f, 0.7f), R);
+			Box(SecStitching, At(FVector(0.0f, HalfY - 1.5f, Height + 0.4f)), FVector(HalfX - 2.0f, 0.7f, 0.7f), R);
+			Box(SecStitching, At(FVector(0.0f, -HalfY + 1.5f, Height + 0.4f)), FVector(HalfX - 2.0f, 0.7f, 0.7f), R);
 
 			if (Style == 2)
 			{
 				// leaning bolster: tall padded backrest, no back panel
-				Box(Upholstery, At(FVector(-HalfX + 6.0f, 0.0f, Height + 22.0f)), FVector(6.0f, HalfY, 14.0f), R);
-				Box(Stitching, At(FVector(-HalfX + 12.4f, 0.0f, Height + 22.0f)), FVector(0.7f, HalfY - 2.0f, 0.7f), R);
+				Box(SecUpholstery, At(FVector(-HalfX + 6.0f, 0.0f, Height + 22.0f)), FVector(6.0f, HalfY, 14.0f), R);
+				Box(SecStitching, At(FVector(-HalfX + 12.4f, 0.0f, Height + 22.0f)), FVector(0.7f, HalfY - 2.0f, 0.7f), R);
 				return;
 			}
 			if (Style == 1)
@@ -593,23 +606,23 @@ namespace
 				// bucket bolsters
 				for (const float Sd : {1.0f, -1.0f})
 				{
-					Box(Upholstery, At(FVector(0.0f, Sd * (HalfY - 4.0f), Height + 6.0f)), FVector(HalfX, 4.0f, 7.0f), R);
-					Box(Stitching, At(FVector(0.0f, Sd * (HalfY - 4.0f), Height + 13.4f)), FVector(HalfX - 2.0f, 0.7f, 0.7f), R);
+					Box(SecUpholstery, At(FVector(0.0f, Sd * (HalfY - 4.0f), Height + 6.0f)), FVector(HalfX, 4.0f, 7.0f), R);
+					Box(SecStitching, At(FVector(0.0f, Sd * (HalfY - 4.0f), Height + 13.4f)), FVector(HalfX - 2.0f, 0.7f, 0.7f), R);
 				}
 			}
 			if (bBack)
 			{
 				const float BackH = Style == 1 ? 32.0f : 28.0f;
-				Box(Upholstery, At(FVector(-HalfX + 5.0f, 0.0f, Height + BackH)), FVector(5.0f, HalfY, BackH), R);
-				Box(Stitching, At(FVector(-HalfX + 5.0f, 0.0f, Height + 2.0f * BackH + 0.4f)), FVector(4.0f, HalfY - 2.0f, 0.7f), R);
-				Box(Stitching, At(FVector(-HalfX + 10.4f, 0.0f, Height + BackH)), FVector(0.7f, HalfY - 2.0f, 0.7f), R);
+				Box(SecUpholstery, At(FVector(-HalfX + 5.0f, 0.0f, Height + BackH)), FVector(5.0f, HalfY, BackH), R);
+				Box(SecStitching, At(FVector(-HalfX + 5.0f, 0.0f, Height + 2.0f * BackH + 0.4f)), FVector(4.0f, HalfY - 2.0f, 0.7f), R);
+				Box(SecStitching, At(FVector(-HalfX + 10.4f, 0.0f, Height + BackH)), FVector(0.7f, HalfY - 2.0f, 0.7f), R);
 				if (Style == 1)
 				{
 					// pleats
 					for (int32 k = 1; k <= 3; ++k)
 					{
 						const float Y = -HalfY + k * (2.0f * HalfY / 4.0f);
-						Box(Stitching, At(FVector(-HalfX + 10.4f, Y, Height + BackH)), FVector(0.7f, 0.7f, BackH - 4.0f), R);
+						Box(SecStitching, At(FVector(-HalfX + 10.4f, Y, Height + BackH)), FVector(0.7f, 0.7f, BackH - 4.0f), R);
 					}
 				}
 			}
@@ -618,28 +631,28 @@ namespace
 		/** Helm dash with steering wheel, throttle box and gauges. DashFront = front face center at dash top. */
 		void Helm(const FVector& DashBase, float HalfW, float DashHeight)
 		{
-			Box(Superstructure, DashBase + FVector(0.0f, 0.0f, DashHeight * 0.5f), FVector(16.0f, HalfW, DashHeight * 0.5f));
+			Box(SecSuperstructure, DashBase + FVector(0.0f, 0.0f, DashHeight * 0.5f), FVector(16.0f, HalfW, DashHeight * 0.5f));
 			// dark dash panel, angled toward the driver
 			const FVector PanelC = DashBase + FVector(-12.0f, 0.0f, DashHeight + 4.0f);
-			Box(Glass, PanelC, FVector(10.0f, HalfW * 0.9f, 1.0f), FRotator(-30.0f, 0.0f, 0.0f));
+			Box(SecGlass, PanelC, FVector(10.0f, HalfW * 0.9f, 1.0f), FRotator(-30.0f, 0.0f, 0.0f));
 			// gauges
 			const int32 NG = HalfW > 30.0f ? 4 : 2;
 			for (int32 g = 0; g < NG; ++g)
 			{
 				const float Y = -HalfW * 0.7f + (NG == 1 ? 0.0f : g * (HalfW * 1.4f / (NG - 1)));
 				const FVector C = PanelC + FVector(-1.0f, Y, 1.5f);
-				Cylinder(Metal, C, C + FVector(-1.0f, 0.0f, 1.8f), 5.0f, 12, true);
+				Cylinder(SecMetal, C, C + FVector(-1.0f, 0.0f, 1.8f), 5.0f, 12, true);
 			}
 			SteeringWheel(DashBase + FVector(-22.0f, 0.0f, DashHeight + 2.0f));
 			// binnacle throttle on the right of the wheel
 			const FVector Tb = DashBase + FVector(-8.0f, FMath::Min(HalfW * 0.75f, 30.0f), DashHeight);
-			Box(Engine, Tb + FVector(0.0f, 0.0f, 4.0f), FVector(7.0f, 5.0f, 4.0f));
+			Box(SecEngine, Tb + FVector(0.0f, 0.0f, 4.0f), FVector(7.0f, 5.0f, 4.0f));
 			const int32 Levers = FMath::Clamp(P.EngineCount, 1, 4);
 			for (int32 k = 0; k < Levers; ++k)
 			{
 				const float Y = (k - (Levers - 1) * 0.5f) * 3.0f;
-				Cylinder(Metal, Tb + FVector(0.0f, Y, 8.0f), Tb + FVector(-4.0f, Y, 22.0f), 0.9f, 6, true);
-				Box(Upholstery, Tb + FVector(-4.5f, Y, 23.0f), FVector(1.5f, 1.3f, 1.5f));
+				Cylinder(SecMetal, Tb + FVector(0.0f, Y, 8.0f), Tb + FVector(-4.0f, Y, 22.0f), 0.9f, 6, true);
+				Box(SecUpholstery, Tb + FVector(-4.5f, Y, 23.0f), FVector(1.5f, 1.3f, 1.5f));
 			}
 		}
 
@@ -649,17 +662,17 @@ namespace
 			const FVector Axis = FVector(-0.85, 0.0, 0.5).GetSafeNormal();
 			float R = 19.0f, RimR = 1.6f;
 			int32 Spokes = 5;
-			int32 RimSec = Metal;
+			int32 RimSec = SecMetal;
 			switch (P.WheelStyle)
 			{
-			case 1: R = 17.0f; RimR = 2.3f; Spokes = 3; RimSec = WheelRim; break;
-			case 2: R = 20.0f; RimR = 2.0f; Spokes = 6; RimSec = WheelRim; break;
-			case 3: R = 15.0f; RimR = 2.5f; Spokes = 3; RimSec = WheelRim; break;
+			case 1: R = 17.0f; RimR = 2.3f; Spokes = 3; RimSec = SecWheelRim; break;
+			case 2: R = 20.0f; RimR = 2.0f; Spokes = 6; RimSec = SecWheelRim; break;
+			case 3: R = 15.0f; RimR = 2.5f; Spokes = 3; RimSec = SecWheelRim; break;
 			default: break;
 			}
 			const FVector Hub = Mount + Axis * 6.0f;
-			Cylinder(Metal, Mount - Axis * 4.0f, Hub, 2.2f, 8, true); // column
-			Cylinder(Engine, Hub, Hub + Axis * 3.0f, 4.5f, 12, true);  // hub cap
+			Cylinder(SecMetal, Mount - Axis * 4.0f, Hub, 2.2f, 8, true); // column
+			Cylinder(SecEngine, Hub, Hub + Axis * 3.0f, 4.5f, 12, true);  // hub cap
 			Torus(RimSec, Hub + Axis * 2.0f, Axis, R, RimR, 32, 8);
 			const FVector Ref(0.0, 0.0, 1.0);
 			const FVector U = FVector::CrossProduct(Axis, Ref).GetSafeNormal();
@@ -668,13 +681,13 @@ namespace
 			{
 				const float A = 2.0f * PI * k / Spokes + HALF_PI;
 				const FVector Dir = U * FMath::Cos(A) + V * FMath::Sin(A);
-				Cylinder(P.WheelStyle == 0 || P.WheelStyle == 2 ? Metal : WheelRim, Hub + Axis * 1.5f, Hub + Axis * 2.0f + Dir * (R - RimR), RimR * 0.45f, 6, false);
+				Cylinder(P.WheelStyle == 0 || P.WheelStyle == 2 ? SecMetal : SecWheelRim, Hub + Axis * 1.5f, Hub + Axis * 2.0f + Dir * (R - RimR), RimR * 0.45f, 6, false);
 			}
 			if (P.WheelStyle == 0)
 			{
 				// stainless power knob
 				const FVector Knob = Hub + Axis * 2.0f + U * R;
-				Cylinder(Upholstery, Knob, Knob + Axis * 7.0f, 1.6f, 8, true);
+				Cylinder(SecUpholstery, Knob, Knob + Axis * 7.0f, 1.6f, 8, true);
 			}
 		}
 
@@ -690,16 +703,16 @@ namespace
 				{
 					const FVector Base(X(T), Side * FMath::Max(GunwaleY(T) + 4.0f, 0.0f), SheerZ(T));
 					const FVector Top = Base + FVector(0.0f, 0.0f, RailH);
-					Cylinder(Metal, Base, Top, 1.2f, 6, true);
+					Cylinder(SecMetal, Base, Top, 1.2f, 6, true);
 					(Side > 0.0f ? TopR : TopL).Add(Top);
 				}
 			}
 			for (int32 k = 0; k + 1 < Posts; ++k)
 			{
-				Cylinder(Metal, TopR[k], TopR[k + 1], 1.3f, 6, false);
-				Cylinder(Metal, TopL[k], TopL[k + 1], 1.3f, 6, false);
+				Cylinder(SecMetal, TopR[k], TopR[k + 1], 1.3f, 6, false);
+				Cylinder(SecMetal, TopL[k], TopL[k + 1], 1.3f, 6, false);
 			}
-			Cylinder(Metal, TopL[Posts - 1], TopR[Posts - 1], 1.3f, 6, false);
+			Cylinder(SecMetal, TopL[Posts - 1], TopR[Posts - 1], 1.3f, 6, false);
 		}
 
 		void Cleats()
@@ -709,7 +722,7 @@ namespace
 				for (const float Side : {1.0f, -1.0f})
 				{
 					const FVector C(X(T), Side * (GunwaleY(T) + HB(T)) * 0.5f, SheerZ(T) + 2.0f);
-					Box(Metal, C, FVector(9.0f, 1.5f, 1.5f));
+					Box(SecMetal, C, FVector(9.0f, 1.5f, 1.5f));
 				}
 			}
 		}
@@ -731,7 +744,7 @@ namespace
 			if (P.Drive != EDriveVisual::Outboard)
 			{
 				const float Ts = 0.035f;
-				Box(Upholstery, FVector(X(Ts), 0.0f, SheerZ(Ts) + 6.0f), FVector(L * 0.03f, GunwaleY(Ts) * 0.9f, 6.0f));
+				Box(SecUpholstery, FVector(X(Ts), 0.0f, SheerZ(Ts) + 6.0f), FVector(L * 0.03f, GunwaleY(Ts) * 0.9f, 6.0f));
 			}
 			(void)HeadFloor;
 		}
@@ -746,7 +759,7 @@ namespace
 			const float Side = HelmSide();
 			Helm(FVector(X(Hh), HB(Hh) * Side, Sole(Hh)), FMath::Min(HB(Hh) * 0.35f, 40.0f), SheerZ(Hh) - Sole(Hh) + 10.0f);
 			// passenger console
-			Box(Superstructure, FVector(X(Hh), -HB(Hh) * Side, Sole(Hh) + (SheerZ(Hh) - Sole(Hh) + 5.0f) * 0.5f), FVector(16.0f, FMath::Min(HB(Hh) * 0.3f, 35.0f), (SheerZ(Hh) - Sole(Hh) + 5.0f) * 0.5f));
+			Box(SecSuperstructure, FVector(X(Hh), -HB(Hh) * Side, Sole(Hh) + (SheerZ(Hh) - Sole(Hh) + 5.0f) * 0.5f), FVector(16.0f, FMath::Min(HB(Hh) * 0.3f, 35.0f), (SheerZ(Hh) - Sole(Hh) + 5.0f) * 0.5f));
 			OpenCockpitSeating();
 			// bow lounge (bowrider only: cockpit runs forward of the windshield)
 			if (P.CockpitEnd > Wt + 0.12f)
@@ -766,7 +779,7 @@ namespace
 			// wrap-around low windshield / canopy over a small cockpit
 			const float Wt = P.CockpitEnd;
 			FVector Base(X(Wt) - 10.0f, 0.0f, SheerZ(Wt));
-			Frustum(Glass, Base, L * 0.035f, HB(Wt) * 0.8f, L * 0.02f, HB(Wt) * 0.55f, 32.0f, -L * 0.03f);
+			Frustum(SecGlass, Base, L * 0.035f, HB(Wt) * 0.8f, L * 0.02f, HB(Wt) * 0.55f, 32.0f, -L * 0.03f);
 			// bolster seats side by side
 			const float Tc = (P.CockpitStart + P.CockpitEnd) * 0.5f;
 			for (const float Side : {1.0f, -1.0f})
@@ -777,13 +790,13 @@ namespace
 			// long engine hatch with vents
 			const float H0 = 0.04f, H1 = P.CockpitStart - 0.02f;
 			const float Mid = (H0 + H1) * 0.5f;
-			Frustum(Topsides, FVector(X(Mid), 0.0f, SheerZ(Mid)), (H1 - H0) * L * 0.5f, GunwaleY(Mid), (H1 - H0) * L * 0.45f, GunwaleY(Mid) * 0.8f, 14.0f, 0.0f);
+			Frustum(SecTopsides, FVector(X(Mid), 0.0f, SheerZ(Mid)), (H1 - H0) * L * 0.5f, GunwaleY(Mid), (H1 - H0) * L * 0.45f, GunwaleY(Mid) * 0.8f, 14.0f, 0.0f);
 			for (int32 v = 0; v < 4; ++v)
 			{
 				const float Tv = FMath::Lerp(H0 + 0.03f, H1 - 0.03f, v / 3.0f);
 				for (const float Side : {1.0f, -1.0f})
 				{
-					Box(Glass, FVector(X(Tv), Side * GunwaleY(Tv) * 0.5f, SheerZ(Tv) + 14.5f), FVector(L * 0.012f, GunwaleY(Tv) * 0.15f, 0.8f));
+					Box(SecGlass, FVector(X(Tv), Side * GunwaleY(Tv) * 0.5f, SheerZ(Tv) + 14.5f), FVector(L * 0.012f, GunwaleY(Tv) * 0.15f, 0.8f));
 				}
 			}
 			Cleats();
@@ -795,20 +808,20 @@ namespace
 			const float Floor = Sole(Tc);
 			const float ConsoleH = SheerZ(Tc) - Floor + 55.0f;
 			const float HX = L * 0.055f, HY = FMath::Min(GunwaleY(Tc) * 0.4f, 55.0f);
-			Frustum(Superstructure, FVector(X(Tc), 0.0f, Floor), HX, HY, HX * 0.8f, HY * 0.9f, ConsoleH, -HX * 0.15f);
+			Frustum(SecSuperstructure, FVector(X(Tc), 0.0f, Floor), HX, HY, HX * 0.8f, HY * 0.9f, ConsoleH, -HX * 0.15f);
 			// helm panel on the aft face
 			const FVector PanelC(X(Tc) - HX * 0.95f, 0.0f, Floor + ConsoleH - 18.0f);
-			Box(Glass, PanelC, FVector(1.0f, HY * 0.8f, 14.0f), FRotator(-15.0f, 0.0f, 0.0f));
+			Box(SecGlass, PanelC, FVector(1.0f, HY * 0.8f, 14.0f), FRotator(-15.0f, 0.0f, 0.0f));
 			SteeringWheel(FVector(X(Tc) - HX - 2.0f, 0.0f, Floor + ConsoleH - 30.0f));
-			Box(Engine, FVector(X(Tc) - HX, HY * 0.7f, Floor + ConsoleH - 25.0f), FVector(6.0f, 5.0f, 4.0f));
+			Box(SecEngine, FVector(X(Tc) - HX, HY * 0.7f, Floor + ConsoleH - 25.0f), FVector(6.0f, 5.0f, 4.0f));
 			for (int32 k = 0; k < FMath::Clamp(P.EngineCount, 1, 4); ++k)
 			{
 				const FVector Tb(X(Tc) - HX - 2.0f, HY * 0.7f + (k - (P.EngineCount - 1) * 0.5f) * 3.0f, Floor + ConsoleH - 21.0f);
-				Cylinder(Metal, Tb, Tb + FVector(-4.0f, 0.0f, 12.0f), 0.9f, 6, true);
+				Cylinder(SecMetal, Tb, Tb + FVector(-4.0f, 0.0f, 12.0f), 0.9f, 6, true);
 			}
 			// console windshield
 			const FVector WsBase(X(Tc) + HX * 0.3f, 0.0f, Floor + ConsoleH);
-			Box(Glass, WsBase + FVector(-8.0f, 0.0f, 14.0f), FVector(1.2f, HY * 0.95f, 15.0f), FRotator(40.0f, 0.0f, 0.0f));
+			Box(SecGlass, WsBase + FVector(-8.0f, 0.0f, 14.0f), FVector(1.2f, HY * 0.95f, 15.0f), FRotator(40.0f, 0.0f, 0.0f));
 			// T-top: four poles and a hard top
 			const float TopZ = Floor + 215.0f;
 			const float PX0 = X(Tc) - HX * 1.7f, PX1 = X(Tc) + HX * 0.6f;
@@ -817,10 +830,10 @@ namespace
 			{
 				for (const float Side : {1.0f, -1.0f})
 				{
-					Cylinder(Metal, FVector(Px, Side * PY, Floor), FVector(Px, Side * PY, TopZ), 2.5f, 8, true);
+					Cylinder(SecMetal, FVector(Px, Side * PY, Floor), FVector(Px, Side * PY, TopZ), 2.5f, 8, true);
 				}
 			}
-			Frustum(Superstructure, FVector((PX0 + PX1) * 0.5f, 0.0f, TopZ), (PX1 - PX0) * 0.75f, PY * 1.6f, (PX1 - PX0) * 0.7f, PY * 1.5f, 7.0f, 0.0f);
+			Frustum(SecSuperstructure, FVector((PX0 + PX1) * 0.5f, 0.0f, TopZ), (PX1 - PX0) * 0.75f, PY * 1.6f, (PX1 - PX0) * 0.7f, PY * 1.5f, 7.0f, 0.0f);
 			// leaning post and cooler seat
 			Seat(FVector(X(Tc) - HX * 2.4f, 0.0f, Floor), 22.0f, HY * 0.9f, 60.0f, true, 0.0f, 2);
 			Seat(FVector(X(Tc) + HX * 1.6f, 0.0f, Floor), 22.0f, HY * 0.8f, 42.0f, false, 0.0f, 0);
@@ -833,7 +846,7 @@ namespace
 			for (int32 r = 0; r < 5; ++r)
 			{
 				const float Y = FMath::Lerp(-PY * 1.4f, PY * 1.4f, r / 4.0f);
-				Cylinder(Metal, FVector(PX0 - 4.0f, Y, TopZ), FVector(PX0 - 12.0f, Y, TopZ + 20.0f), 2.0f, 6, true);
+				Cylinder(SecMetal, FVector(PX0 - 4.0f, Y, TopZ), FVector(PX0 - 12.0f, Y, TopZ + 20.0f), 2.0f, 6, true);
 			}
 			BowRail(0.78f);
 			Cleats();
@@ -845,12 +858,12 @@ namespace
 			const float HalfLen = (T1 - T0) * L * 0.5f;
 			const float HY = GunwaleY(Mid) * WidthFrac;
 			const float Base = SheerZ(T0);
-			Frustum(Superstructure, FVector(X(Mid), 0.0f, Base), HalfLen, HY, HalfLen * 0.92f, HY * 0.88f, Height, -HalfLen * 0.04f);
+			Frustum(SecSuperstructure, FVector(X(Mid), 0.0f, Base), HalfLen, HY, HalfLen * 0.92f, HY * 0.88f, Height, -HalfLen * 0.04f);
 			if (bWindows)
 			{
 				for (const float Side : {1.0f, -1.0f})
 				{
-					Box(Glass, FVector(X(Mid), Side * (HY * 0.94f + 0.6f), Base + Height * 0.55f), FVector(HalfLen * 0.7f, 1.2f, Height * 0.16f));
+					Box(SecGlass, FVector(X(Mid), Side * (HY * 0.94f + 0.6f), Base + Height * 0.55f), FVector(HalfLen * 0.7f, 1.2f, Height * 0.16f));
 				}
 			}
 		}
@@ -860,7 +873,7 @@ namespace
 			const float C0 = P.CockpitEnd, C1 = 0.84f;
 			Cabin(C0, C1, 58.0f, 0.85f, true);
 			// hatch
-			Box(Glass, FVector(X((C0 + C1) * 0.5f + 0.04f), 0.0f, SheerZ(C0) + 58.5f), FVector(L * 0.03f, GunwaleY(C1) * 0.4f, 1.0f));
+			Box(SecGlass, FVector(X((C0 + C1) * 0.5f + 0.04f), 0.0f, SheerZ(C0) + 58.5f), FVector(L * 0.03f, GunwaleY(C1) * 0.4f, 1.0f));
 			Windshield(C0 + 0.01f, 22.0f, 38.0f, 0.82f, SheerZ(C0) + 52.0f);
 			const float Hh = HelmT();
 			Helm(FVector(X(C0) - 20.0f, GunwaleY(C0) * 0.45f, Sole(C0 - 0.03f)), 32.0f, SheerZ(C0) - Sole(C0 - 0.03f) + 12.0f);
@@ -881,11 +894,11 @@ namespace
 			const float TopZ = Sole(C0 - 0.05f) + 205.0f;
 			const float HX = (C0 - Tt0) * L * 0.5f;
 			const float HY = GunwaleY(C0) * 0.95f;
-			Frustum(Superstructure, FVector(X((Tt0 + C0) * 0.5f), 0.0f, TopZ), HX, HY, HX * 0.95f, HY * 0.9f, 8.0f, 0.0f);
+			Frustum(SecSuperstructure, FVector(X((Tt0 + C0) * 0.5f), 0.0f, TopZ), HX, HY, HX * 0.95f, HY * 0.9f, 8.0f, 0.0f);
 			for (const float Side : {1.0f, -1.0f})
 			{
-				Box(Glass, FVector(X(C0) - 10.0f, Side * HY * 0.97f, (SheerZ(C0) + TopZ) * 0.5f), FVector(10.0f, 1.0f, (TopZ - SheerZ(C0)) * 0.5f));
-				Cylinder(Metal, FVector(X(Tt0), Side * HY * 0.95f, SheerZ(Tt0)), FVector(X(Tt0), Side * HY * 0.95f, TopZ), 3.0f, 8, true);
+				Box(SecGlass, FVector(X(C0) - 10.0f, Side * HY * 0.97f, (SheerZ(C0) + TopZ) * 0.5f), FVector(10.0f, 1.0f, (TopZ - SheerZ(C0)) * 0.5f));
+				Cylinder(SecMetal, FVector(X(Tt0), Side * HY * 0.95f, SheerZ(Tt0)), FVector(X(Tt0), Side * HY * 0.95f, TopZ), 3.0f, 8, true);
 			}
 			Helm(FVector(X(C0) - 25.0f, GunwaleY(C0) * 0.45f, Sole(C0 - 0.03f)), 35.0f, SheerZ(C0) - Sole(C0 - 0.03f) + 12.0f);
 			OpenCockpitSeating();
@@ -906,12 +919,12 @@ namespace
 			const float HY = GunwaleY(Mid) * 0.9f;
 			for (const float Side : {1.0f, -1.0f})
 			{
-				Box(Glass, FVector(X(Mid) + 10.0f, Side * (HY * 0.93f + 0.6f), SheerZ(D0) + HouseH * 0.72f), FVector((D1 - D0) * L * 0.38f, 1.2f, HouseH * 0.14f));
+				Box(SecGlass, FVector(X(Mid) + 10.0f, Side * (HY * 0.93f + 0.6f), SheerZ(D0) + HouseH * 0.72f), FVector((D1 - D0) * L * 0.38f, 1.2f, HouseH * 0.14f));
 			}
 			// raked front windscreen
 			Windshield(D1 - 0.01f, 32.0f, -35.0f, 0.75f, SheerZ(D1) + HouseH * 0.5f);
 			// aft saloon door
-			Box(Glass, FVector(X(D0) - 1.0f, 0.0f, SheerZ(D0) + 95.0f), FVector(1.0f, HY * 0.4f, 90.0f));
+			Box(SecGlass, FVector(X(D0) - 1.0f, 0.0f, SheerZ(D0) + 95.0f), FVector(1.0f, HY * 0.4f, 90.0f));
 			// foredeck trunk + hatch
 			Cabin(D1, 0.88f, 30.0f, 0.75f, true);
 			BowRail(0.7f);
@@ -923,7 +936,7 @@ namespace
 			Helm(FVector(X(Th), GunwaleY(Th) * 0.5f, SheerZ(D0) + 5.0f), 30.0f, 85.0f);
 			Seat(FVector(X(Th) - 55.0f, GunwaleY(Th) * 0.5f, SheerZ(D0) + 5.0f), 24.0f, 24.0f, 45.0f, true);
 			// swim platform
-			Box(Deck, FVector(-L * 0.5f - 35.0f, 0.0f, -H * 0.5f + H * 0.25f), FVector(35.0f, HB(0.0f) * 0.95f, 4.0f));
+			Box(SecDeck, FVector(-L * 0.5f - 35.0f, 0.0f, -H * 0.5f + H * 0.25f), FVector(35.0f, HB(0.0f) * 0.95f, 4.0f));
 
 			if (P.bFlybridge)
 			{
@@ -931,26 +944,26 @@ namespace
 				const float FMid = (F0 + F1) * 0.5f;
 				const float RoofZ = SheerZ(D0) + HouseH;
 				const float FHX = (F1 - F0) * L * 0.5f, FHY = GunwaleY(FMid) * 0.8f;
-				Frustum(Superstructure, FVector(X(FMid), 0.0f, RoofZ), FHX, FHY, FHX, FHY, 40.0f, 0.0f);
+				Frustum(SecSuperstructure, FVector(X(FMid), 0.0f, RoofZ), FHX, FHY, FHX, FHY, 40.0f, 0.0f);
 				// flybridge helm, seats, windscreen, rail
 				Helm(FVector(X(F1) - 40.0f, 0.0f, RoofZ + 40.0f), 35.0f, 75.0f);
 				Seat(FVector(X(F1) - 95.0f, -FHY * 0.4f, RoofZ + 40.0f), 24.0f, FHY * 0.45f, 45.0f, true);
 				Seat(FVector(X(F1) - 95.0f, FHY * 0.4f, RoofZ + 40.0f), 24.0f, FHY * 0.35f, 45.0f, true);
 				Seat(FVector(X(F0) + 40.0f, 0.0f, RoofZ + 40.0f), 22.0f, FHY * 0.85f, 42.0f, true);
-				Box(Glass, FVector(X(F1) - 5.0f, 0.0f, RoofZ + 40.0f + 28.0f), FVector(1.2f, FHY * 0.9f, 22.0f), FRotator(35.0f, 0.0f, 0.0f));
+				Box(SecGlass, FVector(X(F1) - 5.0f, 0.0f, RoofZ + 40.0f + 28.0f), FVector(1.2f, FHY * 0.9f, 22.0f), FRotator(35.0f, 0.0f, 0.0f));
 				for (const float Side : {1.0f, -1.0f})
 				{
-					Cylinder(Metal, FVector(X(F0), Side * FHY, RoofZ + 95.0f), FVector(X(F1) - 20.0f, Side * FHY, RoofZ + 95.0f), 1.5f, 6, true);
+					Cylinder(SecMetal, FVector(X(F0), Side * FHY, RoofZ + 95.0f), FVector(X(F1) - 20.0f, Side * FHY, RoofZ + 95.0f), 1.5f, 6, true);
 					for (int32 k = 0; k < 4; ++k)
 					{
 						const float Xp = FMath::Lerp(X(F0), X(F1) - 20.0f, k / 3.0f);
-						Cylinder(Metal, FVector(Xp, Side * FHY, RoofZ + 40.0f), FVector(Xp, Side * FHY, RoofZ + 95.0f), 1.2f, 6, true);
+						Cylinder(SecMetal, FVector(Xp, Side * FHY, RoofZ + 40.0f), FVector(Xp, Side * FHY, RoofZ + 95.0f), 1.2f, 6, true);
 					}
 				}
 				// radar arch and dome
 				const FVector Arch(X(F0) + 20.0f, 0.0f, RoofZ + 40.0f);
-				Frustum(Superstructure, Arch, 12.0f, FHY * 0.9f, 8.0f, FHY * 0.6f, 120.0f, -15.0f);
-				Cylinder(Superstructure, Arch + FVector(-15.0f, 0.0f, 120.0f), Arch + FVector(-15.0f, 0.0f, 145.0f), 30.0f, 16, true);
+				Frustum(SecSuperstructure, Arch, 12.0f, FHY * 0.9f, 8.0f, FHY * 0.6f, 120.0f, -15.0f);
+				Cylinder(SecSuperstructure, Arch + FVector(-15.0f, 0.0f, 120.0f), Arch + FVector(-15.0f, 0.0f, 145.0f), 30.0f, 16, true);
 			}
 			Cleats();
 		}
@@ -967,11 +980,11 @@ namespace
 					const FHullProfile Bp = Profile(StationT(i + 1));
 					const FVector Pa(A.Sheer.X - (i == 0 ? R * 1.5f : 0.0f), Side * (A.HalfBeam + R * 0.3f), A.SheerZ - R * 0.2f);
 					const FVector Pb(Bp.Sheer.X, Side * (Bp.HalfBeam + R * 0.3f), Bp.SheerZ - R * 0.2f);
-					Cylinder(Tubes, Pa, Pb, R, 14, i == 0);
+					Cylinder(SecTubes, Pa, Pb, R, 14, i == 0);
 					// rubbing strake
 					if (i % 2 == 0)
 					{
-						Cylinder(Accent, Pa + FVector(0.0f, Side * R * 0.9f, -R * 0.3f), Pb + FVector(0.0f, Side * R * 0.9f, -R * 0.3f), R * 0.15f, 6, false);
+						Cylinder(SecAccent, Pa + FVector(0.0f, Side * R * 0.9f, -R * 0.3f), Pb + FVector(0.0f, Side * R * 0.9f, -R * 0.3f), R * 0.15f, 6, false);
 					}
 				}
 			}
@@ -982,36 +995,36 @@ namespace
 				{
 					const FHullProfile A = Profile(StationT(i));
 					const FHullProfile Bp = Profile(StationT(i + 4));
-					Cylinder(Metal, FVector(A.Sheer.X, Side * (A.HalfBeam + R * 0.3f), A.SheerZ + R * 0.85f), FVector(Bp.Sheer.X, Side * (Bp.HalfBeam + R * 0.3f), Bp.SheerZ + R * 0.85f), 0.8f, 4, false);
+					Cylinder(SecMetal, FVector(A.Sheer.X, Side * (A.HalfBeam + R * 0.3f), A.SheerZ + R * 0.85f), FVector(Bp.Sheer.X, Side * (Bp.HalfBeam + R * 0.3f), Bp.SheerZ + R * 0.85f), 0.8f, 4, false);
 				}
 			}
 			const float Tc = HelmT();
 			const float Floor = Sole(Tc);
 			const float HX = L * 0.06f, HY = GunwaleY(Tc) * 0.4f;
 			const float ConsoleH = SheerZ(Tc) - Floor + 45.0f;
-			Frustum(Superstructure, FVector(X(Tc), 0.0f, Floor), HX, HY, HX * 0.8f, HY * 0.9f, ConsoleH, -HX * 0.15f);
+			Frustum(SecSuperstructure, FVector(X(Tc), 0.0f, Floor), HX, HY, HX * 0.8f, HY * 0.9f, ConsoleH, -HX * 0.15f);
 			SteeringWheel(FVector(X(Tc) - HX - 2.0f, 0.0f, Floor + ConsoleH - 25.0f));
-			Box(Glass, FVector(X(Tc), 0.0f, Floor + ConsoleH + 14.0f), FVector(1.2f, HY, 15.0f), FRotator(40.0f, 0.0f, 0.0f));
+			Box(SecGlass, FVector(X(Tc), 0.0f, Floor + ConsoleH + 14.0f), FVector(1.2f, HY, 15.0f), FRotator(40.0f, 0.0f, 0.0f));
 			// jockey seat (straddle) and bow cushion
 			Seat(FVector(X(Tc) - HX * 2.6f, 0.0f, Floor), HX * 0.9f, 18.0f, 62.0f, true, 0.0f, 1);
 			const float Tb = 0.75f;
-			Box(Upholstery, FVector(X(Tb), 0.0f, Sole(Tb) + 25.0f), FVector(L * 0.06f, GunwaleY(Tb) * 0.7f, 25.0f));
+			Box(SecUpholstery, FVector(X(Tb), 0.0f, Sole(Tb) + 25.0f), FVector(L * 0.06f, GunwaleY(Tb) * 0.7f, 25.0f));
 			// A-frame / radar arch at the stern
 			const float Ta = 0.06f;
 			for (const float Side : {1.0f, -1.0f})
 			{
-				Cylinder(Metal, FVector(X(Ta), Side * GunwaleY(Ta) * 0.8f, Sole(Ta)), FVector(X(Ta) - 10.0f, Side * GunwaleY(Ta) * 0.6f, Sole(Ta) + 190.0f), 3.0f, 8, true);
+				Cylinder(SecMetal, FVector(X(Ta), Side * GunwaleY(Ta) * 0.8f, Sole(Ta)), FVector(X(Ta) - 10.0f, Side * GunwaleY(Ta) * 0.6f, Sole(Ta) + 190.0f), 3.0f, 8, true);
 			}
-			Cylinder(Metal, FVector(X(Ta) - 10.0f, -GunwaleY(Ta) * 0.6f, Sole(Ta) + 190.0f), FVector(X(Ta) - 10.0f, GunwaleY(Ta) * 0.6f, Sole(Ta) + 190.0f), 3.0f, 8, true);
+			Cylinder(SecMetal, FVector(X(Ta) - 10.0f, -GunwaleY(Ta) * 0.6f, Sole(Ta) + 190.0f), FVector(X(Ta) - 10.0f, GunwaleY(Ta) * 0.6f, Sole(Ta) + 190.0f), 3.0f, 8, true);
 			// navigation light pole
-			Cylinder(Metal, FVector(X(Ta) - 10.0f, 0.0f, Sole(Ta) + 190.0f), FVector(X(Ta) - 10.0f, 0.0f, Sole(Ta) + 240.0f), 1.0f, 6, true);
+			Cylinder(SecMetal, FVector(X(Ta) - 10.0f, 0.0f, Sole(Ta) + 190.0f), FVector(X(Ta) - 10.0f, 0.0f, Sole(Ta) + 240.0f), 1.0f, 6, true);
 		}
 
 		// ------------------------------------------------------------ drives
 
 		void Propeller(const FVector& Hub, float Radius, int32 Blades, float TwistSign)
 		{
-			Cylinder(Metal, Hub + FVector(6.0f, 0.0f, 0.0f), Hub - FVector(8.0f, 0.0f, 0.0f), Radius * 0.2f, 10, true);
+			Cylinder(SecMetal, Hub + FVector(6.0f, 0.0f, 0.0f), Hub - FVector(8.0f, 0.0f, 0.0f), Radius * 0.2f, 10, true);
 			// blade angle from pitch: tan(angle) = pitch / (pi * 0.7 D)
 			const float PitchCm = P.PropPitchIn * 2.54f;
 			const float BladeAngle = FMath::RadiansToDegrees(FMath::Atan(PitchCm / (PI * 0.7f * 2.0f * Radius))) * TwistSign;
@@ -1028,11 +1041,11 @@ namespace
 					const FVector Chord = Twist.RotateVector(FVector(Local.X, Local.Y, 0.0f)) + FVector(0.0f, 0.0f, Local.Z);
 					Cs[c] = Hub + Roll.RotateVector(Chord);
 				}
-				Hexa(Metal, Cs);
+				Hexa(SecMetal, Cs);
 			}
 		}
 
-		/** Visible decals on a cowling side. Bottom/top half widths describe the cowling's taper. */
+		/** Visible decals on a cowling side. SecBottom/top half widths describe the cowling's taper. */
 		void Stickers(const FVector& Base, float HalfX, float BotHY, float TopHY, float Height)
 		{
 			auto SideBox = [&](float F, float HX, float HZ, float XOff)
@@ -1040,7 +1053,7 @@ namespace
 				const float Y = FMath::Lerp(BotHY, TopHY, F) + 0.6f;
 				for (const float Side : {1.0f, -1.0f})
 				{
-					Box(Sticker, Base + FVector(XOff, Side * Y, Height * F), FVector(HX, 0.7f, HZ));
+					Box(SecSticker, Base + FVector(XOff, Side * Y, Height * F), FVector(HX, 0.7f, HZ));
 				}
 			};
 			switch (P.StickerStyle)
@@ -1064,8 +1077,8 @@ namespace
 			const float KeelT = KeelZ(0.0f);
 			const float Lift = P.JackPlateCm;
 			const float Setback = 12.0f + P.JackPlateCm * 0.8f;
-			// Engine bracket / jack plate across the transom
-			Box(Metal, FVector(Xt - Setback * 0.5f, 0.0f, TopZ - 25.0f), FVector(Setback * 0.5f, (N - 1) * Spacing * 0.5f + 16.0f, 18.0f + Lift * 0.3f));
+			// SecEngine bracket / jack plate across the transom
+			Box(SecMetal, FVector(Xt - Setback * 0.5f, 0.0f, TopZ - 25.0f), FVector(Setback * 0.5f, (N - 1) * Spacing * 0.5f + 16.0f, 18.0f + Lift * 0.3f));
 			for (int32 e = 0; e < N; ++e)
 			{
 				const float Y = (e - (N - 1) * 0.5f) * Spacing;
@@ -1079,27 +1092,27 @@ namespace
 				default: break;
 				}
 				// lower cowl (chaps), upper cowling and cap
-				Box(Engine, O + FVector(0.0f, 0.0f, -6.0f * S0), FVector(BotHX * 0.88f, BotHY * 0.9f, 12.0f * S0));
-				Frustum(Engine, O + FVector(0.0f, 0.0f, 4.0f * S0), BotHX, BotHY, TopHX, TopHY, Ht, Shift);
+				Box(SecEngine, O + FVector(0.0f, 0.0f, -6.0f * S0), FVector(BotHX * 0.88f, BotHY * 0.9f, 12.0f * S0));
+				Frustum(SecEngine, O + FVector(0.0f, 0.0f, 4.0f * S0), BotHX, BotHY, TopHX, TopHY, Ht, Shift);
 				if (P.CowlingStyle == 2 || P.CowlingStyle == 3)
 				{
 					// air intake scoop
-					Box(Glass, O + FVector(Shift - TopHX * 0.5f, 0.0f, 4.0f * S0 + Ht * 0.92f), FVector(TopHX * 0.35f, TopHY * 0.7f, 2.0f * S0));
+					Box(SecGlass, O + FVector(Shift - TopHX * 0.5f, 0.0f, 4.0f * S0 + Ht * 0.92f), FVector(TopHX * 0.35f, TopHY * 0.7f, 2.0f * S0));
 				}
 				Stickers(O + FVector(0.0f, 0.0f, 4.0f * S0), BotHX, BotHY, TopHY, Ht);
 				// midsection down to the anti-ventilation plate
 				const float LowerBottom = KeelT - 22.0f + Lift; // shaft length fixed: lifting the engine lifts the prop
 				const float PlateZ = LowerBottom + 30.0f * S0;
 				const float MidTop = O.Z - 18.0f * S0;
-				Box(Engine, FVector(O.X + 6.0f * S0, Y, (MidTop + PlateZ) * 0.5f), FVector(14.0f * S0, 10.0f * S0, (MidTop - PlateZ) * 0.5f));
-				Box(Engine, FVector(O.X - 2.0f * S0, Y, PlateZ), FVector(26.0f * S0, 15.0f * S0, 1.2f));
+				Box(SecEngine, FVector(O.X + 6.0f * S0, Y, (MidTop + PlateZ) * 0.5f), FVector(14.0f * S0, 10.0f * S0, (MidTop - PlateZ) * 0.5f));
+				Box(SecEngine, FVector(O.X - 2.0f * S0, Y, PlateZ), FVector(26.0f * S0, 15.0f * S0, 1.2f));
 				// gearcase torpedo and skeg
 				const float PropZ = PlateZ - 14.0f * S0;
-				Cylinder(Engine, FVector(O.X + 18.0f * S0, Y, PropZ), FVector(O.X - 12.0f * S0, Y, PropZ), 7.0f * S0, 12, true);
-				Box(Engine, FVector(O.X + 6.0f * S0, Y, (PlateZ + PropZ) * 0.5f), FVector(10.0f * S0, 5.0f * S0, (PlateZ - PropZ) * 0.5f));
-				Box(Engine, FVector(O.X - 4.0f * S0, Y, PropZ - 14.0f * S0), FVector(9.0f * S0, 1.5f, 8.0f * S0));
+				Cylinder(SecEngine, FVector(O.X + 18.0f * S0, Y, PropZ), FVector(O.X - 12.0f * S0, Y, PropZ), 7.0f * S0, 12, true);
+				Box(SecEngine, FVector(O.X + 6.0f * S0, Y, (PlateZ + PropZ) * 0.5f), FVector(10.0f * S0, 5.0f * S0, (PlateZ - PropZ) * 0.5f));
+				Box(SecEngine, FVector(O.X - 4.0f * S0, Y, PropZ - 14.0f * S0), FVector(9.0f * S0, 1.5f, 8.0f * S0));
 				// power steering cylinder / tilt tube
-				Cylinder(Metal, FVector(Xt - Setback, Y - 15.0f * S0, TopZ - 8.0f + Lift), FVector(Xt - Setback, Y + 15.0f * S0, TopZ - 8.0f + Lift), 2.5f, 8, true);
+				Cylinder(SecMetal, FVector(Xt - Setback, Y - 15.0f * S0, TopZ - 8.0f + Lift), FVector(Xt - Setback, Y + 15.0f * S0, TopZ - 8.0f + Lift), 2.5f, 8, true);
 				const float Rp = P.PropDiameterCm * 0.5f;
 				const float Twist = (N > 1 && e < N / 2) ? -1.0f : 1.0f; // counter-rotation on port engines
 				Propeller(FVector(O.X - 18.0f * S0, Y, PropZ), Rp, P.PropBlades, Twist);
@@ -1114,7 +1127,7 @@ namespace
 		{
 			const float T0 = 0.0f, T1 = FMath::Max(P.CockpitStart + 0.06f, 0.08f);
 			const float Mid = (T0 + T1) * 0.5f;
-			Box(Upholstery, FVector(X(Mid), 0.0f, SheerZ(Mid) + 5.0f), FVector((T1 - T0) * L * 0.45f, GunwaleY(Mid) * 0.85f, 5.0f));
+			Box(SecUpholstery, FVector(X(Mid), 0.0f, SheerZ(Mid) + 5.0f), FVector((T1 - T0) * L * 0.45f, GunwaleY(Mid) * 0.85f, 5.0f));
 		}
 
 		void BuildSterndrives()
@@ -1127,14 +1140,14 @@ namespace
 			{
 				const float Y = N == 1 ? 0.0f : (e == 0 ? -1.0f : 1.0f) * B * 0.2f;
 				// gimbal housing and upper gear housing (brand colour with decals)
-				Box(Engine, FVector(Xt - 12.0f, Y, GimbalZ), FVector(12.0f, 18.0f, 14.0f));
+				Box(SecEngine, FVector(Xt - 12.0f, Y, GimbalZ), FVector(12.0f, 18.0f, 14.0f));
 				const FVector UpperBase(Xt - 26.0f, Y, (GimbalZ + LegBottom) * 0.5f + 5.0f);
-				Frustum(Engine, FVector(Xt - 30.0f, Y, LegBottom + 18.0f), 14.0f, 7.0f, 18.0f, 11.0f, GimbalZ - LegBottom - 4.0f, 4.0f);
+				Frustum(SecEngine, FVector(Xt - 30.0f, Y, LegBottom + 18.0f), 14.0f, 7.0f, 18.0f, 11.0f, GimbalZ - LegBottom - 4.0f, 4.0f);
 				Stickers(FVector(Xt - 30.0f, Y, LegBottom + 18.0f), 14.0f, 7.0f, 11.0f, GimbalZ - LegBottom - 4.0f);
 				// anti-ventilation plate, torpedo, skeg
-				Box(Engine, FVector(Xt - 32.0f, Y, LegBottom + 18.0f), FVector(22.0f, 14.0f, 1.2f));
-				Cylinder(Engine, FVector(Xt - 12.0f, Y, LegBottom + 4.0f), FVector(Xt - 48.0f, Y, LegBottom + 4.0f), 7.5f, 12, true);
-				Box(Engine, FVector(Xt - 30.0f, Y, LegBottom - 10.0f), FVector(9.0f, 1.5f, 9.0f));
+				Box(SecEngine, FVector(Xt - 32.0f, Y, LegBottom + 18.0f), FVector(22.0f, 14.0f, 1.2f));
+				Cylinder(SecEngine, FVector(Xt - 12.0f, Y, LegBottom + 4.0f), FVector(Xt - 48.0f, Y, LegBottom + 4.0f), 7.5f, 12, true);
+				Box(SecEngine, FVector(Xt - 30.0f, Y, LegBottom - 10.0f), FVector(9.0f, 1.5f, 9.0f));
 				const float Rp = P.PropDiameterCm * 0.5f;
 				Propeller(FVector(Xt - 54.0f, Y, LegBottom + 4.0f), Rp, P.PropBlades, e == 0 && N > 1 ? -1.0f : 1.0f);
 				if (P.bDuoProp)
@@ -1155,20 +1168,20 @@ namespace
 				const float Ts = 0.32f, Te = 0.06f;
 				const FVector ShaftStart(X(Ts), Y, KeelZ(Ts) + H * 0.12f);
 				const FVector ShaftEnd(X(Te), Y, KeelZ(Te) - 22.0f);
-				Cylinder(Metal, ShaftStart, ShaftEnd, 3.0f, 8, true);
+				Cylinder(SecMetal, ShaftStart, ShaftEnd, 3.0f, 8, true);
 				// P-bracket strut
-				Box(Metal, FVector(X(Te + 0.03f), Y, (KeelZ(Te + 0.03f) + ShaftEnd.Z) * 0.5f + 4.0f), FVector(4.0f, 1.5f, 14.0f), FRotator(-20.0f, 0.0f, 0.0f));
+				Box(SecMetal, FVector(X(Te + 0.03f), Y, (KeelZ(Te + 0.03f) + ShaftEnd.Z) * 0.5f + 4.0f), FVector(4.0f, 1.5f, 14.0f), FRotator(-20.0f, 0.0f, 0.0f));
 				const float Rp = P.PropDiameterCm * 0.5f;
 				Propeller(ShaftEnd - FVector(6.0f, 0.0f, 0.0f), Rp, P.PropBlades, e == 0 && N > 1 ? -1.0f : 1.0f);
 				// rudder
-				Box(Metal, FVector(X(Te) - 35.0f, Y, ShaftEnd.Z - 4.0f), FVector(14.0f, 1.5f, 24.0f));
-				Cylinder(Metal, FVector(X(Te) - 35.0f, Y, ShaftEnd.Z + 20.0f), FVector(X(Te) - 35.0f, Y, KeelZ(Te) + 10.0f), 2.0f, 6, true);
+				Box(SecMetal, FVector(X(Te) - 35.0f, Y, ShaftEnd.Z - 4.0f), FVector(14.0f, 1.5f, 24.0f));
+				Cylinder(SecMetal, FVector(X(Te) - 35.0f, Y, ShaftEnd.Z + 20.0f), FVector(X(Te) - 35.0f, Y, KeelZ(Te) + 10.0f), 2.0f, 6, true);
 			}
 			// underwater exhaust outlets on the transom
 			for (int32 e = 0; e < N; ++e)
 			{
 				const float Y = N == 1 ? 0.0f : (e == 0 ? -1.0f : 1.0f) * B * 0.22f;
-				Cylinder(Metal, FVector(X(0.0f), Y, KeelZ(0.0f) + H * 0.3f), FVector(X(0.0f) - 4.0f, Y, KeelZ(0.0f) + H * 0.3f), 7.0f, 12, true);
+				Cylinder(SecMetal, FVector(X(0.0f), Y, KeelZ(0.0f) + H * 0.3f), FVector(X(0.0f) - 4.0f, Y, KeelZ(0.0f) + H * 0.3f), 7.0f, 12, true);
 			}
 			EngineHatch();
 		}
@@ -1177,11 +1190,11 @@ namespace
 		{
 			const float Z = KeelZ(0.0f) + 16.0f;
 			const float Xt = X(0.0f);
-			Cylinder(Metal, FVector(Xt + 5.0f, 0.0f, Z), FVector(Xt - 30.0f, 0.0f, Z), 16.0f, 16, true);
-			Cylinder(Metal, FVector(Xt - 30.0f, 0.0f, Z), FVector(Xt - 48.0f, 0.0f, Z), 11.0f, 16, true); // steering nozzle
-			Box(Metal, FVector(Xt - 50.0f, 0.0f, Z - 12.0f), FVector(4.0f, 14.0f, 12.0f));               // reverse bucket
+			Cylinder(SecMetal, FVector(Xt + 5.0f, 0.0f, Z), FVector(Xt - 30.0f, 0.0f, Z), 16.0f, 16, true);
+			Cylinder(SecMetal, FVector(Xt - 30.0f, 0.0f, Z), FVector(Xt - 48.0f, 0.0f, Z), 11.0f, 16, true); // steering nozzle
+			Box(SecMetal, FVector(Xt - 50.0f, 0.0f, Z - 12.0f), FVector(4.0f, 14.0f, 12.0f));               // reverse bucket
 			// intake grate under the hull
-			Box(Metal, FVector(X(0.12f), 0.0f, KeelZ(0.12f) + 1.0f), FVector(L * 0.05f, 15.0f, 1.0f));
+			Box(SecMetal, FVector(X(0.12f), 0.0f, KeelZ(0.12f) + 1.0f), FVector(L * 0.05f, 15.0f, 1.0f));
 			EngineHatch();
 		}
 

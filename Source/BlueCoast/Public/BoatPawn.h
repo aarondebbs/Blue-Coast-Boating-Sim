@@ -485,6 +485,32 @@ private:
 	bool bShowCaptain = true;
 	void BuildCaptain();
 	void UpdateCaptain(float Dt);
+	// working helm: gauge needles, steering wheel and throttle levers (sockets from the boat model)
+	struct FHelmNeedle
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Mesh;
+		FName Kind;
+		FVector Centre, N, U;
+		float Length = 4.0f;
+		float Value = 0.0f; // 0..1 of the sweep, smoothed
+	};
+	TArray<FHelmNeedle> HelmNeedles;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> HelmWheel;
+	FVector HelmWheelN = FVector::ZeroVector, HelmWheelU = FVector::ZeroVector;
+	struct FHelmLever
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Shaft;
+		TWeakObjectPtr<UStaticMeshComponent> Knob;
+		FVector Pivot, Dir;
+		float Length = 20.0f;
+	};
+	TArray<FHelmLever> HelmLevers;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> HelmParts;
+	TWeakObjectPtr<UStaticMesh> HelmBuiltFor;
+	float EngineTempC = 20.0f;
+	float FuelLevel = 0.85f;
+	void BuildHelmDetail();
+	void UpdateHelmDetail(float Dt);
 	// controller rumble
 	bool bRumble = true;
 	float RumbleStrength = 1.0f;

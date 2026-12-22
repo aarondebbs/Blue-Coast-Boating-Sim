@@ -881,6 +881,10 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 	World->AddSlot().AutoHeight()[FRow(LOCTEXT("TownDens", "Town and tree density"), &FBlueCoastPlayerOptions::TownDensity, 10.0f, 100.0f, 10.0f, LOCTEXT("pctT", "%"), 100.0f)];
 	World->AddSlot().AutoHeight()[FRow(LOCTEXT("TownDist", "Building draw distance"), &FBlueCoastPlayerOptions::TownDrawDistanceKm, 1.0f, 30.0f, 1.0f, LOCTEXT("km", "km"))];
 	World->AddSlot().AutoHeight()[Note(LOCTEXT("TownNote", "Density applies the next time the map loads. Lower it if the frame rate drops near Valletta and Sliema."))];
+	World->AddSlot().AutoHeight()[Section(LOCTEXT("BoatS", "BOAT DETAIL"))];
+	World->AddSlot().AutoHeight()[ListRow(LOCTEXT("BoatDetail", "Helm detail"), &FBlueCoastPlayerOptions::BoatDetail,
+		{ LOCTEXT("BD0", "Low (static dash)"), LOCTEXT("BD1", "High (working helm on your boat)"), LOCTEXT("BD2", "Ultra (working helms on every boat)") })];
+	World->AddSlot().AutoHeight()[Note(LOCTEXT("BoatDetailNote", "Working helm: live speed, rev, trim, temperature, fuel and voltage gauges, a turning wheel and moving throttle levers. Hull and engine detail is streamed by Nanite and needs no setting."))];
 	World->AddSlot().AutoHeight()[BRow(LOCTEXT("Captain", "Show the captain at the helm"), &FBlueCoastPlayerOptions::bShowCaptain)];
 
 	// ---- Audio

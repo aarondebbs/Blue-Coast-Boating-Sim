@@ -1053,8 +1053,8 @@ void ABlueCoastTerrain::BuildCoastDetail()
 	//  - mooring buoys in bays and at raft-up spots, dive buoys over wrecks, start/finish buoys at speed runs,
 	//  - lighthouse towers, and umbrellas / sun loungers on the beaches.
 	UMaterialInterface* Yellow = SurfaceMaterial(FLinearColor(0.95f, 0.75f, 0.02f));
-	UMaterialInterface* Red = SurfaceMaterial(FLinearColor(0.75f, 0.04f, 0.03f));
-	UMaterialInterface* Green = SurfaceMaterial(FLinearColor(0.02f, 0.45f, 0.12f));
+	UMaterialInterface* BuoyRed = SurfaceMaterial(FLinearColor(0.75f, 0.04f, 0.03f));
+	UMaterialInterface* BuoyGreen = SurfaceMaterial(FLinearColor(0.02f, 0.45f, 0.12f));
 	UMaterialInterface* White = SurfaceMaterial(FLinearColor(0.9f, 0.9f, 0.88f));
 	UMaterialInterface* Orange = SurfaceMaterial(FLinearColor(0.95f, 0.35f, 0.02f));
 	UMaterialInterface* Steel = SurfaceMaterial(FLinearColor(0.3f, 0.3f, 0.32f));
@@ -1141,7 +1141,7 @@ void ABlueCoastTerrain::BuildCoastDetail()
 				float Z;
 				if (GetHeightAt(P.X, P.Y, Z) && Z < -100.0f)
 				{
-					UMaterialInterface* M = sd > 0 ? Red : Green;
+					UMaterialInterface* M = sd > 0 ? BuoyRed : BuoyGreen;
 					AddShape(CylinderMesh, FVector(P.X, P.Y, 120.0f), FVector(90.0f, 90.0f, 260.0f), FRotator::ZeroRotator, M, true);
 					AddShape(sd > 0 ? CubeMesh : ConeMesh, FVector(P.X, P.Y, 300.0f), FVector(70.0f), FRotator::ZeroRotator, M, false);
 					++Buoys;
@@ -1172,7 +1172,7 @@ void ABlueCoastTerrain::BuildCoastDetail()
 		}
 		if (L.Type == TEXT("wreck"))
 		{
-			Buoy(L.Location, Red, 70.0f, true);   // dive site buoy (red with a white band = dive flag colours)
+			Buoy(L.Location, BuoyRed, 70.0f, true);   // dive site buoy (red with a white band = dive flag colours)
 			AddShape(CylinderMesh, FVector(L.Location.X, L.Location.Y, 60.0f), FVector(72.0f, 72.0f, 18.0f), FRotator::ZeroRotator, White, false);
 		}
 		if (L.Type == TEXT("hotspot_speed"))
@@ -1190,7 +1190,7 @@ void ABlueCoastTerrain::BuildCoastDetail()
 			Z = FMath::Max(Z, 0.0f);
 			AddShape(CylinderMesh, FVector(L.Location.X, L.Location.Y, Z + 900.0f), FVector(320.0f, 320.0f, 1800.0f), FRotator::ZeroRotator, White, true);
 			AddShape(CylinderMesh, FVector(L.Location.X, L.Location.Y, Z + 1900.0f), FVector(260.0f, 260.0f, 250.0f), FRotator::ZeroRotator, Steel, false);
-			AddShape(ConeMesh, FVector(L.Location.X, L.Location.Y, Z + 2130.0f), FVector(300.0f, 300.0f, 220.0f), FRotator::ZeroRotator, Red, false);
+			AddShape(ConeMesh, FVector(L.Location.X, L.Location.Y, Z + 2130.0f), FVector(300.0f, 300.0f, 220.0f), FRotator::ZeroRotator, BuoyRed, false);
 			++Props;
 		}
 	}

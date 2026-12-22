@@ -147,12 +147,9 @@ def helm(spec, t, y, mats, style="sport3", dash_w=0.6, dash_h=0.75, seat_style="
     dash = parts.rounded_box(name + "Dash", (0.5, dash_w, dash_h), dash_mat or mats["white"], 0.12, 6, (x, y, floor + dash_h / 2))
     face = parts.rounded_box(name + "Face", (0.03, dash_w * 0.85, 0.26), mats["dash"], 0.01, 2, (x - 0.26, y, floor + dash_h - 0.16))
     face.rotation_euler = (0, math.radians(-20), 0)
-    for gy in (-0.16, 0.0, 0.16):
-        if abs(gy) > dash_w * 0.4:
-            continue
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.045, depth=0.02, vertices=32, location=(x - 0.27, y + gy, floor + dash_h - 0.12),
-                                            rotation=(0, math.radians(70), 0))
-        bpy.context.active_object.data.materials.append(mats["stainless"])
+    if not parts.GAUGE_MARKS:      # the first helm built is the one the game animates
+        parts.gauge_row(name + "Gauge", x - 0.26 - 0.94 * 0.019 + 0.342 * 0.07, y, floor + dash_h - 0.16 + 0.342 * 0.019 + 0.94 * 0.07, 20, dash_w * 0.8, 0.05, mats,
+                        count=4 if dash_w >= 0.55 else (3 if dash_w >= 0.4 else 2))
     wh = parts.steering_wheel("Wheel", style, mats)
     wh.location = (x - 0.36, y, floor + dash_h - 0.2)
     wh.rotation_euler = (0, math.radians(-62), 0)
@@ -450,10 +447,7 @@ def offshore(L, B, H, mats, variant=None, **kw):
     parts.rounded_box("Dash", (0.5, hw * 1.85, 0.8), mats["carbon"], 0.1, 6, (xd, 0, floor + 0.4))
     pod = parts.rounded_box("GaugePod", (0.06, hw * 1.6, 0.3), mats["dash"], 0.03, 3, (xd - 0.27, 0, floor + 0.66))
     pod.rotation_euler = (0, math.radians(-25), 0)
-    for k in range(6):
-        gy = (k - 2.5) * hw * 1.4 / 6
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.04, depth=0.02, vertices=32, location=(xd - 0.3, gy, floor + 0.7), rotation=(0, math.radians(65), 0))
-        bpy.context.active_object.data.materials.append(mats["stainless"])
+    parts.gauge_row("PodGauge", xd - 0.305, 0.0, floor + 0.68, 25, hw * 1.4, 0.045, mats, count=6)
     for side in (1, -1):
         sc = parts.rounded_box("Screen", (0.02, 0.32, 0.2), tint, 0.01, 2, (xd - 0.29, side * hw * 0.55, floor + 0.54))
         sc.rotation_euler = (0, math.radians(-25), 0)
@@ -520,10 +514,7 @@ def center_console(L, B, H, mats, variant=None, **kw):
     # sloped dash panel on the aft face of the console
     dash = parts.rounded_box("ConsoleDash", (0.05, cw * 0.86, 0.42), mats["dash"], 0.015, 3, (xc - cl / 2 - 0.02, 0, floor + ch - 0.24))
     dash.rotation_euler = (0, math.radians(-18), 0)
-    for k, gy in enumerate((-0.3, -0.1, 0.1, 0.3)):
-        if abs(gy) < cw * 0.42:
-            bpy.ops.mesh.primitive_cylinder_add(radius=0.05, depth=0.02, vertices=32, location=(xc - cl / 2 - 0.06, gy * cw / 1.1, floor + ch - 0.13), rotation=(0, math.radians(72), 0))
-            bpy.context.active_object.data.materials.append(mats["stainless"])
+    parts.gauge_row("ConsoleGauge", xc - cl / 2 - 0.05, 0.0, floor + ch - 0.13, 18, cw * 0.75, 0.05, mats, count=4)
     for side in (1, -1):    # two chart-plotter screens
         sc = parts.rounded_box("Plotter", (0.03, cw * 0.36, 0.24), tint, 0.01, 2, (xc - cl / 2 - 0.05, side * cw * 0.22, floor + ch - 0.33))
         sc.rotation_euler = (0, math.radians(-18), 0)

@@ -115,6 +115,7 @@ def seat(name, width, depth, height, mats, style="bucket", back=True):
 def steering_wheel(name, style, mats):
     """Styles: stainless5, sport3, classic_wood, racing. Built facing +Z (wheel plane XY), hub at origin."""
     root = _link(bpy.data.objects.new(name, None))
+    root["wheel_style"] = style     # the game exports the wheel separately and turns it with the steering
     cfg = {
         "stainless5": (0.19, 0.012, 5, mats["stainless"], mats["stainless"]),
         "sport3": (0.175, 0.02, 3, mats["grip"], mats["stainless"]),
@@ -193,3 +194,111 @@ def cleat(name, mat):
     b.width = 0.01
     b.segments = 3
     return ob
+
+
+GAUGE_KINDS = ("SPEED", "RPM", "TRIM", "TEMP", "FUEL", "VOLT")
+
+
+def gauge(name, centre, tilt_deg, radius, kind, mats):
+    """Analogue gauge on a dash face tilted back by tilt_deg: stainless bezel, black dial, white tick marks and
+    numerals band, red zone, domed glass. The needle is a separate part the game moves (SOCKET_Gauge_* marks the
+    pivot, _N the face normal, _U the dial's 12 o'clock)."""
+    a = math.radians(tilt_deg)
+    n = Vector((-math.cos(a), 0.0, math.sin(a)))     # out of the dash, toward the driver
+    u = Vector((math.sin(a), 0.0, math.cos(a)))      # dial 12 o'clock
+    r_ = u.cross(n)                                  # dial 3 o'clock (driver's right)
+    c = Vector(centre)
+    rot = Matrix((r_, u, n)).transposed().to_quaternion().to_euler()
+    blk = mats.get("gauge_face") or _plain("M_GaugeFace", (0.008, 0.008, 0.01), 0.4)
+    wht = mats.get("gauge_ink") or _plain("M_GaugeInk", (0.9, 0.9, 0.88), 0.5, emit=0.6)
+    red = mats.get("gauge_red") or _plain("M_GaugeRed", (0.8, 0.03, 0.02), 0.5, emit=0.6)
+    glass = mats.get("glass")
+    # bezel and dial
+    bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=radius * 0.1, major_segments=48, minor_segments=10, location=c + n * 0.004)
+    bz = bpy.context.active_object
+    bz.name = name + "_Bezel"
+    bz.rotation_euler = rot
+    bz.data.materials.append(mats["stainless"])
+    bpy.ops.object.shade_smooth()
+    bpy.ops.mesh.primitive_cylinder_add(radius=radius * 0.97, depth=0.014, vertices=48, location=c - n * 0.004)
+    face = bpy.context.active_object
+    face.name = name + "_Dial"
+    face.rotation_euler = rot
+    face.data.materials.append(blk)
+    # ticks over a 270 degree sweep: major every 3rd, red zone at the top end for RPM / TEMP, low end for FUEL / VOLT
+    nt = 31
+    for k in range(nt):
+        ang = math.radians(-135 + 270 * k / (nt - 1))
+        d = u * math.cos(ang) + r_ * math.sin(ang)
+        major = k % 5 == 0
+        ln = radius * (0.2 if major else 0.1)
+        zone = (kind in ("RPM", "TEMP") and k >= nt - 5) or (kind in ("FUEL", "VOLT") and k <= 3)
+        bpy.ops.mesh.primitive_cube_add(size=1, location=c + n * 0.0035 + d * (radius * 0.86 - ln / 2))
+        tk = bpy.context.active_object
+        tk.name = name + "_Tick"
+        tk.scale = (radius * (0.035 if major else 0.018), ln, 0.0012)
+        tk.rotation_euler = Matrix((d.cross(n), d, n)).transposed().to_quaternion().to_euler()
+        tk.data.materials.append(red if zone else wht)
+    # numeral band (raised bars stand in for the printed numbers) and the brand dot under the pivot
+    for k in range(0, nt, 5):
+        ang = math.radians(-135 + 270 * k / (nt - 1))
+        d = u * math.cos(ang) + r_ * math.sin(ang)
+        bpy.ops.mesh.primitive_cube_add(size=1, location=c + n * 0.0035 + d * radius * 0.55)
+        nb = bpy.context.active_object
+        nb.name = name + "_Num"
+        nb.scale = (radius * 0.12, radius * 0.07, 0.0008)
+        nb.rotation_euler = rot
+        nb.data.materials.append(wht)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=c + n * 0.0035 - u * radius * 0.45)
+    lab = bpy.context.active_object
+    lab.name = name + "_Label"
+    lab.scale = (radius * 0.5, radius * 0.08, 0.0008)
+    lab.rotation_euler = rot
+    lab.data.materials.append(wht)
+    # domed glass lens
+    if glass is not None:
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=radius * 2.0, segments=48, ring_count=24, location=c - n * radius * 1.76)
+        g = bpy.context.active_object
+        g.name = name + "_Glass"
+        g.scale = (1, 1, 1)
+        g.rotation_euler = rot
+        bpy.ops.object.mode_set(mode="EDIT")
+        bm = bmesh.from_edit_mesh(g.data)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < radius * 1.76], context="VERTS")
+        bmesh.update_edit_mesh(g.data)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        g.data.materials.append(glass)
+        bpy.ops.object.shade_smooth()
+    GAUGE_MARKS.append((kind, c + n * 0.006, n, u, radius))
+    return face
+
+
+GAUGE_MARKS = []
+
+
+def _plain(name, rgb, rough, emit=0.0):
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*rgb, 1)
+    b.inputs["Roughness"].default_value = rough
+    if emit:
+        b.inputs["Emission Color"].default_value = (*rgb, 1)
+        b.inputs["Emission Strength"].default_value = emit
+    return m
+
+
+def gauge_row(name, x, y_centre, z, tilt_deg, width, radius, mats, count=4):
+    """A row of gauges centred on the dash: speedo and tacho in the middle (larger), trim / temp / fuel / volts outside."""
+    order = {2: ["SPEED", "RPM"], 3: ["TRIM", "SPEED", "RPM"], 4: ["TRIM", "SPEED", "RPM", "TEMP"],
+             5: ["TRIM", "SPEED", "RPM", "TEMP", "FUEL"], 6: ["VOLT", "TRIM", "SPEED", "RPM", "TEMP", "FUEL"]}
+    count = max(2, min(count, 6))
+    kinds = order[count]
+    step = width / count
+    for k, kind in enumerate(kinds):
+        gy = y_centre + (k - (count - 1) / 2) * step
+        big = kind in ("SPEED", "RPM")
+        rr = min(radius * (1.0 if big else 0.75), step * 0.46)
+        gauge(f"{name}_{kind}", (x, gy, z + (0.0 if big else -radius * 0.25)), tilt_deg, rr, kind, mats)

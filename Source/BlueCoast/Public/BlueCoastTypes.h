@@ -122,6 +122,8 @@ struct FBlueCoastPlayerOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ResolutionY = 0;
 	// World detail
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TownDensity = 1.0f;
+	/** Boat detail: 0 low (static helm), 1 high (working helm on your boat), 2 ultra (working helms on every boat). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 BoatDetail = 2;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TownDrawDistanceKm = 8.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString LastJoinAddress = TEXT("127.0.0.1");
 };

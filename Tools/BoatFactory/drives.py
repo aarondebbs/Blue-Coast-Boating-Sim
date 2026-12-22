@@ -7,7 +7,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-from parts import _link, _obj, rounded_box
+from parts import _link, _obj, rounded_box, smooth_tube
 
 INCH = 0.0254
 
@@ -412,4 +412,62 @@ def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, sh
         ram.data.materials.append(brand_mats["stainless"])
         bpy.ops.object.shade_smooth()
         ram.parent = root
+    # rigging: corrugated rigging hose from the front of the cowl into the boat over the transom, carrying the
+    # control cables, battery cables, fuel line and engine harness; plus the hydraulic steering lines from the ram
+    from mathutils import Vector as _V
+    dark = brand_mats.get("dark", brand_mats["prop"])
+    front = cx + cl * 0.48
+    hose = [_V((front, 0.05 * s, 0.16 + ch * 0.22)), _V((front + 0.12, 0.07 * s, 0.24 + ch * 0.2)), _V((0.08, 0.08 * s, 0.38)), _V((0.34, 0.08 * s, 0.44))]
+    smooth_tube(name + "_RiggingHose", hose, 0.024 * s, dark).parent = root
+    # corrugations: thin rings along the hose
+    for k in range(1, 24):
+        u = k / 24
+        segf = u * (len(hose) - 1)
+        i0 = min(int(segf), len(hose) - 2)
+        f = segf - i0
+        pnt = hose[i0].lerp(hose[i0 + 1], f)
+        d = (hose[i0 + 1] - hose[i0]).normalized()
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.024 * s, minor_radius=0.0035 * s, major_segments=16, minor_segments=6, location=pnt)
+        ring = bpy.context.active_object
+        ring.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+        ring.data.materials.append(dark)
+        ring.parent = root
+    # rubber boot where the hose enters the cowl, and the grommet at the transom
+    for k, (pnt, rr) in enumerate(((hose[0], 0.04 * s), (hose[2], 0.036 * s))):
+        bpy.ops.mesh.primitive_cylinder_add(radius=rr, depth=0.05, vertices=20, location=pnt)
+        boot = bpy.context.active_object
+        boot.rotation_euler = (hose[min(k * 2 + 1, 3)] - pnt).normalized().to_track_quat("Z", "Y").to_euler()
+        boot.data.materials.append(dark)
+        bpy.ops.object.shade_smooth()
+        boot.parent = root
+    # loose wires bundled beside the hose (red battery positive, black negative, yellow trim, grey harness) with zip ties
+    for j, colname in enumerate(("wire_red", "wire_black", "wire_yellow", "wire_grey")):
+        m = brand_mats.get(colname) or _wire_mat(colname)
+        off = _V((0.0, -0.035 * s - 0.009 * j, -0.01))
+        smooth_tube(name + f"_Wire{j}", [p_ + off for p_ in hose[1:]], 0.0045, m).parent = root
+    for k in range(3):
+        pnt = hose[1].lerp(hose[3], 0.15 + 0.35 * k) + _V((0, -0.047 * s, -0.01))
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.022 * s, minor_radius=0.002, major_segments=12, minor_segments=4, location=pnt)
+        tie = bpy.context.active_object
+        tie.rotation_euler = (hose[3] - hose[1]).normalized().to_track_quat("Z", "Y").to_euler()
+        tie.data.materials.append(dark)
+        tie.parent = root
+    # hydraulic steering lines from the ram ends up over the transom
+    for side in (1, -1):
+        smooth_tube(name + f"_HydLine{side}", [_V((0.02, side * 0.11 * s, -0.12)), _V((0.1, side * 0.1 * s, 0.0)),
+                                               _V((0.12, side * 0.09 * s, 0.3)), _V((0.34, side * 0.06 * s, 0.42))],
+                    0.006, dark).parent = root
     return root
+
+
+def _wire_mat(colname):
+    """Glossy PVC wire insulation colours."""
+    if colname in bpy.data.materials:
+        return bpy.data.materials[colname]
+    rgb = {"wire_red": (0.6, 0.02, 0.02), "wire_black": (0.01, 0.01, 0.01), "wire_yellow": (0.7, 0.55, 0.02), "wire_grey": (0.3, 0.3, 0.3)}[colname]
+    m = bpy.data.materials.new(colname)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*rgb, 1)
+    b.inputs["Roughness"].default_value = 0.35
+    return m

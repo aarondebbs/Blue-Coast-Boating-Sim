@@ -25,6 +25,8 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
@@ -920,6 +922,7 @@ void ABoatPawn::Tick(float DeltaSeconds)
 			Steer = RepSteer;
 			UpdateProps(DeltaSeconds);
 			UpdateCaptain(DeltaSeconds);
+			UpdateHelmDetail(DeltaSeconds);
 		}
 		return;
 	}
@@ -968,6 +971,7 @@ void ABoatPawn::Tick(float DeltaSeconds)
 	ApplyWind();
 	UpdateCamera(DeltaSeconds);
 	UpdateCaptain(DeltaSeconds);
+	UpdateHelmDetail(DeltaSeconds);
 	UpdateRumble(DeltaSeconds);
 	UpdateWheelFF(DeltaSeconds);
 	UpdateAudio();
@@ -1877,6 +1881,242 @@ void ABoatPawn::BuildCaptain()
 	}
 }
 
+static TAutoConsoleVariable<int32> CVarBoatDetail(TEXT("bc.BoatDetail"), 2,
+	TEXT("Boat detail: 0 = low (static helm), 1 = high (working helm on your boat only), 2 = ultra (working helms on every boat)."));
+
+void ABoatPawn::BuildHelmDetail()
+{
+	// Removes any old parts, then builds the needles, wheel and levers from the model's helm sockets.
+	for (UStaticMeshComponent* C : HelmParts)
+	{
+		if (C)
+		{
+			C->DestroyComponent();
+		}
+	}
+	HelmParts.Reset();
+	HelmNeedles.Reset();
+	HelmLevers.Reset();
+	HelmWheel = nullptr;
+	UStaticMesh* HullMesh = Hull ? Hull->GetStaticMesh() : nullptr;
+	HelmBuiltFor = HullMesh;
+	if (!HullMesh)
+	{
+		return;
+	}
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastPBR.M_BlueCoastPBR"));
+	if (!Base)
+	{
+		Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	}
+	auto Mat = [this, Base](const FLinearColor& C, float Rough, float Metal) -> UMaterialInterface*
+	{
+		UMaterialInstanceDynamic* M = Base ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
+		if (M)
+		{
+			M->SetVectorParameterValue(TEXT("Color"), C);
+			M->SetScalarParameterValue(TEXT("Roughness"), Rough);
+			M->SetScalarParameterValue(TEXT("Metallic"), Metal);
+		}
+		return M;
+	};
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	auto NewPart = [this](UStaticMesh* Mesh, UMaterialInterface* M)
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetStaticMesh(Mesh);
+		if (M)
+		{
+			C->SetMaterial(0, M);
+		}
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(false);
+		C->SetupAttachment(Hull);
+		C->RegisterComponent();
+		HelmParts.Add(C);
+		return C;
+	};
+	auto Sock = [this](const FString& Name, FVector& Out) -> bool
+	{
+		const FName N(*Name);
+		if (!Hull->DoesSocketExist(N))
+		{
+			return false;
+		}
+		Out = Hull->GetSocketTransform(N, RTS_Component).GetLocation();
+		return true;
+	};
+	UMaterialInterface* NeedleM = Mat(FLinearColor(1.0f, 0.28f, 0.02f), 0.4f, 0.0f);
+	UMaterialInterface* CapM = Mat(FLinearColor(0.02f, 0.02f, 0.02f), 0.3f, 0.6f);
+	UMaterialInterface* Steel = Mat(FLinearColor(0.8f, 0.8f, 0.82f), 0.15f, 1.0f);
+	UMaterialInterface* KnobM = Mat(FLinearColor(0.015f, 0.015f, 0.015f), 0.35f, 0.0f);
+
+	TArray<FString> Names;
+	for (const UStaticMeshSocket* So : HullMesh->Sockets)
+	{
+		if (So)
+		{
+			Names.Add(So->SocketName.ToString());
+		}
+	}
+	for (const FString& Name : Names)
+	{
+		// gauges: SOCKET_Gauge<i>_<KIND>, with _N (face normal) and _U (12 o'clock, at needle length)
+		if (Name.StartsWith(TEXT("SOCKET_Gauge")) && !Name.EndsWith(TEXT("_N")) && !Name.EndsWith(TEXT("_U")))
+		{
+			FVector C, Np, Up;
+			if (!Sock(Name, C) || !Sock(Name + TEXT("_N"), Np) || !Sock(Name + TEXT("_U"), Up))
+			{
+				continue;
+			}
+			FHelmNeedle G;
+			G.Centre = C;
+			G.N = (Np - C).GetSafeNormal();
+			G.U = (Up - C);
+			G.Length = G.U.Size() * 0.9f;
+			G.U = (G.U - G.N * FVector::DotProduct(G.U, G.N)).GetSafeNormal();
+			int32 Us = INDEX_NONE;
+			Name.FindLastChar(TEXT('_'), Us);
+			G.Kind = FName(*Name.Mid(Us + 1));
+			UStaticMeshComponent* Needle = NewPart(Cube, NeedleM);
+			Needle->SetRelativeScale3D(FVector(G.Length * 1.25f, 0.45f, 0.15f) / 100.0f);
+			G.Mesh = Needle;
+			UStaticMeshComponent* Cap = NewPart(Cyl, CapM); // centre cap over the needle pivot
+			Cap->SetRelativeLocationAndRotation(C + G.N * 0.35f, FRotationMatrix::MakeFromZ(G.N).Rotator());
+			Cap->SetRelativeScale3D(FVector(G.Length * 0.28f, G.Length * 0.28f, 0.5f) / 100.0f);
+			HelmNeedles.Add(G);
+		}
+		// wheel: SOCKET_Wheel_<style> at the hub, _N along the column toward the driver, _U to the spoke reference
+		else if (Name.StartsWith(TEXT("SOCKET_Wheel_")) && Name != TEXT("SOCKET_Wheel_N") && Name != TEXT("SOCKET_Wheel_U"))
+		{
+			FVector C, Np, Up;
+			const FString Style = Name.RightChop(13);
+			UStaticMesh* WheelMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Props/SM_Wheel_%s.SM_Wheel_%s"), *Style, *Style));
+			if (WheelMesh && Sock(Name, C) && Sock(TEXT("SOCKET_Wheel_N"), Np) && Sock(TEXT("SOCKET_Wheel_U"), Up))
+			{
+				HelmWheel = NewPart(WheelMesh, nullptr);
+				HelmWheel->SetCastShadow(true);
+				HelmWheel->SetRelativeLocation(C);
+				HelmWheelN = (Np - C).GetSafeNormal();
+				HelmWheelU = (Up - C).GetSafeNormal();
+			}
+			else
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Helm: wheel model SM_Wheel_%s not found (run Tools/Unreal/setup_world.py)"), *Style);
+			}
+		}
+		// throttle / shift levers: SOCKET_Throttle<i> (pivot) and _T (knob)
+		else if (Name.StartsWith(TEXT("SOCKET_Throttle")) && !Name.EndsWith(TEXT("_T")))
+		{
+			FVector P, T;
+			if (!Sock(Name, P) || !Sock(Name + TEXT("_T"), T))
+			{
+				continue;
+			}
+			FHelmLever L;
+			L.Pivot = P;
+			L.Length = FVector::Dist(P, T);
+			L.Dir = (T - P).GetSafeNormal();
+			L.Shaft = NewPart(Cyl, Steel);
+			L.Shaft->SetRelativeScale3D(FVector(1.8f, 1.8f, L.Length) / 100.0f);
+			L.Knob = NewPart(Sphere, KnobM);
+			L.Knob->SetRelativeScale3D(FVector(5.5f, 5.5f, 6.5f) / 100.0f);
+			HelmLevers.Add(L);
+		}
+	}
+}
+
+void ABoatPawn::UpdateHelmDetail(float Dt)
+{
+	if (!Hull || !Hull->GetStaticMesh())
+	{
+		return;
+	}
+	const int32 Detail = CVarBoatDetail.GetValueOnGameThread();
+	const bool bWant = Detail >= 2 || (Detail == 1 && (IsLocallyControlled() || bShowroom));
+	if (!bWant)
+	{
+		if (HelmParts.Num() > 0)
+		{
+			HelmBuiltFor = nullptr;
+			for (UStaticMeshComponent* C : HelmParts)
+			{
+				if (C)
+				{
+					C->DestroyComponent();
+				}
+			}
+			HelmParts.Reset();
+			HelmNeedles.Reset();
+			HelmLevers.Reset();
+			HelmWheel = nullptr;
+		}
+		return;
+	}
+	if (HelmBuiltFor.Get() != Hull->GetStaticMesh())
+	{
+		BuildHelmDetail();
+	}
+	if (Dt <= 0.0f)
+	{
+		return;
+	}
+	// skip the work when nobody is close enough to read the dash
+	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		if (PC->PlayerCameraManager && FVector::DistSquared(PC->PlayerCameraManager->GetCameraLocation(), GetActorLocation()) > FMath::Square(6000.0f))
+		{
+			return;
+		}
+	}
+	const bool bRunning = EngineRPM > 300.0f;
+	EngineTempC = FMath::FInterpTo(EngineTempC, bRunning ? 72.0f + 8.0f * FMath::Abs(Power) : 20.0f, Dt, bRunning ? 0.02f : 0.005f);
+	FuelLevel = FMath::Max(0.05f, FuelLevel - Dt * FMath::Abs(Power) * 0.00004f);
+	const float RpmMax = Spec.MaxRPM > 6400.0f ? 8000.0f : 7000.0f;
+	for (FHelmNeedle& G : HelmNeedles)
+	{
+		UStaticMeshComponent* M = G.Mesh.Get();
+		if (!M)
+		{
+			continue;
+		}
+		float Target = 0.0f;
+		if (G.Kind == TEXT("SPEED")) { Target = FMath::Abs(SpeedKnots) / 70.0f; }
+		else if (G.Kind == TEXT("RPM")) { Target = EngineRPM / RpmMax; }
+		else if (G.Kind == TEXT("TRIM")) { Target = TrimPos; }
+		else if (G.Kind == TEXT("TEMP")) { Target = (EngineTempC - 40.0f) / 80.0f; }
+		else if (G.Kind == TEXT("FUEL")) { Target = FuelLevel; }
+		else if (G.Kind == TEXT("VOLT")) { Target = ((bRunning ? 14.2f : 12.6f) - 8.0f) / 8.0f; }
+		Target = FMath::Clamp(Target, 0.0f, 1.0f);
+		G.Value = FMath::FInterpTo(G.Value, Target, Dt, 6.0f);
+		const float A = FMath::DegreesToRadians(-135.0f + 270.0f * G.Value);
+		const FVector R = FVector::CrossProduct(G.N, G.U);
+		const FVector Dir = G.U * FMath::Cos(A) + R * FMath::Sin(A);
+		// needle from a short tail behind the pivot to the tip
+		M->SetRelativeLocationAndRotation(G.Centre + G.N * 0.25f + Dir * (G.Length * 0.375f), FRotationMatrix::MakeFromXZ(Dir, G.N).Rotator());
+	}
+	if (HelmWheel)
+	{
+		// 1.75 turns lock to lock
+		const FQuat Spin(HelmWheelN, FMath::DegreesToRadians(Steer * 315.0f));
+		HelmWheel->SetRelativeRotation(Spin * FRotationMatrix::MakeFromXZ(HelmWheelU, HelmWheelN).ToQuat());
+	}
+	for (FHelmLever& L : HelmLevers)
+	{
+		UStaticMeshComponent* Sh = L.Shaft.Get();
+		UStaticMeshComponent* Kn = L.Knob.Get();
+		if (!Sh || !Kn)
+		{
+			continue;
+		}
+		const FVector D = FQuat(FVector::YAxisVector, FMath::DegreesToRadians(Throttle * 35.0f)).RotateVector(L.Dir);
+		Sh->SetRelativeLocationAndRotation(L.Pivot + D * (L.Length * 0.5f), FRotationMatrix::MakeFromZ(D).Rotator());
+		Kn->SetRelativeLocation(L.Pivot + D * L.Length);
+	}
+}
+
 void ABoatPawn::UpdateCaptain(float Dt)
 {
 	if (!Captain && Hull && Hull->GetStaticMesh())
@@ -2061,7 +2301,7 @@ void ABoatPawn::BuildInput()
 			{
 				for (const auto& Pair : Obj->Values)
 				{
-					TArray<FString>& Keys = Custom.Add(Pair.Key);
+					TArray<FString>& Keys = Custom.Add(FString(Pair.Key));
 					const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
 					if (Pair.Value.IsValid() && Pair.Value->TryGetArray(Arr))
 					{

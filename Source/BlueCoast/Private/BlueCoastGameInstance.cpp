@@ -153,6 +153,10 @@ void UBlueCoastGameInstance::ApplyOptions()
 	CVar(TEXT("r.Lumen.HardwareRayTracing"), O.bHardwareRayTracing ? 1 : 0);
 	CVar(TEXT("r.VolumetricCloud"), O.bVolumetricClouds ? 1 : 0);
 	CVarF(TEXT("bc.TownDensity"), FMath::Clamp(O.TownDensity, 0.1f, 1.0f));
+	if (IConsoleVariable* BD = IConsoleManager::Get().FindConsoleVariable(TEXT("bc.BoatDetail")))
+	{
+		BD->Set(FMath::Clamp(O.BoatDetail, 0, 2), ECVF_SetByGameSetting);
+	}
 	CVarF(TEXT("bc.TownDrawDistanceKm"), FMath::Clamp(O.TownDrawDistanceKm, 1.0f, 30.0f));
 	if (GEngine)
 	{

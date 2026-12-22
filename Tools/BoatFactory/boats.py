@@ -55,10 +55,7 @@ def center_console(L=9.2, B=2.9, H=1.6, engines=2, hp=350, brand="Tidewell", pro
     wheel.location = (xc - L * 0.055 - 0.12, 0, floor + con_h - 0.32)
     wheel.rotation_euler = (0, math.radians(-60), 0)
     # gauges
-    for gy in (-0.25, -0.09, 0.09, 0.25):
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.055, depth=0.02, vertices=32, location=(xc - L * 0.055 - 0.035, gy, floor + con_h - 0.2), rotation=(0, math.radians(75), 0))
-        g = bpy.context.active_object
-        g.data.materials.append(mats["stainless"])
+    parts.gauge_row("ConsoleGauge", xc - L * 0.055 - 0.025, 0.0, floor + con_h - 0.2, 15, min(spec.gunwale_y(t_c) * 0.7, 0.95) * 0.8, 0.055, mats, count=4)
     # binnacle throttles
     for k in range(engines):
         y = -0.35 + k * 0.05

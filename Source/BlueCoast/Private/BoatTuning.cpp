@@ -3,7 +3,7 @@
 
 namespace
 {
-	constexpr float KnotsToMps = 0.514444f;
+	constexpr float TuningKnotsToMps = 0.514444f;
 	constexpr float InchToM = 0.0254f;
 
 	const FPropFamily Families[] = {
@@ -117,14 +117,14 @@ FBoatTuning BoatTuning::Compute(const FBoatSpec& Base, const FBoatLoadout& L, FB
 	Out.MassKg = HullMass + T.Engines * (EngineKg + 60.0f * FMath::Clamp(T.HpEach / 100.0f, 0.1f, 1.0f));
 
 	// --- hull-limited top speed: drag coefficient from the stock boat, wetted area ~ mass^(2/3)
-	const float BaseV = FMath::Max(Base.TopSpeedKnots * KnotsToMps, 1.0f);
+	const float BaseV = FMath::Max(Base.TopSpeedKnots * TuningKnotsToMps, 1.0f);
 	const float BaseDragC = Base.EnginePowerHP * 745.7f / (BaseV * BaseV * BaseV);
 	const float DragC = BaseDragC * FMath::Pow(Out.MassKg / FMath::Max(Base.MassKg, 1.0f), 2.0f / 3.0f);
 	T.JackPlateIn = FMath::Clamp(L.JackPlateIn, 0.0f, 14.0f);
 	const float JackDrag = (1.0f - 0.012f * FMath::Min(T.JackPlateIn, 8.0f)) // raising the lower unit cuts drag
 		* AntifoulingDrag(FindAntifouling(L.AntifoulingId));                  // smooth hard racing bottoms are fastest
 	const float HullV = FMath::Pow(Out.EnginePowerHP * 745.7f / (DragC * JackDrag), 1.0f / 3.0f);
-	T.HullTopKnots = HullV / KnotsToMps;
+	T.HullTopKnots = HullV / TuningKnotsToMps;
 	Out.TopSpeedKnots = T.HullTopKnots;
 
 	// --- propeller
@@ -157,7 +157,7 @@ FBoatTuning BoatTuning::Compute(const FBoatSpec& Base, const FBoatLoadout& L, FB
 	T.PropLoad = FMath::Pow(DiaRatio, 3.0f) * (T.PropPitchIn / T.RecommendedPitchIn) * BladeLoad(T.Blades) * (T.bCupped ? 1.05f : 1.0f) * (T.bPair ? 1.06f : 1.0f);
 	// power absorbed ~ rpm^3 at a given prop: over-propped engines settle lower; under-propped hit the limiter
 	T.WotRPM = FMath::Clamp(RatedRPM * 0.97f * FMath::Pow(T.PropLoad, -1.0f / 3.0f), RatedRPM * 0.45f, RatedRPM * 1.03f);
-	T.PropTopKnots = (T.WotRPM / T.GearRatio / 60.0f) * T.PropPitchIn * InchToM * (1.0f - T.Slip) / KnotsToMps;
+	T.PropTopKnots = (T.WotRPM / T.GearRatio / 60.0f) * T.PropPitchIn * InchToM * (1.0f - T.Slip) / TuningKnotsToMps;
 	// a lugging (over-propped) engine also makes less power, so the hull can't reach its top speed either
 	const float PowerFrac = FMath::Clamp(T.WotRPM / (RatedRPM * 0.97f), 0.3f, 1.0f);
 	T.HullTopKnots *= FMath::Pow(PowerFrac, 1.0f / 3.0f) * FMath::Pow(BladeEfficiency(T.Blades), 1.0f / 3.0f);

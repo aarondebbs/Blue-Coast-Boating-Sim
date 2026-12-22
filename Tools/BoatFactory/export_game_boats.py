@@ -149,6 +149,35 @@ def export_props(folder):
                                      apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE",
                                      add_leaf_bones=False)
             print("prop", tag, flush=True)
+def export_wheels(folder):
+    """One steering wheel per style, hub at the origin, wheel axis along Z, spoke reference along X (the game turns it)."""
+    import materials as Mt, parts
+    os.makedirs(folder, exist_ok=True)
+    for style in ("stainless5", "sport3", "classic_wood", "racing"):
+        R.reset_scene()
+        mats = {"stainless": Mt.stainless("WheelStainless"), "grip": Mt.vinyl("WheelGrip", (0.02, 0.02, 0.02)),
+                "wood": Mt.vinyl("WheelWood", (0.35, 0.16, 0.06)), "carbon": Mt.vinyl("WheelCarbon", (0.03, 0.03, 0.035))}
+        root = parts.steering_wheel("Wheel", style, mats)
+        kids = [o for o in root.children_recursive if o.type in ("MESH", "CURVE")]
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in kids:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = kids[0]
+        bpy.ops.object.convert(target="MESH")
+        bpy.ops.object.join()
+        ob = bpy.context.active_object
+        mw = ob.matrix_world.copy()
+        ob.parent = None
+        ob.matrix_world = mw
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        tag = f"SM_Wheel_{style}"
+        ob.name = tag
+        bpy.ops.export_scene.fbx(filepath=os.path.join(folder, tag + ".fbx"), use_selection=True, apply_unit_scale=True,
+                                 apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE",
+                                 add_leaf_bones=False)
+        print("wheel", tag, flush=True)
+
+
 # Outboards are separate models so the game can show the engine count, trim and tilt, and jack plate height.
 # One model per brand and power class; origin = trim/tilt pivot on the transom bracket, SOCKET_Prop at the hub.
 def write_sockets(fbx_path, sockets):
@@ -223,6 +252,7 @@ want = set(sys.argv[2:])
 os.makedirs(out, exist_ok=True)
 if not want or "props" in want:
     export_props(os.path.join(out, "..", "Props", "Source"))
+    export_wheels(os.path.join(out, "..", "Props", "Source"))
 if not want or "outboards" in want:
     export_outboards(os.path.join(out, "..", "Outboards", "Source"))
 rows = ROW.findall(CPP)
@@ -233,6 +263,8 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
     L, B, H, hp, n = float(L), float(B), float(H), int(hp), int(n)
     R.reset_scene()
     _specs.clear()
+    import parts as _parts
+    _parts.GAUGE_MARKS.clear()
     hp_each = max(2.5, hp / n)
     import layouts
     _, has_outboards = layouts.build(cat, L, B, H, n, int(hp_each), "Tidewell", os.path.join(out, "decals"),
@@ -270,7 +302,29 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
     wheel = bpy.data.objects.get("Wheel")
     if wheel:
         w = wheel.matrix_world.translation
-        sockets.append(("SOCKET_Eye", mathutils.Vector((w.x - 0.55, 0.0, w.z + 0.45))))
+        sockets.append(("SOCKET_Eye", mathutils.Vector((w.x - 0.55, w.y, w.z + 0.45))))   # behind the wheel, on the helm side
+    # Moving helm parts: the gauge needles, the wheel and the throttle levers are separate in the game.
+    # Each gets a pivot socket plus _N / _U (or _T) points that give its orientation (sockets carry positions only).
+    for i, (kind, c, nrm, up, rad) in enumerate(_parts.GAUGE_MARKS):
+        g = f"SOCKET_Gauge{i}_{kind}"
+        c = c + shift                       # marks were recorded before the model was re-centred on the keel
+        sockets += [(g, c.copy()), (g + "_N", c + nrm * 0.05), (g + "_U", c + up * rad)]   # _U: needle tip length
+    wheels = [o for o in bpy.context.scene.objects if o.type == "EMPTY" and "wheel_style" in o.keys()]
+    if wheels:
+        wr = wheels[0]
+        m3 = wr.matrix_world.to_3x3()
+        wc = wr.matrix_world.translation.copy()
+        sockets += [(f"SOCKET_Wheel_{wr['wheel_style']}", wc), ("SOCKET_Wheel_N", wc + (m3 @ mathutils.Vector((0, 0, 1))).normalized() * 0.1),
+                    ("SOCKET_Wheel_U", wc + (m3 @ mathutils.Vector((1, 0, 0))).normalized() * 0.1)]
+        for ch in list(wr.children_recursive):
+            bpy.data.objects.remove(ch, do_unlink=True)
+        bpy.data.objects.remove(wr, do_unlink=True)
+    levers = [o for o in bpy.context.scene.objects if o.type == "CURVE" and o.name.startswith("Throttle")]
+    for i, lv in enumerate(sorted(levers, key=lambda o: o.name)[:2]):
+        pts = [lv.matrix_world @ bp.co for bp in lv.data.splines[0].bezier_points]
+        if len(pts) >= 2:
+            sockets += [(f"SOCKET_Throttle{i}", pts[0].copy()), (f"SOCKET_Throttle{i}_T", pts[-1].copy())]
+            bpy.data.objects.remove(lv, do_unlink=True)
     meshes = [o for o in bpy.context.scene.objects if o.type in ("MESH", "CURVE")]
     bpy.ops.object.select_all(action="DESELECT")
     for o in meshes:
