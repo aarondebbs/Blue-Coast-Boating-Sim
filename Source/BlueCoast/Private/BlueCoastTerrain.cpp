@@ -882,6 +882,13 @@ void ABlueCoastTerrain::BuildTowns()
 	UHierarchicalInstancedStaticMeshComponent* Pine = AddInstancer(ConeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(52, 84, 46))), Far * 0.5f, true);
 	UHierarchicalInstancedStaticMeshComponent* Church = AddInstancer(CubeMesh, Stone[2], Far * 2.0f, true);
 	UHierarchicalInstancedStaticMeshComponent* Dome = AddInstancer(SphereMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(150, 40, 36))), Far * 2.0f, true);
+	UHierarchicalInstancedStaticMeshComponent* Wall = AddInstancer(CubeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(176, 160, 126))), Far * 0.3f, false);
+	UHierarchicalInstancedStaticMeshComponent* Bastion = AddInstancer(CubeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(214, 190, 140))), Far * 2.0f, true);
+	UHierarchicalInstancedStaticMeshComponent* PierM = AddInstancer(CubeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(160, 158, 150))), Far, true);
+	Bastion->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); // boats hit the harbour walls and piers
+	PierM->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	Bastion->SetCollisionProfileName(TEXT("BlockAll"));
+	PierM->SetCollisionProfileName(TEXT("BlockAll"));
 
 	TArray<FTransform> T[16];
 	auto Put = [&T](int32 Slot, const FVector& C, const FVector& S, float Yaw, float Pitch = 0.0f)
@@ -897,7 +904,8 @@ void ABlueCoastTerrain::BuildTowns()
 		float F[6];
 		FMemory::Memcpy(F, P + 2, sizeof(F));
 		const float X = F[0], Y = F[1], Sx = F[2], Sy = F[3], Sz = F[4], Yaw = F[5];
-		if (Type != 1 && Type != 3 && Rng.FRand() > Density)
+		// real buildings, roads, churches, bastions and piers are always built; trees and field walls thin out with density
+		if ((Type == 2 || Type == 5) && Rng.FRand() > Density)
 		{
 			continue;
 		}
@@ -913,7 +921,7 @@ void ABlueCoastTerrain::BuildTowns()
 			Zmin = FMath::Min(Zmin, Z);
 			Zmax = FMath::Max(Zmax, Z);
 		}
-		if (Zmin < 20.0f)
+		if (Zmin < 20.0f && Type != 6 && Type != 7)
 		{
 			continue; // in the water
 		}
@@ -965,14 +973,34 @@ void ABlueCoastTerrain::BuildTowns()
 			}
 			break;
 		}
+		case 5:
+			// rubble (dry-stone) field wall following the ground
+			Put(11, FVector(X, Y, Zmin + Sz * 0.5f - 20.0f + (Zmax - Zmin) * 0.5f), FVector(Sx, Sy, Sz + (Zmax - Zmin)), Yaw);
+			break;
+		case 6:
+		{
+			// bastion / city wall: from below the waterline or the foot of the slope up to Sz above the top
+			const float Base = FMath::Max(FMath::Min(Zmin, 0.0f), -400.0f) - 100.0f;
+			const float Top = FMath::Max(Zmax, 0.0f) + Sz;
+			Put(12, FVector(X, Y, (Base + Top) * 0.5f), FVector(Sx, Sy, Top - Base), Yaw);
+			break;
+		}
+		case 7:
+		{
+			// pier / breakwater / pontoon: deck just above the sea, reaching down to the bed
+			const float Deck = 110.0f;
+			const float Bed = FMath::Clamp(Zmin, -1500.0f, 0.0f) - 50.0f;
+			Put(13, FVector(X, Y, (Deck + Bed) * 0.5f), FVector(Sx, Sy, Deck - Bed), Yaw);
+			break;
+		}
 		default:
 			continue;
 		}
 		++Made;
 	}
-	UHierarchicalInstancedStaticMeshComponent* Slots[11] = { Blocks[0], Blocks[1], Blocks[2], Blocks[3], Roof, Road, Trunk, Crown, Pine, Church, Dome };
+	UHierarchicalInstancedStaticMeshComponent* Slots[14] = { Blocks[0], Blocks[1], Blocks[2], Blocks[3], Roof, Road, Trunk, Crown, Pine, Church, Dome, Wall, Bastion, PierM };
 	int32 Instances = 0;
-	for (int32 k = 0; k < 11; ++k)
+	for (int32 k = 0; k < 14; ++k)
 	{
 		if (Slots[k] && T[k].Num() > 0)
 		{

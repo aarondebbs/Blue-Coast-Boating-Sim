@@ -69,7 +69,7 @@ private:
 	bool FindShore(const FVector& Location, FVector& OutEdge, FVector& OutSea) const;
 	/** Swim-zone buoys, harbour beacons, moorings, dive and speed-run buoys, lighthouses, beach umbrellas. */
 	void BuildCoastDetail();
-	/** Towns (limestone blocks, parish churches), farmhouses, main roads and trees from Data/World/towns.bin. */
+	/** Real buildings, churches, roads, rubble walls, bastions, piers and trees from Data/World/towns.bin (Overture Maps / OpenStreetMap). */
 	void BuildTowns();
 	class UHierarchicalInstancedStaticMeshComponent* AddInstancer(UStaticMesh* Mesh, UMaterialInterface* Mat, float CullCm, bool bShadows);
 	void OnGridLoaded();

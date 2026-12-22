@@ -1,0 +1,2 @@
+Buildings, roads, walls, piers and land use: (c) OpenStreetMap contributors, via Overture Maps Foundation. Licensed under the ODbL (https://opendatacommons.org/licenses/odbl/).
+Terrain: Copernicus GLO-30 Digital Elevation Model, (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.

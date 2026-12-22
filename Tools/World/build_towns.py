@@ -1,142 +1,187 @@
-"""Towns, roads and trees for the Maltese islands.
+"""Real buildings, roads, walls, piers and trees for the Maltese islands, from Overture Maps (OpenStreetMap-based).
 
-Writes Data/World/towns.bin, read by ABlueCoastTerrain::BuildTowns. Positions only (the game sets heights from its
-own terrain). Record: uint8 type, uint8 variant, float x_cm, y_cm, size_x_cm, size_y_cm, size_z_cm, yaw_deg.
-Types: 0 building block, 1 road segment, 2 tree, 3 church, 4 farmhouse.
-Usage: python3 Tools/World/build_towns.py <dem folder with n35e014.tif and n36e014.tif>
+Writes Data/World/towns.bin, read by ABlueCoastTerrain::BuildTowns (heights come from the game's terrain).
+Record: uint8 type, uint8 variant, float x_cm, y_cm, size_x_cm, size_y_cm, size_z_cm, yaw_deg (box centre, footprint, height).
+Types: 0 building, 1 road, 2 tree, 3 church (with dome), 4 light building (greenhouse/shed), 5 rubble wall,
+       6 bastion / city wall, 7 pier.
+Usage:
+  python3 Tools/World/fetch_overture.py <folder>        (downloads the Malta extracts, needs internet)
+  python3 Tools/World/build_towns.py <dem folder> <overture folder>
+Map data (c) OpenStreetMap contributors, Overture Maps Foundation (ODbL).
 """
 import math, os, struct, sys
 import numpy as np
+import pyarrow.parquet as pq
+from shapely import wkb
+from shapely.geometry import LineString, Polygon, MultiPolygon, box
+from shapely import affinity
 from scipy import ndimage
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_malta as BM
 
-# (name, lat, lon, radius m) - approximate built-up areas of the real towns and villages
-TOWNS = [
-    ("Valletta", 35.898, 14.514, 800), ("Floriana", 35.892, 14.505, 550), ("Sliema", 35.912, 14.503, 1200),
-    ("St Julian's", 35.919, 14.489, 950), ("Gzira", 35.905, 14.492, 700), ("Msida", 35.897, 14.486, 700),
-    ("Birkirkara", 35.896, 14.462, 1500), ("Hamrun", 35.885, 14.484, 850), ("Qormi", 35.876, 14.471, 1150),
-    ("Paola", 35.873, 14.507, 900), ("Tarxien", 35.866, 14.514, 650), ("Fgura", 35.870, 14.522, 700),
-    ("Three Cities", 35.886, 14.524, 850), ("Zabbar", 35.876, 14.537, 900), ("Zejtun", 35.856, 14.533, 950),
-    ("Marsaskala", 35.861, 14.566, 850), ("Marsaxlokk", 35.842, 14.544, 550), ("Birzebbuga", 35.826, 14.527, 850),
-    ("Gudja", 35.849, 14.502, 450), ("Luqa", 35.860, 14.489, 700), ("Kirkop", 35.842, 14.485, 450),
-    ("Mqabba", 35.845, 14.468, 450), ("Zurrieq", 35.831, 14.474, 750), ("Qrendi", 35.835, 14.458, 450),
-    ("Siggiewi", 35.855, 14.437, 750), ("Zebbug", 35.872, 14.441, 850), ("Attard", 35.890, 14.443, 900),
-    ("Balzan", 35.898, 14.454, 500), ("Rabat", 35.881, 14.398, 900), ("Mdina", 35.886, 14.403, 250),
-    ("Mosta", 35.909, 14.426, 1300), ("Naxxar", 35.914, 14.444, 1000), ("San Gwann", 35.906, 14.476, 850),
-    ("Swieqi", 35.922, 14.478, 800), ("Pembroke", 35.927, 14.476, 550), ("Gharghur", 35.924, 14.452, 450),
-    ("St Paul's Bay", 35.948, 14.401, 1100), ("Bugibba", 35.952, 14.418, 1000), ("Qawra", 35.956, 14.425, 700),
-    ("Mellieha", 35.957, 14.362, 950), ("Mgarr", 35.920, 14.367, 550), ("Dingli", 35.861, 14.383, 450),
-    ("Victoria", 36.044, 14.240, 950), ("Xaghra", 36.050, 14.265, 650), ("Nadur", 36.038, 14.295, 650),
-    ("Ghajnsielem", 36.027, 14.286, 600), ("Marsalforn", 36.071, 14.259, 450), ("Xlendi", 36.030, 14.217, 280),
-    ("Zebbug Gozo", 36.072, 14.237, 380), ("Gharb", 36.060, 14.209, 400), ("Sannat", 36.024, 14.243, 400),
-    ("Xewkija", 36.033, 14.258, 500), ("Kercem", 36.042, 14.227, 380), ("Qala", 36.036, 14.310, 420),
-    ("Munxar", 36.030, 14.234, 330), ("Fontana", 36.037, 14.237, 280),
-]
-KEEP_CLEAR = [(35.857, 14.477, 1500)]   # Malta International Airport
+rng = np.random.default_rng(5)
+DENSE = [(35.898, 14.514, 900), (35.912, 14.503, 1300), (35.919, 14.489, 1000), (35.952, 14.418, 900), (35.886, 14.524, 800)]  # taller blocks
 
-BLOCK = 30.0       # m grid for town blocks
-TREE_GRID = 55.0
+
+def proj(geom):
+    """lon/lat -> game metres (x east, y north, origin at the world centre)."""
+    import shapely
+    def f(c):
+        return np.column_stack(((c[:, 0] - BM.LON0) * BM.M_LON, (c[:, 1] - BM.LAT0) * BM.M_LAT))
+    return shapely.transform(geom, f)
+
+
+def rect_records(poly, t, var, height):
+    """Boxes for a footprint: the rotated bounding rectangle when it fits, else strips along the long side."""
+    out = []
+    if poly.is_empty or poly.area < 6:
+        return out
+    mrr = poly.minimum_rotated_rectangle
+    if mrr.geom_type != "Polygon":
+        return out
+    c = list(mrr.exterior.coords)
+    e1 = (c[1][0] - c[0][0], c[1][1] - c[0][1])
+    e2 = (c[2][0] - c[1][0], c[2][1] - c[1][1])
+    l1, l2 = math.hypot(*e1), math.hypot(*e2)
+    if l1 < l2:
+        e1, e2, l1, l2 = e2, e1, l2, l1
+    yaw = math.degrees(math.atan2(e1[1], e1[0]))
+    if poly.area / max(mrr.area, 1e-6) > 0.78 or poly.area < 120:
+        ct = mrr.centroid
+        return [(t, var, ct.x, ct.y, l1, l2, height, yaw)]
+    # decompose: rotate to the rectangle's axes, cut strips 6 m wide across the long side, box each piece
+    ctr = mrr.centroid
+    p = affinity.rotate(poly, -yaw, origin=ctr)
+    minx, miny, maxx, maxy = p.bounds
+    step = 6.0
+    x = minx
+    while x < maxx - 0.5:
+        piece = p.intersection(box(x, miny - 1, min(x + step, maxx), maxy + 1))
+        parts = piece.geoms if hasattr(piece, "geoms") else [piece]
+        for q in parts:
+            if q.geom_type != "Polygon" or q.area < 6:
+                continue
+            bx0, by0, bx1, by1 = q.bounds
+            cc = affinity.rotate(box(bx0, by0, bx1, by1).centroid, yaw, origin=ctr)
+            out.append((t, var, cc.x, cc.y, bx1 - bx0, by1 - by0, height, yaw))
+        x += step
+    return out
+
+
+def line_records(line, t, width, height, var=0, max_len=30.0):
+    out = []
+    pts = list(line.coords)
+    for (x0, y0), (x1, y1) in zip(pts[:-1], pts[1:]):
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L < 0.5:
+            continue
+        n = max(1, int(math.ceil(L / max_len)))
+        a = math.degrees(math.atan2(y1 - y0, x1 - x0))
+        for k in range(n):
+            f0, f1 = k / n, (k + 1) / n
+            mx, my = x0 + (x1 - x0) * (f0 + f1) / 2, y0 + (y1 - y0) * (f0 + f1) / 2
+            out.append((t, var, mx, my, L / n + width * 0.5, width, height, a))
+    return out
+
+
+def geoms(path, cols=("geometry", "class")):
+    t = pq.read_table(path, columns=list(cols))
+    for row in t.to_pylist():
+        try:
+            g = proj(wkb.loads(row["geometry"]))
+        except Exception:
+            continue
+        yield g, row
 
 
 def main():
-    rng = np.random.default_rng(11)
-    dem = BM.load_dem(sys.argv[1])
-    h, org = BM.sea_floor(dem)
-    land = h > 0
-    sea_dist = ndimage.distance_transform_edt(land, sampling=(30.7, 24.9))
-    gy, gx = np.gradient(h, 30.7, 24.9)
-    slope = np.hypot(gx, gy)
-
-    def field(x, y):
-        lat = BM.LAT0 + y / BM.M_LAT
-        lon = BM.LON0 + x / BM.M_LON
-        r, c = BM.dem_rc(lat, lon)
-        co = [np.asarray(r) - org[0], np.asarray(c) - org[1]]
-        return (ndimage.map_coordinates(h, co, order=1, mode="nearest"),
-                ndimage.map_coordinates(sea_dist, co, order=1, mode="nearest"),
-                ndimage.map_coordinates(slope, co, order=1, mode="nearest"))
-
-    towns = [(n, *BM.to_xy(la, lo), R) for n, la, lo, R in TOWNS]
-    clear = [(*BM.to_xy(la, lo), R) for la, lo, R in KEEP_CLEAR]
-    half = BM.WORLD_KM * 500
+    ovt = sys.argv[2]
     recs = []
+    dense = [(*BM.to_xy(la, lo), R) for la, lo, R in DENSE]
 
-    # town blocks on a grid; each town has its own street direction
-    xs = np.arange(-half, half, BLOCK)
-    X, Y = np.meshgrid(xs, xs, indexing="ij")
-    X = X.ravel() + rng.uniform(-3, 3, X.size)
-    Y = Y.ravel() + rng.uniform(-3, 3, Y.size)
-    dens = np.zeros(X.size)
-    yaw = np.zeros(X.size)
-    for k, (n, tx, ty, R) in enumerate(towns):
-        d = np.hypot(X - tx, Y - ty)
-        v = np.clip(1.25 - d / R, 0, 1) ** 0.8
-        better = v > dens
-        dens = np.where(better, v, dens)
-        yaw = np.where(better, (k * 37.0) % 90.0, yaw)
-    for cx, cy, R in clear:
-        dens[np.hypot(X - cx, Y - cy) < R] = 0
-    hz, sd, sl = field(X, Y)
-    ok = (hz > 1.0) & (sd > 35) & (sl < 0.3) & (rng.random(X.size) < dens * 0.92)
-    for x, y, a, d in zip(X[ok], Y[ok], yaw[ok], dens[ok]):
-        floors = rng.integers(2, 4) + (1 if d > 0.85 and rng.random() < 0.5 else 0) + (3 if d > 0.95 and rng.random() < 0.06 else 0)
-        recs.append((0, int(rng.integers(0, 4)), x, y, rng.uniform(18, 26), rng.uniform(14, 22), floors * 3.1, a))
-
-    # parish church with a dome in every town centre
-    for n, tx, ty, R in towns:
-        hz, sd, _ = field(np.array([tx]), np.array([ty]))
-        if hz[0] > 1 and sd[0] > 30:
-            recs.append((3, 0, tx, ty, 40.0, 22.0, 18.0, rng.uniform(0, 90)))
-
-    # countryside farmhouses (whole island lightly built up)
-    fx = rng.uniform(-half, half, 60000)
-    fy = rng.uniform(-half, half, 60000)
-    hz, sd, sl = field(fx, fy)
-    ok = (hz > 2) & (sd > 60) & (sl < 0.2) & (rng.random(fx.size) < 0.35)
-    for cx, cy, R in clear:
-        ok &= np.hypot(fx - cx, fy - cy) > R
-    for x, y in zip(fx[ok], fy[ok]):
-        recs.append((4, int(rng.integers(0, 4)), x, y, rng.uniform(9, 15), rng.uniform(8, 12), rng.choice([3.2, 6.2]), rng.uniform(0, 90)))
-
-    # main roads between neighbouring towns (on each island), 20 m segments
-    seg = 0
-    for i, (n1, x1, y1, _) in enumerate(towns):
-        dists = sorted(((math.hypot(x2 - x1, y2 - y1), j) for j, (_, x2, y2, _) in enumerate(towns) if j != i))
-        for dd, j in dists[:3]:
-            if j < i or dd > 6000:
+    # buildings
+    nb = 0
+    for g, row in geoms(os.path.join(ovt, "buildings.parquet"), ("geometry", "class", "height", "num_floors")):
+        polys = g.geoms if isinstance(g, MultiPolygon) else [g]
+        cls = row["class"] or ""
+        for poly in polys:
+            if poly.geom_type != "Polygon":
                 continue
-            x2, y2 = towns[j][1], towns[j][2]
-            nseg = max(2, int(dd / 20))
-            px = np.linspace(x1, x2, nseg + 1)
-            py = np.linspace(y1, y2, nseg + 1)
-            # gentle bends so roads are not ruler-straight
-            off = np.sin(np.linspace(0, math.pi, nseg + 1)) * rng.uniform(-0.08, 0.08) * dd
-            nx, ny = -(y2 - y1) / dd, (x2 - x1) / dd
-            px, py = px + nx * off, py + ny * off
-            hz, sd, _ = field(px, py)
-            if (hz < 0.5).mean() > 0.1:
-                continue          # crosses the sea
-            for k in range(nseg):
-                mx, my = (px[k] + px[k + 1]) / 2, (py[k] + py[k + 1]) / 2
-                L = math.hypot(px[k + 1] - px[k], py[k + 1] - py[k])
-                a = math.degrees(math.atan2(py[k + 1] - py[k], px[k + 1] - px[k]))
-                recs.append((1, 0, mx, my, L + 1.5, 8.0, 0.3, a))
-                seg += 1
+            c = poly.centroid
+            inner = any(math.hypot(c.x - x, c.y - y) < R for x, y, R in dense)
+            if row["height"]:
+                h = float(row["height"])
+            elif row["num_floors"]:
+                h = row["num_floors"] * 3.2 + 0.6
+            elif cls in ("greenhouse", "shed", "hut", "garage", "garages", "roof", "boathouse"):
+                h = 3.0
+            elif cls in ("industrial", "warehouse"):
+                h = 8.0
+            elif cls in ("hotel",):
+                h = float(rng.integers(6, 12)) * 3.2
+            elif cls in ("apartments",):
+                h = float(rng.integers(4, 8)) * 3.2
+            elif cls in ("house", "detached", "semidetached_house", "bungalow", "terrace"):
+                h = float(rng.integers(2, 3)) * 3.2
+            else:
+                h = float(rng.integers(3, 7) if inner else rng.integers(2, 4)) * 3.2 + 0.6
+            if cls in ("church", "cathedral", "basilica") and poly.area > 250:
+                mrr = poly.minimum_rotated_rectangle
+                cc = list(mrr.exterior.coords)
+                l1, l2 = math.hypot(cc[1][0] - cc[0][0], cc[1][1] - cc[0][1]), math.hypot(cc[2][0] - cc[1][0], cc[2][1] - cc[1][1])
+                yaw = math.degrees(math.atan2(cc[1][1] - cc[0][1], cc[1][0] - cc[0][0])) if l1 >= l2 else math.degrees(math.atan2(cc[2][1] - cc[1][1], cc[2][0] - cc[1][0]))
+                recs.append((3, 0, mrr.centroid.x, mrr.centroid.y, max(l1, l2), min(l1, l2), max(14.0, min(l1, l2) * 0.8), yaw))
+                nb += 1
+                continue
+            t = 4 if cls in ("greenhouse", "shed", "hut", "roof") else 0
+            r = rect_records(poly, t, int(rng.integers(0, 4)), h)
+            recs += r
+            nb += 1
 
-    # trees: carob, olive, pine; outside dense town centres
-    tx_ = np.arange(-half, half, TREE_GRID)
-    TX, TY = np.meshgrid(tx_, tx_, indexing="ij")
-    TX = TX.ravel() + rng.uniform(-20, 20, TX.size)
-    TY = TY.ravel() + rng.uniform(-20, 20, TY.size)
-    hz, sd, sl = field(TX, TY)
-    tdens = np.zeros(TX.size)
-    for n, cx, cy, R in towns:
-        tdens = np.maximum(tdens, np.clip(1.1 - np.hypot(TX - cx, TY - cy) / R, 0, 1))
-    ok = (hz > 1.5) & (sd > 25) & (sl < 0.5) & (tdens < 0.6) & (rng.random(TX.size) < 0.3)
-    for x, y in zip(TX[ok], TY[ok]):
-        s = rng.uniform(4, 9)
-        recs.append((2, int(rng.integers(0, 3)), x, y, s, s, s * rng.uniform(0.9, 1.4), rng.uniform(0, 360)))
+    # roads (driveable), widths in metres
+    W = {"motorway": 12, "trunk": 11, "primary": 9, "secondary": 8, "tertiary": 7, "unclassified": 5.5, "residential": 5.5,
+         "living_street": 4.5, "service": 4, "pedestrian": 5}
+    for g, row in geoms(os.path.join(ovt, "roads.parquet"), ("geometry", "class", "subtype")):
+        if row.get("subtype") not in (None, "road") or row["class"] not in W or g.geom_type != "LineString":
+            continue
+        recs += line_records(g, 1, W[row["class"]], 0.3)
+
+    # walls, bastions, piers
+    for g, row in geoms(os.path.join(ovt, "infra.parquet")):
+        cls = row["class"]
+        lines = [g] if g.geom_type == "LineString" else (list(g.geoms) if g.geom_type == "MultiLineString" else
+                [g.exterior] if g.geom_type == "Polygon" else [])
+        if cls in ("wall", "retaining_wall"):
+            for ln in lines:
+                recs += line_records(LineString(ln.coords), 5, 0.6, 1.4, max_len=25.0)
+        elif cls == "city_wall":
+            for ln in lines:
+                recs += line_records(LineString(ln.coords), 6, 6.0, 14.0, max_len=25.0)
+        elif cls in ("pier", "breakwater", "groyne"):
+            if g.geom_type == "Polygon":
+                recs += rect_records(g, 7, 0, 1.2)
+            else:
+                for ln in lines:
+                    recs += line_records(LineString(ln.coords), 7, 4.0 if cls == "pier" else 8.0, 1.2)
+
+    # trees: in parks, gardens, orchards, and scattered over farmland edges
+    for g, row in geoms(os.path.join(ovt, "landuse.parquet")):
+        cls = row["class"]
+        dens = {"park": 1 / 250, "garden": 1 / 300, "orchard": 1 / 80, "cemetery": 1 / 300, "village_green": 1 / 300,
+                "nature_reserve": 1 / 400, "farmland": 1 / 1500, "meadow": 1 / 1200, "vineyard": 1 / 800}.get(cls)
+        if not dens or g.geom_type not in ("Polygon", "MultiPolygon"):
+            continue
+        n = min(400, int(g.area * dens))
+        if n <= 0:
+            continue
+        x0, y0, x1, y1 = g.bounds
+        from shapely import contains_xy
+        px = rng.uniform(x0, x1, n * 3)
+        py = rng.uniform(y0, y1, n * 3)
+        ok = contains_xy(g, px, py)
+        for x, y in list(zip(px[ok], py[ok]))[:n]:
+            s = rng.uniform(4, 9)
+            recs.append((2, int(rng.choice([0, 0, 1, 2])), x, y, s, s, s * rng.uniform(0.9, 1.4), rng.uniform(0, 360)))
 
     out = os.path.join(BM.OUT, "towns.bin")
     with open(out, "wb") as f:
@@ -144,8 +189,9 @@ def main():
         f.write(struct.pack("<i", len(recs)))
         for t, v, x, y, sx, sy, sz, a in recs:
             f.write(struct.pack("<BBffffff", t, v, x * 100, y * 100, sx * 100, sy * 100, sz * 100, a))
-    counts = np.bincount([r[0] for r in recs], minlength=5)
-    print(f"towns.bin: {len(recs)} records; blocks {counts[0]}, roads {counts[1]}, trees {counts[2]}, churches {counts[3]}, farmhouses {counts[4]}")
+    counts = np.bincount([r[0] for r in recs], minlength=8)
+    print(f"towns.bin: {len(recs)} records from {nb} real buildings; boxes {counts[0]}, roads {counts[1]}, trees {counts[2]}, "
+          f"churches {counts[3]}, light {counts[4]}, walls {counts[5]}, bastions {counts[6]}, piers {counts[7]}")
 
 
 if __name__ == "__main__":
