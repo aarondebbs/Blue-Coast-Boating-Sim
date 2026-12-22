@@ -112,29 +112,93 @@ def seat(name, width, depth, height, mats, style="bucket", back=True):
     return root
 
 
+# Per-boat helm look, set by the exporter before each boat is built (see helm_theme): its own wheel and dash.
+HELM = {}
+
+_RIM_COLOURS = {"black": (0.02, 0.02, 0.02), "tan": (0.42, 0.25, 0.12), "white": (0.85, 0.84, 0.8), "red": (0.45, 0.03, 0.03),
+                "navy": (0.02, 0.04, 0.14), "grey": (0.18, 0.18, 0.19), "wood": (0.35, 0.16, 0.06), "teak": (0.5, 0.27, 0.1)}
+_SPOKE_COLOURS = {"stainless": None, "black": (0.03, 0.03, 0.035), "gold": (0.75, 0.55, 0.2), "gunmetal": (0.12, 0.12, 0.13),
+                  "carbon": (0.03, 0.03, 0.035)}
+
+
+def helm_theme(boat_id):
+    """A stable, different wheel and dash for every boat, picked from its id (same boat -> same look every export)."""
+    import hashlib
+    h = int(hashlib.md5(boat_id.encode()).hexdigest(), 16)
+    pick = lambda seq, k: seq[(h >> (k * 4)) % len(seq)]
+    rim = pick(list(_RIM_COLOURS), 0)
+    spokes = pick([2, 3, 3, 4, 5, 6], 1)
+    return {
+        "wheel": boat_id.lower(),
+        "radius": 0.15 + ((h >> 8) % 6) * 0.01,
+        "thick": 0.012 + ((h >> 12) % 5) * 0.0025,
+        "spokes": spokes,
+        "rim": rim,
+        "spoke": pick(list(_SPOKE_COLOURS), 4),
+        "dish": ((h >> 20) % 4) * 0.012,          # how far the hub sits behind the rim
+        "flat": (h >> 24) % 5 == 0,               # flat-bottomed (D-shaped) race rim
+        "grips": (h >> 28) % 3 == 0,              # finger grips moulded round the rim
+        "dial": pick([(0.005, 0.005, 0.006), (0.85, 0.85, 0.82), (0.02, 0.05, 0.14), (0.12, 0.12, 0.13), (0.3, 0.02, 0.02)], 8),
+        "bezel": pick(["stainless", "black", "gold", "stainless"], 9),
+        "face": pick([(0.02, 0.02, 0.025), (0.06, 0.06, 0.065), (0.12, 0.08, 0.05), (0.02, 0.03, 0.07), (0.85, 0.85, 0.84)], 10),
+        "accent": pick([(0.8, 0.05, 0.03), (0.05, 0.3, 0.8), (0.85, 0.6, 0.1), (0.1, 0.6, 0.3), (0.75, 0.75, 0.78)], 11),
+    }
+
+
 def steering_wheel(name, style, mats):
-    """Styles: stainless5, sport3, classic_wood, racing. Built facing +Z (wheel plane XY), hub at origin."""
+    """Built facing +Z (wheel plane XY), hub at origin. With a per-boat theme (HELM) the boat gets its own wheel;
+    otherwise the named style: stainless5, sport3, classic_wood, racing."""
     root = _link(bpy.data.objects.new(name, None))
+    flat = grips = False
+    dish = 0.0
+    if HELM:
+        style = HELM["wheel"]
+        rc = _RIM_COLOURS[HELM["rim"]]
+        rim_m = mats["wood"] if HELM["rim"] in ("wood", "teak") and "wood" in mats else _plain("M_WheelRim_" + HELM["rim"], rc, 0.35 if HELM["rim"] in ("wood", "teak") else 0.55)
+        sc = _SPOKE_COLOURS[HELM["spoke"]]
+        spoke_m = mats["stainless"] if sc is None else _plain("M_WheelSpoke_" + HELM["spoke"], sc, 0.3)
+        if sc is not None and HELM["spoke"] in ("gold", "gunmetal"):
+            spoke_m.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 1.0
+        r, rr, spokes = HELM["radius"], HELM["thick"], HELM["spokes"]
+        flat, grips, dish = HELM["flat"], HELM["grips"], HELM["dish"]
+    else:
+        cfg = {
+            "stainless5": (0.19, 0.012, 5, mats["stainless"], mats["stainless"]),
+            "sport3": (0.175, 0.02, 3, mats["grip"], mats["stainless"]),
+            "classic_wood": (0.2, 0.017, 6, mats["wood"], mats["stainless"]),
+            "racing": (0.15, 0.022, 3, mats["grip"], mats["carbon"]),
+        }[style]
+        r, rr, spokes, rim_m, spoke_m = cfg
     root["wheel_style"] = style     # the game exports the wheel separately and turns it with the steering
-    cfg = {
-        "stainless5": (0.19, 0.012, 5, mats["stainless"], mats["stainless"]),
-        "sport3": (0.175, 0.02, 3, mats["grip"], mats["stainless"]),
-        "classic_wood": (0.2, 0.017, 6, mats["wood"], mats["stainless"]),
-        "racing": (0.15, 0.022, 3, mats["grip"], mats["carbon"]),
-    }[style]
-    r, rr, spokes, rim_m, spoke_m = cfg
     bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=rr, major_segments=64, minor_segments=16)
     rim = bpy.context.active_object
     rim.name = name + "_Rim"
     rim.data.materials.append(rim_m)
+    if flat:   # flatten the bottom of the rim (spokes start at 12 o'clock = +Y... the bottom is -Y)
+        cut = -r * 0.82
+        for v in rim.data.vertices:
+            if v.co.y < cut:
+                v.co.y = cut + (v.co.y - cut) * 0.12
     bpy.ops.object.shade_smooth()
     rim.parent = root
+    if grips:  # moulded finger grips: small bumps round the inside of the rim
+        for k in range(24):
+            a = 2 * math.pi * k / 24
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=rr * 0.55, segments=10, ring_count=6,
+                                                 location=(math.cos(a) * (r - rr * 0.75), math.sin(a) * (r - rr * 0.75), 0))
+            g = bpy.context.active_object
+            g.name = name + "_Grip"
+            g.data.materials.append(rim_m)
+            if flat and g.location.y < -r * 0.82:
+                bpy.data.objects.remove(g, do_unlink=True)
+                continue
+            g.parent = root
     for k in range(spokes):
-        a = 2 * math.pi * k / spokes + math.pi / 2
+        a = 2 * math.pi * k / spokes + math.pi / 2 if spokes != 2 else math.pi * k   # 2-spoke: 3 and 9 o'clock
         end = Vector((math.cos(a) * (r - rr), math.sin(a) * (r - rr), 0.0))
-        sp = smooth_tube(name + "_Spoke", [Vector((0, 0, -0.025)), end * 0.5 + Vector((0, 0, -0.01)), end], rr * 0.45, spoke_m)
+        sp = smooth_tube(name + "_Spoke", [Vector((0, 0, -0.025 - dish)), end * 0.5 + Vector((0, 0, -0.01 - dish * 0.6)), end], rr * 0.45, spoke_m)
         sp.parent = root
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.045, depth=0.05, vertices=32, location=(0, 0, -0.03))
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.045, depth=0.05, vertices=32, location=(0, 0, -0.03 - dish))
     hub = bpy.context.active_object
     hub.name = name + "_Hub"
     hub.data.materials.append(spoke_m)
@@ -144,19 +208,19 @@ def steering_wheel(name, style, mats):
     mod.segments = 3
     hub.parent = root
     # centre cap: navy enamel badge with the maker's mark (fictional Blue Coast emblem)
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.036, depth=0.004, vertices=48, location=(0, 0, -0.004))
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.036, depth=0.004, vertices=48, location=(0, 0, -0.004 - dish))
     cap = bpy.context.active_object
     cap.name = name + "_Badge"
     cap.data.materials.append(_plain("M_WheelBadge", (0.01, 0.04, 0.16), 0.25))
     bpy.ops.object.shade_smooth()
     cap.parent = root
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.036, minor_radius=0.003, major_segments=48, minor_segments=8, location=(0, 0, -0.002))
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.036, minor_radius=0.003, major_segments=48, minor_segments=8, location=(0, 0, -0.002 - dish))
     ring = bpy.context.active_object
     ring.name = name + "_BadgeRing"
     ring.data.materials.append(spoke_m)
     ring.parent = root
     for txt, yoff, sz in (("BC", 0.004, 0.026), ("BLUE COAST", -0.019, 0.0075)):
-        lg = dial_text(name + "_Logo", txt, Vector((yoff, 0, 0.0)), (0, 0, -math.pi / 2), sz, _plain("M_WheelLogo", (0.85, 0.7, 0.35), 0.3))
+        lg = dial_text(name + "_Logo", txt, Vector((yoff, 0, -dish)), (0, 0, -math.pi / 2), sz, _plain("M_WheelLogo", (0.85, 0.7, 0.35), 0.3))
         lg.parent = root
     if style == "stainless5":
         bpy.ops.mesh.primitive_cylinder_add(radius=0.014, depth=0.07, vertices=16, location=(r, 0, 0.035))
@@ -224,8 +288,11 @@ def gauge(name, centre, tilt_deg, radius, kind, mats):
     r_ = u.cross(n)                                  # dial 3 o'clock (driver's right)
     c = Vector(centre)
     rot = Matrix((r_, u, n)).transposed().to_quaternion().to_euler()
-    blk = mats.get("gauge_face") or _plain("M_GaugeFace", (0.008, 0.008, 0.01), 0.4)
-    wht = mats.get("gauge_ink") or _plain("M_GaugeInk", (0.9, 0.9, 0.88), 0.5, emit=0.6)
+    dial_c = HELM.get("dial", (0.008, 0.008, 0.01))
+    light_dial = sum(dial_c) > 1.5
+    blk = mats.get("gauge_face") or _plain("M_GaugeFace_%d" % int(sum(dial_c) * 100), dial_c, 0.4)
+    ink_c = (0.02, 0.02, 0.025) if light_dial else (0.9, 0.9, 0.88)
+    wht = mats.get("gauge_ink") or _plain("M_GaugeInk_%d" % light_dial, ink_c, 0.5, emit=0.0 if light_dial else 0.6)
     red = mats.get("gauge_red") or _plain("M_GaugeRed", (0.8, 0.03, 0.02), 0.5, emit=0.6)
     glass = mats.get("glass")
     # bezel and dial
@@ -233,7 +300,10 @@ def gauge(name, centre, tilt_deg, radius, kind, mats):
     bz = bpy.context.active_object
     bz.name = name + "_Bezel"
     bz.rotation_euler = rot
-    bz.data.materials.append(mats["stainless"])
+    bez = HELM.get("bezel", "stainless")
+    bz.data.materials.append(mats["stainless"] if bez == "stainless" else _plain("M_Bezel_" + bez, (0.75, 0.55, 0.2) if bez == "gold" else (0.02, 0.02, 0.02), 0.25))
+    if bez == "gold":
+        bz.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 1.0
     bpy.ops.object.shade_smooth()
     bpy.ops.mesh.primitive_cylinder_add(radius=radius * 0.97, depth=0.014, vertices=48, location=c - n * 0.004)
     face = bpy.context.active_object

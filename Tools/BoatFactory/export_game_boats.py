@@ -153,8 +153,13 @@ def export_wheels(folder):
     """One steering wheel per style, hub at the origin, wheel axis along Z, spoke reference along X (the game turns it)."""
     import materials as Mt, parts
     os.makedirs(folder, exist_ok=True)
-    for style in ("stainless5", "sport3", "classic_wood", "racing"):
+    import re as _re
+    ids = [r[0] for r in ROW.findall(CPP)]
+    for style in ["stainless5", "sport3", "classic_wood", "racing"] + ids:
         R.reset_scene()
+        parts.HELM.clear()
+        if style in ids:
+            parts.HELM.update(parts.helm_theme(style))
         mats = {"stainless": Mt.stainless("WheelStainless"), "grip": Mt.vinyl("WheelGrip", (0.02, 0.02, 0.02)),
                 "wood": Mt.vinyl("WheelWood", (0.35, 0.16, 0.06)), "carbon": Mt.vinyl("WheelCarbon", (0.03, 0.03, 0.035))}
         root = parts.steering_wheel("Wheel", style, mats)
@@ -170,7 +175,7 @@ def export_wheels(folder):
         ob.parent = None
         ob.matrix_world = mw
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        tag = f"SM_Wheel_{style}"
+        tag = f"SM_Wheel_{parts.HELM['wheel'] if parts.HELM else style}"
         ob.name = tag
         bpy.ops.export_scene.fbx(filepath=os.path.join(folder, tag + ".fbx"), use_selection=True, apply_unit_scale=True,
                                  apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE",
@@ -265,6 +270,8 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
     _specs.clear()
     import parts as _parts
     _parts.GAUGE_MARKS.clear()
+    _parts.HELM.clear()
+    _parts.HELM.update(_parts.helm_theme(bid))
     hp_each = max(2.5, hp / n)
     import layouts
     _, has_outboards = layouts.build(cat, L, B, H, n, int(hp_each), "Tidewell", os.path.join(out, "decals"),

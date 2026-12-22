@@ -145,7 +145,11 @@ def helm(spec, t, y, mats, style="sport3", dash_w=0.6, dash_h=0.75, seat_style="
         dash_w = max(min(dash_w, 2 * room), 0.3)
         y = math.copysign(max(room - dash_w / 2, 0.0), y) if y else 0.0
     dash = parts.rounded_box(name + "Dash", (0.5, dash_w, dash_h), dash_mat or mats["white"], 0.12, 6, (x, y, floor + dash_h / 2))
-    face = parts.rounded_box(name + "Face", (0.03, dash_w * 0.85, 0.26), mats["dash"], 0.01, 2, (x - 0.29, y, floor + dash_h - 0.16))
+    face_m = parts._plain("M_DashFace_%s" % parts.HELM["wheel"], parts.HELM["face"], 0.45) if parts.HELM else mats["dash"]
+    face = parts.rounded_box(name + "Face", (0.03, dash_w * 0.85, 0.26), face_m, 0.01, 2, (x - 0.29, y, floor + dash_h - 0.16))
+    if parts.HELM:   # the boat's own accent pin-stripe along the top of the console
+        stripe = parts.rounded_box(name + "Stripe", (0.51, dash_w + 0.004, 0.025), parts._plain("M_DashAccent_%s" % parts.HELM["wheel"], parts.HELM["accent"], 0.3),
+                                   0.01, 2, (x, y, floor + dash_h - 0.06))
     face.rotation_euler = (0, math.radians(20), 0)      # leans back, facing up toward the driver
     if not parts.GAUGE_MARKS:      # the first helm built is the one the game animates
         parts.gauge_row(name + "Gauge", x - 0.29 - 0.94 * 0.019, y, floor + dash_h - 0.16 + 0.342 * 0.019, 20, dash_w * 0.8, 0.05, mats,
