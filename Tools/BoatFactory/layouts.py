@@ -252,6 +252,9 @@ BOWRIDERS = {
     "Ipanema25":  dict(ws="wrap", vinyl="1E2B45", insert="EDE6D6", h=0.8, sole="teak", rear="sunpad", stripe=False, closed=True),
     "Setouchi24": dict(ws="wrap", vinyl="5B6068", insert="2A2D31", h=0.8, sole=None, rear="bench", stripe=True, closed=True),
     "Corsa21":    dict(ws="wrap", vinyl="8E1B1B", insert="EDE6D6", h=0.76, sole="teak", rear="sunpad", stripe=True, closed=True),
+    # Mediterranean / Maltese 18 ft speedboat: closed foredeck, tall flared bow for short steep chop, low wrap screen
+    "Lampuka18":  dict(ws="wrap_low", vinyl="EDE6D6", insert="1E3A6B", h=0.86, sole=None, rear="bench", stripe=True, closed=True,
+                       hull=dict(sheer_rise=0.24, flare=0.38, deadrise=21, bow_power=0.85)),
     "Thames18":   dict(ws="split_small", vinyl="D9D3C5", insert="5B6068", h=0.8, sole=None, rear="bench", stripe=False),
 }
 
@@ -262,6 +265,7 @@ def bowrider(L, B, H, mats, variant=None, **kw):
     deck = teak() if v["sole"] == "teak" else None
     closed = v.get("closed", False)   # closed-bow sport boat: foredeck over the bow, cockpit behind the screen
     over = dict(cockpit=(0.05, 0.6), sheer_rise=0.16) if closed else {}
+    over.update(v.get("hull", {}))
     if closed:
         deck = None    # moulded white foredeck (teak stays on the cockpit sole only on open boats)
     spec = _hull("Bowrider", L, B, H * v["h"], mats, deck_mat=deck, cockpit_depth=0.55, **over)

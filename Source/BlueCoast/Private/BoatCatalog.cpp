@@ -50,6 +50,7 @@ namespace
 		// More speedboats (added at the end so saved boats keep their index)
 		B.Add(MakeBoat(TEXT("Corsa21"),      TEXT("Corsa 21 Speedster"),         C::Bowrider,      TEXT("Italy"),       TEXT("Low, light sport bowrider with a big outboard."), 6.4f, 2.35f, 1.2f, 1250,  200, 1, 46,  14, 32, 6000));
 		B.Add(MakeBoat(TEXT("Thames18"),     TEXT("Thames 18 Sports"),           C::Bowrider,      TEXT("UK"),          TEXT("Small British bowrider, quick and playful."),    5.5f, 2.2f,  1.1f, 850,   115, 1, 38,  13, 32, 6000));
+		B.Add(MakeBoat(TEXT("Lampuka18"),    TEXT("Lampuka 18 Speedboat"),       C::Bowrider,      TEXT("Malta"),       TEXT("Maltese-style 18 ft speedboat: closed bow, high flared bow for the chop, single outboard."), 5.6f, 2.3f, 1.2f, 950, 150, 1, 42, 14, 32, 6000));
 		B.Add(MakeBoat(TEXT("Lightning26"),  TEXT("Lightning 26 Sport Cuddy"),   C::Offshore,      TEXT("USA"),         TEXT("Compact go-fast with a cuddy and one big outboard."), 8.0f, 2.4f, 1.25f, 2100, 400, 1, 68, 20, 26, 6200));
 		B.Add(MakeBoat(TEXT("Vortex32"),     TEXT("Vortex 32 Go-Fast"),          C::Offshore,      TEXT("USA"),         TEXT("Twin-outboard V-bottom go-fast."),               9.8f, 2.5f,  1.3f, 3200,  900, 2, 78,  24, 24, 6400));
 		B.Add(MakeBoat(TEXT("Interceptor44"),TEXT("Interceptor 44 Offshore"),    C::Offshore,      TEXT("UAE"),         TEXT("Triple-outboard long-range offshore racer."),   13.4f, 2.7f, 1.45f, 6200, 3000, 3, 105, 30, 22, 6800));

@@ -73,12 +73,12 @@ def boat_graphics(bid, name, cat, decal_dir):
     sp = _specs[-1]
     hull_ob = bpy.data.objects["Hull"]
     os.makedirs(decal_dir, exist_ok=True)
-    paint = PAINT.get(cat, (0.0, 0.09, 0.35))
+    paint = PAINT_BY_ID.get(bid, PAINT.get(cat, (0.0, 0.09, 0.35)))
     light = sum(paint) / 3 > 0.35
     ink = (20, 28, 42, 255) if light else (240, 240, 238, 255)
     gold = (196, 160, 70, 255)
     builder = BUILDERS.get(cat, "CORVANE")
-    model = re.sub(r"\s+(Bowrider|Sport Cuddy|Cuddy|Go-Fast|Offshore|Open|RIB|Sports|Speedster|Classic)$", "", name)
+    model = re.sub(r"\s+(Bowrider|Sport Cuddy|Cuddy|Go-Fast|Offshore|Open|RIB|Sports|Speedster|Speedboat|Lancha|Classic)$", "", name)
     side_png = _graphic_png(os.path.join(decal_dir, f"T_Hull2_{bid}.png"), [(builder, 0.42, True, ink), (model.upper(), 0.3, True, gold)], 2048, 512, ink, gold)
     tr_png = _graphic_png(os.path.join(decal_dir, f"T_Transom2_{bid}.png"), [(model.upper(), 0.5, False, ink), ("BLUE COAST", 0.3, False, gold)], 2048, 512, ink, gold)
     side_mat = D._decal_material(side_png, f"M_HullGraphic_{bid}")
@@ -109,6 +109,8 @@ ROW = re.compile(r'MakeBoat\(TEXT\("(\w+)"\),\s*TEXT\("([^"]+)"\),\s*C::(\w+),.*
 PAINT = {"Bowrider": (0.75, 0.04, 0.03), "Runabout": (0.25, 0.08, 0.02), "Offshore": (0.02, 0.02, 0.02),
          "CenterConsole": (0.0, 0.09, 0.35), "DayCruiser": (0.85, 0.86, 0.86), "SportCruiser": (0.85, 0.86, 0.86),
          "CabinCruiser": (0.05, 0.1, 0.2), "RIB": (0.3, 0.32, 0.35), "JetBoat": (0.9, 0.45, 0.02)}
+
+PAINT_BY_ID = {"Lampuka18": (0.85, 0.86, 0.86)}   # white hull, navy trim (Maltese style)
 
 out = os.path.abspath(sys.argv[1])
 
@@ -226,7 +228,7 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
     hp_each = max(2.5, hp / n)
     import layouts
     _, has_outboards = layouts.build(cat, L, B, H, n, int(hp_each), "Tidewell", os.path.join(out, "decals"),
-                                     PAINT.get(cat, (0.0, 0.09, 0.35)), "bracket" if L > 8.5 else "transom", variant=bid)
+                                     PAINT_BY_ID.get(bid, PAINT.get(cat, (0.0, 0.09, 0.35))), "bracket" if L > 8.5 else "transom", variant=bid)
     boat_graphics(bid, name, cat, os.path.join(out, "decals"))
     # Origin = hull keel, centred on the hull (not on the motors/T-top), so the game can seat it on its physics body.
     import mathutils
