@@ -1,5 +1,6 @@
 #include "BoatPawn.h"
 #include "BlueCoastTerrain.h"
+#include "EngineSynthWave.h"
 #include "EngineCatalog.h"
 #include "BoatCatalog.h"
 #include "Engine/Engine.h"
@@ -387,6 +388,14 @@ void ABoatPawn::BeginPlay()
 	{
 		// Imported by Tools/Unreal/setup_world.py from Content/Audio/Source/Engine_Loop.wav
 		Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/Engine_Loop.Engine_Loop"));
+	}
+	// Engine sound is made in code from the fitted engine (cylinders, stroke, layout, drive type, power):
+	// every engine sounds different. A sound asset in the boat spec still wins.
+	if (Spec.EngineSoundPath.IsEmpty() || !Sound)
+	{
+		EngineSynth = NewObject<UEngineSynthWave>(this);
+		EngineSynth->SetVoice(MakeEngineVoice());
+		Sound = EngineSynth;
 	}
 	if (Sound)
 	{
@@ -1502,6 +1511,34 @@ void ABoatPawn::UpdateCamera(float Dt)
 	}
 }
 
+FEngineVoice ABoatPawn::MakeEngineVoice()
+{
+	FEngineVoice Vc;
+	EngineSynthModel = Tuning.EngineModel;
+	Vc.EngineCount = FMath::Max(Spec.EngineCount, 1);
+	Vc.Seed = GetTypeHash(GetName());
+	if (Tuning.EngineModel != INDEX_NONE)
+	{
+		const FEngineModel& E = EngineCatalog::Get(Tuning.EngineModel);
+		Vc.Cylinders = E.Cylinders;
+		Vc.Stroke = E.Stroke;
+		Vc.bVee = E.Layout && E.Layout[0] == TEXT('V');
+		Vc.bSupercharged = E.bSupercharged;
+		Vc.bElectric = E.bElectric;
+		Vc.Kind = (int32)E.Kind;
+		Vc.Hp = E.HP;
+		Vc.Seed ^= GetTypeHash(FString(E.Id));
+	}
+	else
+	{
+		Vc.Kind = (int32)UBoatCatalog::DriveKind(Spec);
+		Vc.Hp = Spec.EnginePowerHP / Vc.EngineCount;
+		Vc.Cylinders = Vc.Hp > 300 ? 8 : (Vc.Hp > 120 ? 6 : 4);
+		Vc.bVee = Vc.Cylinders >= 6;
+	}
+	return Vc;
+}
+
 void ABoatPawn::UpdateAudio()
 {
 	if (!EngineAudio->Sound)
@@ -1519,6 +1556,17 @@ void ABoatPawn::UpdateAudio()
 	if (!EngineAudio->IsPlaying())
 	{
 		EngineAudio->Play();
+	}
+	if (EngineSynth && EngineAudio->Sound == EngineSynth)
+	{
+		if (EngineSynthModel != Tuning.EngineModel)
+		{
+			EngineSynth->SetVoice(MakeEngineVoice()); // engine swapped in the garage
+		}
+		EngineSynth->SetState(EngineRPM, EngineLoad, Throttle);
+		EngineAudio->SetPitchMultiplier(1.0f);
+		EngineAudio->SetVolumeMultiplier((0.55f + 0.45f * EngineLoad) * RunFade * VolumeScale(true));
+		return;
 	}
 	const float RpmFrac = Spec.MaxRPM > 0.0f ? EngineRPM / Spec.MaxRPM : 0.0f;
 	EngineAudio->SetPitchMultiplier(FMath::Max(0.6f + 1.4f * RpmFrac, 0.2f));

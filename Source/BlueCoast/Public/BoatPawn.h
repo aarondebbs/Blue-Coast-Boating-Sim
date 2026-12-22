@@ -274,6 +274,9 @@ private:
 	void ApplyThrust();
 	void UpdateCamera(float Dt);
 	void UpdateAudio();
+	struct FEngineVoice MakeEngineVoice();
+	UPROPERTY(Transient) TObjectPtr<class UEngineSynthWave> EngineSynth;
+	int32 EngineSynthModel = INDEX_NONE;
 
 	float ReadPedal(float Raw) const;
 

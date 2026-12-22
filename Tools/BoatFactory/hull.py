@@ -1,4 +1,4 @@
-"""Hull generator: lofts real hull cross-sections into a subdivision-surface mesh.
+"""Hull generator (v2): hull drawn from keel, chine and sheer lines like a real planing-hull lines plan, then lofts its cross-sections into a subdivision-surface mesh.
 
 Units: metres, Blender axes X forward, Y left (Blender is right-handed), Z up.
 The FBX exporter converts to Unreal (X forward, Y right, Z up, cm).
@@ -65,8 +65,46 @@ class HullSpec:
         spring = 0.025 * self.H * math.sin(math.pi * min(t / 0.75, 1.0))
         return self.H / 2 + self.H * self.sheer_rise * t ** 2.2 - spring
 
+    # --- hull lines (how a planing hull is drawn: keel, chine and sheer lines, then sections between them) ---
+    def chine_y(self, t):
+        """Chine half-breadth. Parallel aft, then sweeps in to meet the stem just above the waterline."""
+        b = self.half_beam(t)
+        aft = (0.86 - 0.06 * smoothstep(0.3, 0.6, t)) * b                     # flare grows forward
+        return aft * (1.0 - smoothstep(0.78, 0.985, t) ** 1.25)
+
+    def chine_z(self, t):
+        """Chine height. Low and straight aft (the planing surface), then sweeping up toward the stem,
+        ending around 40% of the bow's depth: the chine line seen on the topsides."""
+        zk = self.keel_z(t)
+        bc = self.chine_y(t)
+        aft = zk + bc * math.tan(math.radians(self.deadrise))
+        stem_top = self.keel_z(1.0) + 0.42 * (self.sheer_z(1.0) - self.keel_z(1.0))
+        z = aft + (stem_top - aft) * smoothstep(0.45, 1.0, t) ** 1.5
+        return min(max(z, zk + 0.01), self.sheer_z(t) - 0.15 * self.H)
+
     def deadrise_at(self, t):
-        return self.deadrise + (55 - self.deadrise) * smoothstep(0.45, 1, t) ** 1.3
+        bc = self.chine_y(t)
+        if bc < 1e-3:
+            return 60.0
+        return math.degrees(math.atan2(self.chine_z(t) - self.keel_z(t), bc))
+
+    def flare_power(self, t):
+        """Topside flare: near-vertical topsides aft, increasingly flared (convex) toward the bow."""
+        return 1.0 + self.flare * 6.0 * smoothstep(0.35, 1.0, t) ** 1.2
+
+    def inner_half_width(self, t, z, wall=0.07):
+        """Clear half-width inside the hull at station t and height z (outer skin minus the moulding thickness):
+        the most a part at that height may reach out to without showing through the topsides or the bottom."""
+        t = min(max(t, 0.0), 0.995)
+        pts, hard = self.section(t)
+        outer = pts[:hard[-3] + 1]
+        if z >= outer[-1][1]:
+            return max(self.gunwale_y(t), 0.0)
+        w = 0.0
+        for a, b in zip(outer, outer[1:]):
+            if (a[1] - z) * (b[1] - z) <= 0 and a[1] != b[1]:
+                w = a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1])
+        return max(w - wall, 0.0)
 
     def cockpit_window(self, t):
         a, e = self.cockpit
@@ -90,9 +128,11 @@ class HullSpec:
         b = self.half_beam(t)
         zk = self.keel_z(t)
         zs = self.sheer_z(t)
-        bc = (0.86 - self.flare * smoothstep(0.45, 1.0, t)) * b  # flared bow: chine tucks in forward
-        tan_d = math.tan(math.radians(self.deadrise_at(t)))
-        zc = max(min(zk + bc * tan_d, zs - 0.18 * self.H), zk)
+        bc = self.chine_y(t)
+        zc = self.chine_z(t)
+        tan_d = (zc - zk) / max(bc, 1e-4)
+        # warped bottom: straight (monohedron) aft, convex forward so the bow sections are fuller than a plain V
+        convex = 0.3 * smoothstep(0.5, 1.0, t)
         rake = self.L * self.rake * smoothstep(0.6, 1.0, t) ** 1.4
 
         tr_w = max(0.0, 1.0 - t / 0.04)
@@ -108,22 +148,26 @@ class HullSpec:
         for k in range(n_bottom + 1):
             f = k / n_bottom
             y = f * bc
-            z = zk + y * tan_d * (0.92 + 0.08 * f)
+            z = zk + (zc - zk) * (f - convex * f * (1.0 - f))
             pts.append((y, min(z, zc), xr(z)))
             if 0 < k < n_bottom and k % 2 == 0:
                 # strake: tiny flat ledge
-                pts.append((y + 0.012, min(z, zc), xr(z)))
+                pts.append((y + 0.012 * min(bc / max(0.5 * self.half_beam(0.5), 1e-3), 1.0), min(z, zc), xr(z)))
                 hard += [len(pts) - 2, len(pts) - 1]
         # reversed chine flat
         hard.append(len(pts) - 1)
-        pts.append((bc + 0.035 * self.B, zc - 0.004, xr(zc)))
+        # chine flat (spray rail): full width aft, fading out where the chine runs into the stem
+        cw = 0.035 * self.B * min(bc / max(0.5 * self.half_beam(0.5), 1e-3), 1.0) ** 1.5
+        pts.append((bc + cw, zc - 0.004, xr(zc)))
         hard.append(len(pts) - 1)
         # topsides with slight flare
         gy = self.gunwale_y(t)
         r = max(min(self.sheer_round, (b - gy) * 0.6, (zs - zc) * 0.3), 0.0)
-        for k in range(1, 5):
-            f = k / 4
-            y = bc + 0.035 * self.B + (b - bc - 0.035 * self.B) * (1 - (1 - f) ** 1.6)
+        flat = bc + cw
+        fp = self.flare_power(t)
+        for k in range(1, 6):
+            f = k / 5
+            y = flat + max(b - flat, 0.0) * (1 - (1 - f) ** fp)    # convex flare that rolls out toward the sheer
             z = zc + (zs - r - zc) * f
             pts.append((y, z, xr(z)))
         # rounded shoulder from the topsides over onto the deck (no knife-edge box corner)

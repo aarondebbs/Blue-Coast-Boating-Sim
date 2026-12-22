@@ -139,6 +139,11 @@ def helm(spec, t, y, mats, style="sport3", dash_w=0.6, dash_h=0.75, seat_style="
     """Dash console with wheel and gauges at station t, offset y (starboard is negative); helm seat behind it."""
     floor = spec.sole_z(t)
     x = spec.x(t)
+    # keep the console inside the hull (narrow forward cockpits, e.g. classic runabouts)
+    room = min(spec.inner_half_width(t, floor + 0.02), spec.inner_half_width(t, floor + dash_h))
+    if abs(y) + dash_w / 2 > room:
+        dash_w = max(min(dash_w, 2 * room), 0.3)
+        y = math.copysign(max(room - dash_w / 2, 0.0), y) if y else 0.0
     dash = parts.rounded_box(name + "Dash", (0.5, dash_w, dash_h), dash_mat or mats["white"], 0.12, 6, (x, y, floor + dash_h / 2))
     face = parts.rounded_box(name + "Face", (0.03, dash_w * 0.85, 0.26), mats["dash"], 0.01, 2, (x - 0.26, y, floor + dash_h - 0.16))
     face.rotation_euler = (0, math.radians(-20), 0)
@@ -154,13 +159,21 @@ def helm(spec, t, y, mats, style="sport3", dash_w=0.6, dash_h=0.75, seat_style="
     # throttle binnacle on the inboard side of the wheel
     parts.smooth_tube("Throttle", [Vector((x - 0.25, y + (0.25 if y <= 0 else -0.25), floor + dash_h - 0.05)),
                                    Vector((x - 0.36, y + (0.25 if y <= 0 else -0.25), floor + dash_h + 0.08))], 0.009, mats["stainless"])
+    ts = t - 1.0 / spec.L
+    seat_room = min(spec.inner_half_width(ts, spec.sole_z(ts) + 0.02), spec.inner_half_width(ts, spec.sole_z(ts) + 0.5))
+    sy = y
+    if abs(y) + seat_w / 2 > seat_room:
+        seat_w = max(min(seat_w, 2 * seat_room), 0.4)
+        sy = math.copysign(max(seat_room - seat_w / 2, 0.0), y) if y else 0.0
     st = parts.seat(name + "Seat", seat_w, 0.55, 0.5, mats, style=seat_style)
-    st.location = (x - 1.0, y, floor)
+    st.location = (x - 1.0, sy, floor)
     return x, floor + dash_h
 
 
 def bench(spec, t, mats, name="Bench", frac=1.7, depth=0.5, height=0.45, back=True, rot=0.0):
-    b = parts.seat(name, spec.gunwale_y(t) * frac, depth, height, mats, style="bench", back=back)
+    z = spec.sole_z(t) + 0.02
+    width = min(spec.gunwale_y(t) * frac, 2 * min(spec.inner_half_width(t - depth / 2 / spec.L, z), spec.inner_half_width(t + depth / 2 / spec.L, z)))
+    b = parts.seat(name, width, depth, height, mats, style="bench", back=back)
     b.location = (spec.x(t), 0, spec.sole_z(t))
     b.rotation_euler = (0, 0, rot)
     return b
@@ -171,9 +184,21 @@ def side_bench(spec, t0, t1, mats, name="SideBench"):
     Each bench follows the hull side (angled in toward the bow) so its ends never poke through the topsides."""
     for side in (1, -1):
         x0, x1 = spec.x(t0), spec.x(t1)
-        y0, y1 = spec.gunwale_y(t0) - 0.26, spec.gunwale_y(t1) - 0.26
-        if y1 < 0.25:          # bow too narrow for the forward end: stop where there is room
-            y1 = 0.25
+        # outer face of the seat base must stay inside the hull at the sole (flared topsides narrow down there)
+        def fit(t):
+            z = spec.sole_z(t) + 0.02
+            return min(spec.gunwale_y(t) - 0.26, spec.inner_half_width(t, z) - 0.23, spec.inner_half_width(t, z + 0.42) - 0.23)
+        while fit(t1) < 0.3 and t1 > t0 + 0.06:   # bow too narrow for the forward end: stop where there is room
+            t1 -= 0.005
+        x1 = spec.x(t1)
+        y0, y1 = fit(t0), fit(t1)
+        # straight bench: its line must clear the hull all along (curved hull side bulges in between the ends)
+        for k in range(1, 8):
+            u = k / 8
+            slack = fit(t0 + (t1 - t0) * u) - (y0 + (y1 - y0) * u)
+            if slack < 0:
+                y0 += slack
+                y1 += slack
         length = math.hypot(x1 - x0, y1 - y0) * 0.94
         s = parts.seat(name, length, 0.42, 0.42, mats, style="bench", back=False)
         s.location = ((x0 + x1) / 2, side * (y0 + y1) / 2, max(spec.sole_z(t0), spec.sole_z(t1)))

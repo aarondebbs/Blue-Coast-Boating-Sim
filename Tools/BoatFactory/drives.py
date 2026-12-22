@@ -174,6 +174,57 @@ def _cowling_mesh(name, shape, scale, mat):
     return ob, (l, w, h)
 
 
+def _foil_ring(bm, x_le, chord, thick, z, n=24, y0=0.0):
+    """One NACA-style section (rounded leading edge at x_le, facing +X; sharp-ish trailing edge aft) at height z."""
+    ring = []
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        u = (1 - math.cos(a)) / 2          # 0 at the leading edge .. 1 at the trailing edge
+        yt = 5 * thick * (0.2969 * math.sqrt(u) - 0.126 * u - 0.3516 * u ** 2 + 0.2843 * u ** 3 - 0.1036 * u ** 4) * chord
+        ring.append(bm.verts.new((x_le - u * chord, y0 + (yt if a < math.pi else -yt), z)))
+    return ring
+
+
+def _loft(name, rings_fn, count, mat, cap=True, subsurf=1):
+    bm = bmesh.new()
+    rings = [rings_fn(bm, i) for i in range(count)]
+    for a, b in zip(rings, rings[1:]):
+        n = len(a)
+        for k in range(n):
+            bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
+    if cap:
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    for f in me.polygons:
+        f.use_smooth = True
+    ob = _link(bpy.data.objects.new(name, me))
+    me.materials.append(mat)
+    if subsurf:
+        m = ob.modifiers.new("Sub", "SUBSURF")
+        m.levels = m.render_levels = subsurf
+    return ob
+
+
+def _foil_strut(name, stations, mat, n=24):
+    """Vertical foil lofted through stations [(z, x_le, chord, thickness), ...] bottom to top."""
+    return _loft(name, lambda bm, i: _foil_ring(bm, stations[i][1], stations[i][2], stations[i][3], stations[i][0], n), len(stations), mat)
+
+
+def _torpedo(name, x_nose, length, z, r, mat, n=24, m=14):
+    """Gearcase torpedo: bullet nose, full body, tapering to the prop hub (open aft end hidden by the hub)."""
+    def ring(bm, i):
+        u = i / (m - 1)
+        prof = math.sqrt(max(1 - ((0.3 - u) / 0.3) ** 2, 0.0)) if u < 0.3 else 1 - 0.38 * ((u - 0.3) / 0.7) ** 1.6
+        rr = max(r * prof, r * 0.04)
+        x = x_nose - u * length
+        return [bm.verts.new((x, rr * math.cos(2 * math.pi * k / n), z + rr * 1.05 * math.sin(2 * math.pi * k / n))) for k in range(n)]
+    return _loft(name, ring, m, mat)
+
+
 def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, shape=None):
     """Outboard engine; origin at the transom mounting bolt line (top of bracket, the trim/tilt pivot). Faces +X (bow)."""
     cfg = dict(BRANDS[brand])
@@ -201,21 +252,39 @@ def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, sh
         pl.location = (cx - 0.02 * s, side * (cw / 2 * 0.97 + 0.004), 0.16 + ch * 0.42)
         pl.data.materials.append(dm)
         pl.parent = root
-    # midsection / driveshaft housing
-    mid_top, plate_z = -0.06, -(shaft_len + 0.05)
-    rounded_box(name + "_Mid", (0.26 * s, 0.2 * s, mid_top - plate_z), paint, 0.05 * s, 4, (cx + 0.05, 0, (mid_top + plate_z) / 2)).parent = root
-    # anti-ventilation plate
-    rounded_box(name + "_Plate", (0.46 * s, 0.3 * s, 0.012), paint, 0.005, 2, (cx - 0.03, 0, plate_z)).parent = root
-    # gearcase torpedo with nose cone, skeg
+    # parting line between cowl and chaps (dark rubber seal band) and rear intake vents
+    rounded_box(name + "_Seal", (cl * 0.98, cw * 0.99, 0.018), brand_mats.get("dark", brand_mats["prop"]), 0.008, 2, (cx, 0, 0.16)).parent = root
+    for k in range(3):
+        rounded_box(name + f"_Vent{k}", (0.012, cw * 0.42, 0.025 * s), brand_mats.get("dark", brand_mats["prop"]), 0.006, 2,
+                    (cx - cl * 0.36 - k * 0.035 * s, 0, 0.16 + ch * 0.82 - k * 0.02 * s)).parent = root
+    # midsection / driveshaft housing: streamlined foil, chord tapering toward the plate, leading edge raked
+    mid_top, plate_z = -0.02, -(shaft_len + 0.05)
+    H = mid_top - plate_z
+    st = []
+    for k in range(7):
+        u = k / 6                                  # 0 at the plate .. 1 under the chaps
+        chord = (0.30 + 0.16 * u ** 1.5) * s
+        st.append((plate_z + u * H, cx + 0.12 * s + 0.04 * s * u, chord, 0.30 - 0.06 * u))
+    _foil_strut(name + "_Mid", st, paint).parent = root
+    # exhaust relief outlet and water pickup on the midsection
+    for side in (1, -1):
+        rounded_box(name + f"_Relief{side}", (0.05 * s, 0.004, 0.02 * s), brand_mats.get("dark", brand_mats["prop"]), 0.004, 2,
+                    (cx - 0.08 * s, side * 0.045 * s, mid_top - 0.12)).parent = root
+    # anti-ventilation (cavitation) plate: foil-shaped plan, with the trim tab / anode under it aft
+    plate = _loft(name + "_Plate", lambda bm, i: _foil_ring(bm, cx + 0.16 * s, 0.5 * s, 0.75, plate_z + (0.006 if i else -0.006), 32), 2, paint, subsurf=0)
+    plate.parent = root
+    rounded_box(name + "_TrimTab", (0.09 * s, 0.03 * s, 0.03 * s), brand_mats["stainless"], 0.01, 2, (cx - 0.24 * s, 0, plate_z - 0.025)).parent = root
+    # gearcase: foil strut down to a bullet torpedo, then the skeg
     tz = plate_z - 0.15 * s
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.075 * s, segments=32, ring_count=16, location=(cx + 0.06, 0, tz))
-    torp = bpy.context.active_object
-    torp.scale = (3.4, 1, 1)
-    torp.data.materials.append(paint)
-    bpy.ops.object.shade_smooth()
-    torp.parent = root
-    rounded_box(name + "_Strut", (0.2 * s, 0.07 * s, plate_z - tz), paint, 0.03 * s, 3, (cx + 0.06, 0, (plate_z + tz) / 2)).parent = root
-    rounded_box(name + "_Skeg", (0.18 * s, 0.025, 0.16 * s), paint, 0.01, 2, (cx - 0.05, 0, tz - 0.12 * s)).parent = root
+    gst = [(tz, cx + 0.2 * s, 0.4 * s, 0.22), (plate_z - 0.005, cx + 0.15 * s, 0.38 * s, 0.24)]
+    _foil_strut(name + "_Strut", gst, paint).parent = root
+    _torpedo(name + "_Torpedo", cx + 0.23 * s, 0.42 * s, tz, 0.068 * s, paint).parent = root
+    _foil_strut(name + "_Skeg", [(tz - 0.2 * s, cx - 0.02 * s, 0.13 * s, 0.14), (tz - 0.03 * s, cx + 0.12 * s, 0.3 * s, 0.16)], paint).parent = root
+    # water intake grilles on the gearcase sides
+    for side in (1, -1):
+        for k in range(3):
+            rounded_box(name + f"_Intake{side}_{k}", (0.03 * s, 0.003, 0.006), brand_mats.get("dark", brand_mats["prop"]), 0.002, 1,
+                        (cx + 0.12 * s, side * 0.03 * s, tz + 0.05 * s + k * 0.012)).parent = root
     # propeller
     d_in, p_in, nb, rot = prop_cfg
     pr = propeller(name + "_Prop", d_in, p_in, nb, brand_mats["prop"], rotation=rot)
