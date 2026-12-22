@@ -342,10 +342,7 @@ void ABlueCoastHUD::DrawTach(const ABoatPawn* Boat, float CX, float CY, float R)
 		DrawRect(Boat->GetPropVentilation() > 0.35f ? Amber : AccentC, JX, TY + TH * (1.0f - JF), 8.0f, TH * JF);
 		DrawTextC(FString::Printf(TEXT("JACK %.1f\""), Boat->GetJackPlateIn()), JX + 4.0f, TY + TH + 8.0f, TextDim, 0.9f, false);
 	}
-	if (Boat->GetPropVentilation() > 0.35f && Boat->GetPower() > 0.2f)
-	{
-		DrawTextC(TEXT("PROP VENTILATING - trim in or lower the jack plate"), CX, TY - 28.0f, Amber, 1.0f, true);
-	}
+
 }
 
 float ABlueCoastHUD::MeasureDepthM(const ABoatPawn* Boat)

@@ -1141,14 +1141,7 @@ void ABoatPawn::UpdateHelm(float Dt)
 	// Hydraulic jack plate: raise / lower the engines while driving (needs the key on for the pump).
 	if (HasHydraulicJack() && !FMath::IsNearlyZero(JackInput))
 	{
-		if (EngineState == EEngineState::Off)
-		{
-			ShowHelmMessage(TEXT("Turn the key ON to use the hydraulic jack plate"));
-		}
-		else
-		{
-			JackLiftIn = FMath::Clamp(JackLiftIn + JackInput * 1.5f * Dt, 0.0f, GetJackTravelIn()); // ~1.5 in/s
-		}
+		JackLiftIn = FMath::Clamp(JackLiftIn + JackInput * 1.5f * Dt, 0.0f, GetJackTravelIn()); // ~1.5 in/s
 	}
 	if (IsLocallyControlled() && !HasAuthority() && FMath::Abs(JackLiftIn - LastSentJack) > 0.05f)
 	{
@@ -1160,21 +1153,13 @@ void ABoatPawn::UpdateHelm(float Dt)
 	bTrimAtStop = false;
 	if (!FMath::IsNearlyZero(TrimInput))
 	{
-		if (EngineState == EEngineState::Off)
+		// Sandbox: trim and tilt freely at any rpm, key on or off; the physics deals with the result.
+		if (TrimInput > 0.0f)
 		{
-			ShowHelmMessage(TEXT("Turn the key ON (I / D-pad right) to use power trim"));
-		}
-		else if (TrimInput > 0.0f)
-		{
-			const bool bTiltAllowed = EngineState != EEngineState::Running || EngineRPM < TiltMaxRPM;
-			const float Limit = bTiltAllowed ? TiltMax : 1.0f;
+			const float Limit = TiltMax;
 			if (TrimPos >= Limit - 1e-3f)
 			{
 				bTrimAtStop = true;
-				if (!bTiltAllowed && TrimPos < TiltMax - 1e-3f)
-				{
-					ShowHelmMessage(TEXT("Top of trim range - tilt only works below 2200 rpm"));
-				}
 			}
 			TrimPos = FMath::Min(TrimPos + Dt * (TrimPos >= 1.0f ? TiltRate : TrimRate), Limit);
 		}
