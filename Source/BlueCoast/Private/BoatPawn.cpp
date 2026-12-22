@@ -2005,7 +2005,7 @@ void ABoatPawn::BuildHelmDetail()
 		// gauges: SOCKET_Gauge<i>_<KIND>, with _N (face normal) and _U (12 o'clock, at needle length)
 		if (Name.StartsWith(TEXT("SOCKET_Gauge")) && !Name.EndsWith(TEXT("_N")) && !Name.EndsWith(TEXT("_U")))
 		{
-			FVector C, Np, Up;
+			FVector C = FVector::ZeroVector, Np = FVector::ZeroVector, Up = FVector::ZeroVector;
 			if (!Sock(Name, C) || !Sock(Name + TEXT("_N"), Np) || !Sock(Name + TEXT("_U"), Up))
 			{
 				continue;
@@ -2030,7 +2030,7 @@ void ABoatPawn::BuildHelmDetail()
 		// wheel: SOCKET_Wheel_<style> at the hub, _N along the column toward the driver, _U to the spoke reference
 		else if (Name.StartsWith(TEXT("SOCKET_Wheel_")) && Name != TEXT("SOCKET_Wheel_N") && Name != TEXT("SOCKET_Wheel_U"))
 		{
-			FVector C, Np, Up;
+			FVector C = FVector::ZeroVector, Np = FVector::ZeroVector, Up = FVector::ZeroVector;
 			const FString Style = Name.RightChop(13);
 			UStaticMesh* WheelMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Props/SM_Wheel_%s.SM_Wheel_%s"), *Style, *Style));
 			if (WheelMesh && Sock(Name, C) && Sock(TEXT("SOCKET_Wheel_N"), Np) && Sock(TEXT("SOCKET_Wheel_U"), Up))
@@ -2049,7 +2049,7 @@ void ABoatPawn::BuildHelmDetail()
 		// throttle / shift levers: SOCKET_Throttle<i> (pivot) and _T (knob)
 		else if (Name.StartsWith(TEXT("SOCKET_Throttle")) && !Name.EndsWith(TEXT("_T")))
 		{
-			FVector P, T;
+			FVector P = FVector::ZeroVector, T = FVector::ZeroVector;
 			if (!Sock(Name, P) || !Sock(Name + TEXT("_T"), T))
 			{
 				continue;
@@ -2113,7 +2113,7 @@ void ABoatPawn::UpdateHelmDetail(float Dt)
 	const bool bRunning = EngineRPM > 300.0f;
 	EngineTempC = FMath::FInterpTo(EngineTempC, bRunning ? 72.0f + 8.0f * FMath::Abs(Power) : 20.0f, Dt, bRunning ? 0.02f : 0.005f);
 	FuelLevel = FMath::Max(0.05f, FuelLevel - Dt * FMath::Abs(Power) * 0.00004f);
-	const float RpmMax = Spec.MaxRPM > 6400.0f ? 8000.0f : 7000.0f;
+	const float RpmMax = 8000.0f; // dial 0-8 x1000 (Tools/BoatFactory/parts.py GAUGE_LABELS)
 	for (FHelmNeedle& G : HelmNeedles)
 	{
 		UStaticMeshComponent* M = G.Mesh.Get();
@@ -2122,7 +2122,7 @@ void ABoatPawn::UpdateHelmDetail(float Dt)
 			continue;
 		}
 		float Target = 0.0f;
-		if (G.Kind == TEXT("SPEED")) { Target = FMath::Abs(SpeedKnots) / 70.0f; }
+		if (G.Kind == TEXT("SPEED")) { Target = FMath::Abs(SpeedKnots) / 90.0f; }  // dial 0-90 knots
 		else if (G.Kind == TEXT("RPM")) { Target = EngineRPM / RpmMax; }
 		else if (G.Kind == TEXT("TRIM")) { Target = TrimPos; }
 		else if (G.Kind == TEXT("TEMP")) { Target = (EngineTempC - 40.0f) / 80.0f; }

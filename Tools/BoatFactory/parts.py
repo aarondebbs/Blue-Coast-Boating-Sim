@@ -143,6 +143,21 @@ def steering_wheel(name, style, mats):
     mod.width = 0.008
     mod.segments = 3
     hub.parent = root
+    # centre cap: navy enamel badge with the maker's mark (fictional Blue Coast emblem)
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.036, depth=0.004, vertices=48, location=(0, 0, -0.004))
+    cap = bpy.context.active_object
+    cap.name = name + "_Badge"
+    cap.data.materials.append(_plain("M_WheelBadge", (0.01, 0.04, 0.16), 0.25))
+    bpy.ops.object.shade_smooth()
+    cap.parent = root
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.036, minor_radius=0.003, major_segments=48, minor_segments=8, location=(0, 0, -0.002))
+    ring = bpy.context.active_object
+    ring.name = name + "_BadgeRing"
+    ring.data.materials.append(spoke_m)
+    ring.parent = root
+    for txt, yoff, sz in (("BC", 0.004, 0.026), ("BLUE COAST", -0.019, 0.0075)):
+        lg = dial_text(name + "_Logo", txt, Vector((yoff, 0, 0.0)), (0, 0, -math.pi / 2), sz, _plain("M_WheelLogo", (0.85, 0.7, 0.35), 0.3))
+        lg.parent = root
     if style == "stainless5":
         bpy.ops.mesh.primitive_cylinder_add(radius=0.014, depth=0.07, vertices=16, location=(r, 0, 0.035))
         knob = bpy.context.active_object
@@ -225,8 +240,9 @@ def gauge(name, centre, tilt_deg, radius, kind, mats):
     face.name = name + "_Dial"
     face.rotation_euler = rot
     face.data.materials.append(blk)
-    # ticks over a 270 degree sweep: major every 3rd, red zone at the top end for RPM / TEMP, low end for FUEL / VOLT
-    nt = 31
+    # dial scale (the game's needle uses the same ranges): numbers at every major tick
+    labels = GAUGE_LABELS[kind]
+    nt = (len(labels) - 1) * 5 + 1
     for k in range(nt):
         ang = math.radians(-135 + 270 * k / (nt - 1))
         d = u * math.cos(ang) + r_ * math.sin(ang)
@@ -239,22 +255,14 @@ def gauge(name, centre, tilt_deg, radius, kind, mats):
         tk.scale = (radius * (0.035 if major else 0.018), ln, 0.0012)
         tk.rotation_euler = Matrix((d.cross(n), d, n)).transposed().to_quaternion().to_euler()
         tk.data.materials.append(red if zone else wht)
-    # numeral band (raised bars stand in for the printed numbers) and the brand dot under the pivot
-    for k in range(0, nt, 5):
-        ang = math.radians(-135 + 270 * k / (nt - 1))
+    # printed numbers inside the ticks, and the gauge title / units under the pivot
+    for k, txt in enumerate(labels):
+        if not txt:
+            continue
+        ang = math.radians(-135 + 270 * k / (len(labels) - 1))
         d = u * math.cos(ang) + r_ * math.sin(ang)
-        bpy.ops.mesh.primitive_cube_add(size=1, location=c + n * 0.0035 + d * radius * 0.55)
-        nb = bpy.context.active_object
-        nb.name = name + "_Num"
-        nb.scale = (radius * 0.12, radius * 0.07, 0.0008)
-        nb.rotation_euler = rot
-        nb.data.materials.append(wht)
-    bpy.ops.mesh.primitive_cube_add(size=1, location=c + n * 0.0035 - u * radius * 0.45)
-    lab = bpy.context.active_object
-    lab.name = name + "_Label"
-    lab.scale = (radius * 0.5, radius * 0.08, 0.0008)
-    lab.rotation_euler = rot
-    lab.data.materials.append(wht)
+        dial_text(name + "_Num", txt, c + n * 0.0032 + d * radius * 0.56, rot, radius * 0.2, wht)
+    dial_text(name + "_Title", GAUGE_TITLES[kind], c + n * 0.0032 - u * radius * 0.42, rot, radius * 0.13, wht)
     # domed glass lens
     if glass is not None:
         bpy.ops.mesh.primitive_uv_sphere_add(radius=radius * 2.0, segments=48, ring_count=24, location=c - n * radius * 1.76)
@@ -274,6 +282,33 @@ def gauge(name, centre, tilt_deg, radius, kind, mats):
 
 
 GAUGE_MARKS = []
+
+# Dial scales: the game's needles (BoatPawn::UpdateHelmDetail) use the same full-scale values.
+GAUGE_LABELS = {
+    "SPEED": ["0", "15", "30", "45", "60", "75", "90"],            # knots, 0-90
+    "RPM": ["0", "1", "2", "3", "4", "5", "6", "7", "8"],          # x1000 rpm, 0-8000
+    "TRIM": ["DN", "", "", "", "UP"],
+    "TEMP": ["C", "", "", "", "H"],
+    "FUEL": ["E", "", "1/2", "", "F"],
+    "VOLT": ["8", "", "12", "", "16"],
+}
+GAUGE_TITLES = {"SPEED": "KNOTS", "RPM": "RPM x1000", "TRIM": "TRIM", "TEMP": "TEMP", "FUEL": "FUEL", "VOLT": "VOLTS"}
+
+
+def dial_text(name, txt, loc, rot, size, mat):
+    """Flat printed text on a dial face, centred, reading toward the driver; converted to a mesh for export."""
+    bpy.ops.object.text_add(location=loc)
+    t = bpy.context.active_object
+    t.name = name
+    t.data.body = txt
+    t.data.size = size
+    t.data.align_x = "CENTER"
+    t.data.align_y = "CENTER"
+    t.data.extrude = 0.0002
+    t.rotation_euler = rot
+    t.data.materials.append(mat)
+    bpy.ops.object.convert(target="MESH")
+    return bpy.context.active_object
 
 
 def _plain(name, rgb, rough, emit=0.0):

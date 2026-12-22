@@ -9,7 +9,7 @@ public class BlueCoast : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "Water", "NetCore",
-			"Slate", "SlateCore", "RenderCore", "MoviePlayer", "Json", "JsonUtilities",
+			"Slate", "SlateCore", "RenderCore", "MoviePlayer", "Json", "JsonUtilities", "AudioExtensions",
 			"ImageWrapper", "MeshDescription", "StaticMeshDescription", "Landscape", "ProceduralMeshComponent"
 		});
 
