@@ -953,7 +953,7 @@ def finish(cat, spec, mats):
         trim_tabs(spec, mats)
 
 
-# Fast open cruisers (Maltese style): long low foredeck with a sun pad, low wrap screen, open cockpit, outboards.
+# Maltese speedboats: long low foredeck with a sun pad, low wrap screen, open cockpit, outboards.
 FAST_OPEN = {
     "Xlokk26": dict(vinyl="EDE6D6", insert="1E3A6B", ttop=False),
     "Xlokk30": dict(vinyl="EDE6D6", insert="1E3A6B", ttop=False),
