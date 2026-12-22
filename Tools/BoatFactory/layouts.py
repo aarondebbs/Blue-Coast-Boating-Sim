@@ -415,6 +415,12 @@ GOFASTS = {
     "Lightning26":   dict(rows=1, vinyl="1F1F22", insert="C9372C", hardtop=False),
     "Vortex32":      dict(rows=2, vinyl="DDDDDD", insert="2B4E8C", hardtop=False),
     "Interceptor44": dict(rows=3, vinyl="2A2D31", insert="D9B44A", hardtop=True),
+    # Xlokk Marine: Maltese offshore race boats
+    "Xlokk26":       dict(rows=1, vinyl="ECE7DC", insert="1E3A6B", hardtop=False),
+    "Xlokk30":       dict(rows=2, vinyl="1F1F22", insert="C9372C", hardtop=False),
+    "Xlokk35":       dict(rows=2, vinyl="ECE7DC", insert="1E3A6B", hardtop=False),
+    "Xlokk40":       dict(rows=3, vinyl="2A2D31", insert="D9B44A", hardtop=False),
+    "Xlokk45":       dict(rows=3, vinyl="1F1F22", insert="C9372C", hardtop=False),
 }
 
 
@@ -953,45 +959,6 @@ def finish(cat, spec, mats):
         trim_tabs(spec, mats)
 
 
-# Maltese speedboats: long low foredeck with a sun pad, low wrap screen, open cockpit, outboards.
-FAST_OPEN = {
-    "Xlokk26": dict(vinyl="EDE6D6", insert="1E3A6B", ttop=False),
-    "Xlokk30": dict(vinyl="EDE6D6", insert="1E3A6B", ttop=False),
-    "Xlokk35": dict(vinyl="F2EEE6", insert="2A2D31", ttop=False),
-    "Xlokk40": dict(vinyl="F2EEE6", insert="2A2D31", ttop=False),
-    "Xlokk45": dict(vinyl="E9E2D3", insert="1E2B45", ttop=True),
-}
-
-
-def fast_open(L, B, H, mats, variant=None, **kw):
-    v = FAST_OPEN.get(variant, FAST_OPEN["Xlokk35"])
-    mats = upholstery(mats, v["vinyl"], v["insert"])
-    spec = _hull("Offshore", L, B, H, mats, deck_mat=teak(), cockpit=(0.06, 0.5), sheer_rise=0.04, flare=0.1, rake=0.2, deck_crown=0.07)
-    tint = M.glass("M_CanopyTint", (0.02, 0.03, 0.05))
-    tc = 0.5
-    hw = spec.gunwale_y(tc)
-    deckhouse("Foredeck", spec, tc - 0.01, 0.93, 0.12, mats["white"], inset=0.05, front_drop=1.0, top_taper=0.9)
-    sunpad(spec, 0.62, 0.8, mats, z_lift=0.1, name="ForeSunPad")
-    ws = parts.windshield("Windshield", hw * 0.98, 0.24, 64, 0.5, dict(mats, glass=tint))
-    ws.location = (spec.x(tc) + 0.1, 0, spec.sheer_z(tc) + 0.07)
-    helm(spec, tc - 0.04, -hw * 0.45, mats, style="sport3", dash_w=hw * 0.8, dash_h=0.8, seat_style="bench", seat_w=hw * 1.5)
-    side_bench(spec, 0.16, 0.36, mats, "CockpitLounge")
-    bench(spec, 0.1, mats, "AftBench", frac=1.6)
-    sunpad(spec, 0.03, 0.1, mats, z_lift=0.25, name="AftSunPad")
-    if v["ttop"]:
-        xa, xf = spec.x(tc - 0.2), spec.x(tc - 0.02)
-        zt = spec.sole_z(tc) + 2.0
-        parts.rounded_box("HardTop", (xf - xa + 0.4, hw * 1.7, 0.08), mats["white"], 0.04, 5, ((xa + xf) / 2, 0, zt))
-        for side in (1, -1):
-            for x in (xa, xf):
-                parts.smooth_tube("TopPost", [Vector((x, side * hw * 0.8, spec.sole_z(tc - 0.1))), Vector((x, side * hw * 0.8, zt - 0.04))], 0.035, mats["stainless"])
-    hull_stripe(spec, "Stripe", mats["accent"], t0=0.04, t1=0.8, z_off=0.1, height=0.07, sweep=0.15)
-    swim_platform(spec, mats, length=0.5)
-    cleats(spec, mats)
-    spec.mats = mats
-    return spec
-
-
 BUILDERS = {"CenterConsole": center_console, "Bowrider": bowrider, "Runabout": runabout, "Offshore": offshore, "DayCruiser": day_cruiser,
             "SportCruiser": sport_cruiser, "CabinCruiser": cabin_cruiser, "RIB": rib, "JetBoat": jet_boat}
 
@@ -1003,7 +970,7 @@ def build(cat, L, B, H, engines, hp, brand, decal_dir, paint, mount, variant=Non
         finish(cat, spec, boats.make_materials(paint=paint, brand=brand))
         return spec, True
     mats = boats.make_materials(paint=paint, brand=brand)
-    spec = (fast_open if variant in FAST_OPEN else BUILDERS[cat])(L, B, H, mats, variant=variant)
+    spec = BUILDERS[cat](L, B, H, mats, variant=variant)
     finish(cat, spec, mats)
     if cat in INBOARD_TYPES:
         if cat != "JetBoat":

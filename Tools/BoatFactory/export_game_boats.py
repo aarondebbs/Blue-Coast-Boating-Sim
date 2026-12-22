@@ -78,7 +78,7 @@ def boat_graphics(bid, name, cat, decal_dir):
     ink = (20, 28, 42, 255) if light else (240, 240, 238, 255)
     gold = (196, 160, 70, 255)
     builder = "XLOKK MARINE" if bid.startswith("Xlokk") else BUILDERS.get(cat, "CORVANE")
-    model = re.sub(r"\s+(Bowrider|Sport Cuddy|Cuddy|Go-Fast|Offshore|Open|RIB|Sports|Speedster|Speedboat|Lancha|Fast Open|Classic)$", "", name)
+    model = re.sub(r"\s+(Bowrider|Sport Cuddy|Cuddy|Go-Fast|Offshore|Open|RIB|Sports|Speedster|Speedboat|Lancha|Fast Open|Race|Classic)$", "", name)
     side_png = _graphic_png(os.path.join(decal_dir, f"T_Hull2_{bid}.png"), [(builder, 0.42, True, ink), (model.upper(), 0.3, True, gold)], 2048, 512, ink, gold)
     tr_png = _graphic_png(os.path.join(decal_dir, f"T_Transom2_{bid}.png"), [(model.upper(), 0.5, False, ink), ("BLUE COAST", 0.3, False, gold)], 2048, 512, ink, gold)
     side_mat = D._decal_material(side_png, f"M_HullGraphic_{bid}")
