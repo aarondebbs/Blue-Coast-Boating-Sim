@@ -393,6 +393,10 @@ private:
 	// first-person head motion
 	FVector PrevVelocity = FVector::ZeroVector;
 	FVector HeadOffset = FVector::ZeroVector;
+	FVector SmoothAccel = FVector::ZeroVector;
+	float MouseLookSens = 1.0f, StickLookSens = 1.0f, StickDeadzone = 0.15f, CameraSmoothing = 1.0f;
+	float ChaseDistance = 1.0f, ChaseHeight = 1.0f, ChaseTurnSwing = 0.4f, HelmHeadMotion = 0.6f, HelmHorizonLock = 0.5f;
+	bool bInvertMouseY = false, bInvertStickY = false, bMouseLookHold = false;
 	FVector HalfExtent = FVector(350.0, 125.0, 65.0); // cm, body-local
 	TArray<FVector> Pontoons; // local space (legacy, unused by the pressure model)
 

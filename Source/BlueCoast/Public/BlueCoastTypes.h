@@ -88,6 +88,20 @@ struct FBlueCoastPlayerOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRumble = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RumbleStrength = 1.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bShowCaptain = true;
+	// camera
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MouseLookSensitivity = 1.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bInvertMouseY = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bMouseLookHold = false;      // only look while holding the right mouse button
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float StickLookSensitivity = 1.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bInvertStickY = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float StickDeadzone = 0.15f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CameraAutoCenterDelay = 2.5f; // seconds; 0 = never
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CameraSmoothing = 1.0f;       // 0 = rigid
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ChaseDistance = 1.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ChaseHeight = 1.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ChaseTurnSwing = 0.4f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HelmHeadMotion = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HelmHorizonLock = 0.5f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bWheelForceFeedback = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WheelForceStrength = 1.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bInvertWheelForce = false;

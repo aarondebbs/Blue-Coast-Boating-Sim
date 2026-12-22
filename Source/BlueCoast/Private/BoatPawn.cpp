@@ -1662,18 +1662,31 @@ void ABoatPawn::UpdateCamera(float Dt)
 	{
 	case EBoatCameraMode::Chase:
 		SpringArm->SetUsingAbsoluteRotation(true);
-		SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, H + 100.0f));
-		SpringArm->TargetArmLength = L * 1.2f + 600.0f;
+	{
+		const float OriginZ = H + 100.0f * ChaseHeight;
+		const float Arm = (L * 1.2f + 600.0f) * ChaseDistance;
+		SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, OriginZ));
+		SpringArm->TargetArmLength = Arm;
 		{
-			// swing out with the turn so you see the boat's side as it carves
+			// swing out a little with the turn so you see the boat's side as it carves (adjustable, smoothed)
 			const float YawRate = Body->GetPhysicsAngularVelocityInDegrees().Z;
-			ChaseYawLead = FMath::FInterpTo(ChaseYawLead, FMath::Clamp(-YawRate * 0.35f, -22.0f, 22.0f), Dt, 2.0f);
+			ChaseYawLead = FMath::FInterpTo(ChaseYawLead, FMath::Clamp(-YawRate * 0.35f, -22.0f, 22.0f) * ChaseTurnSwing, Dt, 1.2f);
 		}
-		SpringArm->SetWorldRotation(FRotator(FMath::Clamp(-12.0f + LookPitch, -70.0f, 10.0f), BoatYaw + LookYaw + ChaseYawLead, 0.0f));
-		SpringArm->bEnableCameraLag = true;
-		SpringArm->bEnableCameraRotationLag = true;
-		SpringArm->CameraLagSpeed = 5.0f;
-		SpringArm->CameraRotationLagSpeed = 4.0f;
+		// never let the camera dip under the sea: limit how low the arm can swing
+		const float AboveWater = GetActorLocation().Z + OriginZ - SampleWaterZ(GetActorLocation()) - 60.0f;
+		const float MaxPitch = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(AboveWater / FMath::Max(Arm, 1.0f), -1.0f, 1.0f)));
+		const float Pitch = FMath::Min(FMath::Clamp(-12.0f + LookPitch, -70.0f, 10.0f), MaxPitch);
+		SpringArm->SetWorldRotation(FRotator(Pitch, BoatYaw + LookYaw + ChaseYawLead, 0.0f));
+		// smoothing 0 = rigid; while you are looking around the camera answers at once
+		const bool bLooking = TimeSinceLook < 0.3f;
+		SpringArm->bEnableCameraLag = CameraSmoothing > 0.01f;
+		SpringArm->bEnableCameraRotationLag = CameraSmoothing > 0.01f && !bLooking;
+		SpringArm->CameraLagSpeed = 8.0f / FMath::Max(CameraSmoothing, 0.05f);
+		SpringArm->CameraLagMaxDistance = 250.0f;
+		SpringArm->CameraRotationLagSpeed = 6.0f / FMath::Max(CameraSmoothing, 0.05f);
+		SpringArm->bDoCollisionTest = true;   // pull in instead of going through quays and other boats
+		SpringArm->ProbeSize = 15.0f;
+	}
 		Camera->SetFieldOfView(80.0f + FovOffset);
 		break;
 
@@ -1691,14 +1704,16 @@ void ABoatPawn::UpdateCamera(float Dt)
 		const FVector Vel = Body->GetPhysicsLinearVelocity();
 		const FVector Accel = Dt > 0.0f ? (Vel - PrevVelocity) / Dt : FVector::ZeroVector; // cm/s^2
 		PrevVelocity = Vel;
-		const FVector LocalAccel = GetActorTransform().InverseTransformVectorNoScale(Accel) / 100.0f; // m/s^2
-		const FVector Target = FVector(-LocalAccel.X * 0.6f, -LocalAccel.Y * 0.5f, -LocalAccel.Z * 0.35f).BoundToBox(FVector(-9.0f), FVector(9.0f));
-		HeadOffset = FMath::VInterpTo(HeadOffset, Target, Dt, 6.0f);
+		// physics acceleration is noisy frame to frame (waves, sub-steps): low-pass it before the head reacts
+		SmoothAccel = FMath::VInterpTo(SmoothAccel, Accel, Dt, 5.0f);
+		const FVector LocalAccel = GetActorTransform().InverseTransformVectorNoScale(SmoothAccel) / 100.0f; // m/s^2
+		const FVector Target = (FVector(-LocalAccel.X * 0.6f, -LocalAccel.Y * 0.5f, -LocalAccel.Z * 0.2f) * HelmHeadMotion).BoundToBox(FVector(-8.0f), FVector(8.0f));
+		HeadOffset = FMath::VInterpTo(HeadOffset, Target, Dt, 4.0f);
 		const FRotator BoatRot = GetActorRotation();
 		SpringArm->SetUsingAbsoluteRotation(true);
 		SpringArm->SetRelativeLocation(Eye + HeadOffset);
 		SpringArm->TargetArmLength = 0.0f;
-		SpringArm->SetWorldRotation(FRotator(BoatRot.Pitch * 0.7f + FMath::Clamp(LookPitch - 4.0f, -70.0f, 50.0f), BoatYaw + FMath::Clamp(LookYaw, -160.0f, 160.0f), BoatRot.Roll * 0.45f));
+		SpringArm->SetWorldRotation(FRotator(BoatRot.Pitch * (1.0f - HelmHorizonLock * 0.8f) + FMath::Clamp(LookPitch - 4.0f, -70.0f, 50.0f), BoatYaw + FMath::Clamp(LookYaw, -160.0f, 160.0f), BoatRot.Roll * (1.0f - HelmHorizonLock)));
 		SpringArm->bEnableCameraLag = false;
 		SpringArm->bEnableCameraRotationLag = false;
 		Camera->SetFieldOfView(78.0f + FovOffset);
@@ -2432,7 +2447,7 @@ void ABoatPawn::BuildInput()
 	Map(IA_ThrottleAnalog, EKeys::Gamepad_RightTriggerAxis, false, 0.05f);
 	Map(IA_ThrottleAnalog, EKeys::Gamepad_LeftTriggerAxis, true, 0.05f);
 	Map(IA_SteerAnalog, EKeys::Gamepad_LeftX, false, 0.15f);
-	Map(IA_LookStick, EKeys::Gamepad_Right2D, false, 0.2f);
+	Map(IA_LookStick, EKeys::Gamepad_Right2D, false, 0.0f); // deadzone + curve applied in OnLookStick (settings)
 	Map(IA_CycleCamera, EKeys::Gamepad_FaceButton_Top, false, 0.0f);
 	Map(IA_FirstPerson, EKeys::Gamepad_RightThumbstick, false, 0.0f);
 	Map(IA_NextBoat, EKeys::Gamepad_RightShoulder, false, 0.0f);
@@ -2688,18 +2703,34 @@ void ABoatPawn::OnSteerAnalogDone(const FInputActionValue& V)
 
 void ABoatPawn::OnLook(const FInputActionValue& V)
 {
+	if (bMouseLookHold)
+	{
+		const APlayerController* PC = Cast<APlayerController>(GetController());
+		if (!PC || !PC->IsInputKeyDown(EKeys::RightMouseButton))
+		{
+			return;
+		}
+	}
 	const FVector2D Delta = V.Get<FVector2D>();
-	LookYaw += Delta.X * 0.4f * LookSensitivity;
-	LookPitch = FMath::Clamp(LookPitch + Delta.Y * 0.4f * LookSensitivity, -60.0f, 45.0f);
+	LookYaw = FRotator::NormalizeAxis(LookYaw + Delta.X * 0.4f * LookSensitivity * MouseLookSens);
+	LookPitch = FMath::Clamp(LookPitch + Delta.Y * (bInvertMouseY ? -0.4f : 0.4f) * LookSensitivity * MouseLookSens, -60.0f, 45.0f);
 	TimeSinceLook = 0.0f;
 }
 
 void ABoatPawn::OnLookStick(const FInputActionValue& V)
 {
-	const FVector2D Stick = V.Get<FVector2D>();
+	FVector2D Stick = V.Get<FVector2D>();
+	// radial deadzone, then a squared response curve: fine aim near centre, fast turns at full deflection
+	const float Mag = Stick.Size();
+	if (Mag <= StickDeadzone)
+	{
+		return;
+	}
+	const float Scaled = FMath::Clamp((Mag - StickDeadzone) / FMath::Max(1.0f - StickDeadzone, 0.01f), 0.0f, 1.0f);
+	Stick = Stick / Mag * Scaled * Scaled;
 	const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 1.0f / 60.0f;
-	LookYaw += Stick.X * 120.0f * LookSensitivity * Dt;
-	LookPitch = FMath::Clamp(LookPitch + Stick.Y * 80.0f * LookSensitivity * Dt, -60.0f, 45.0f);
+	LookYaw = FRotator::NormalizeAxis(LookYaw + Stick.X * 160.0f * LookSensitivity * StickLookSens * Dt);
+	LookPitch = FMath::Clamp(LookPitch + Stick.Y * (bInvertStickY ? -100.0f : 100.0f) * LookSensitivity * StickLookSens * Dt, -60.0f, 45.0f);
 	TimeSinceLook = 0.0f;
 }
 
@@ -3286,6 +3317,19 @@ void ABoatPawn::RebuildInput()
 void ABoatPawn::ApplyPlayerOptions(const FBlueCoastPlayerOptions& Options)
 {
 	FovOffset = FMath::Clamp(Options.FieldOfView, 60.0f, 110.0f) - 80.0f;
+	MouseLookSens = FMath::Clamp(Options.MouseLookSensitivity, 0.1f, 5.0f);
+	StickLookSens = FMath::Clamp(Options.StickLookSensitivity, 0.1f, 5.0f);
+	StickDeadzone = FMath::Clamp(Options.StickDeadzone, 0.0f, 0.5f);
+	bInvertMouseY = Options.bInvertMouseY;
+	bInvertStickY = Options.bInvertStickY;
+	bMouseLookHold = Options.bMouseLookHold;
+	LookAutoCenterDelay = Options.CameraAutoCenterDelay <= 0.05f ? 1e9f : Options.CameraAutoCenterDelay;
+	CameraSmoothing = FMath::Clamp(Options.CameraSmoothing, 0.0f, 2.0f);
+	ChaseDistance = FMath::Clamp(Options.ChaseDistance, 0.5f, 2.5f);
+	ChaseHeight = FMath::Clamp(Options.ChaseHeight, 0.3f, 3.0f);
+	ChaseTurnSwing = FMath::Clamp(Options.ChaseTurnSwing, 0.0f, 1.0f);
+	HelmHeadMotion = FMath::Clamp(Options.HelmHeadMotion, 0.0f, 1.5f);
+	HelmHorizonLock = FMath::Clamp(Options.HelmHorizonLock, 0.0f, 1.0f);
 	bRumble = Options.bRumble;
 	RumbleStrength = Options.RumbleStrength;
 	bShowCaptain = Options.bShowCaptain;
