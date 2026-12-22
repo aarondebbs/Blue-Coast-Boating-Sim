@@ -394,6 +394,10 @@ private:
 	FVector PrevVelocity = FVector::ZeroVector;
 	FVector HeadOffset = FVector::ZeroVector;
 	FVector SmoothAccel = FVector::ZeroVector;
+	/** After spawning, once the land heights are loaded: move to open water if the spot is aground. */
+	bool bSpawnChecked = false;
+	float SpawnCheckTime = 0.0f;
+	void EnsureAfloat(float Dt);
 	float MouseLookSens = 1.0f, StickLookSens = 1.0f, StickDeadzone = 0.15f, CameraSmoothing = 1.0f;
 	float ChaseDistance = 1.0f, ChaseHeight = 1.0f, ChaseTurnSwing = 0.4f, HelmHeadMotion = 0.6f, HelmHorizonLock = 0.5f;
 	bool bInvertMouseY = false, bInvertStickY = false, bMouseLookHold = false;

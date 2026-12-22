@@ -164,11 +164,14 @@ bool ABlueCoastLocations::GetSpawnTransform(const FString& Id, int32 Slot, FTran
 			Pick = &L;
 			break;
 		}
-		if (!Pick && L.Type == TEXT("port"))
-		{
-			Pick = &L;
-		}
 	}
+	// Default (or unknown id): start at the Grand Harbour marina, else any marina, else the first port.
+	if (!Pick)
+	{
+		for (const FBlueCoastLocation& L : Locations) { if (L.Id == TEXT("marina_Grand_Harbour_Marina")) { Pick = &L; break; } }
+	}
+	for (const FBlueCoastLocation& L : Locations) { if (!Pick && L.Type == TEXT("marina")) { Pick = &L; } }
+	for (const FBlueCoastLocation& L : Locations) { if (!Pick && L.Type == TEXT("port")) { Pick = &L; } }
 	if (!Pick)
 	{
 		return false;

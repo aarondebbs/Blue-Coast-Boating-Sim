@@ -886,6 +886,7 @@ void ABoatPawn::UpdateWakeMesh()
 void ABoatPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	EnsureAfloat(DeltaSeconds);
 
 	if (PendingBoatSwitch != 0)
 	{
@@ -1641,6 +1642,70 @@ void ABoatPawn::ApplyThrust()
 }
 
 // ---------------------------------------------------------------- Camera & audio
+
+void ABoatPawn::EnsureAfloat(float Dt)
+{
+	if (bSpawnChecked || !HasAuthority())
+	{
+		return;
+	}
+	SpawnCheckTime += Dt;
+	if (SpawnCheckTime > 60.0f)
+	{
+		bSpawnChecked = true;   // terrain never loaded: leave the boat where it is
+		return;
+	}
+	ABlueCoastTerrain* Terrain = ABlueCoastTerrain::GetOrSpawn(GetWorld());
+	if (!Terrain || !Terrain->IsReady())
+	{
+		return;
+	}
+	bSpawnChecked = true;
+	// The hull's footprint (bow, stern, both sides and a margin) must have at least 2 m of water under it.
+	const float Sea = BaseWaterZ(GetActorLocation());
+	const float Reach = FMath::Max(HalfExtent.X, 300.0f) + 400.0f;
+	auto Clear = [&](const FVector2D& C) -> bool
+	{
+		for (int32 k = 0; k < 9; ++k)
+		{
+			const FVector2D P = k == 0 ? C : C + FVector2D(FMath::Cos(k * PI / 4.0f), FMath::Sin(k * PI / 4.0f)) * Reach;
+			float Z = 0.0f;
+			if (Terrain->GetHeightAt(P.X, P.Y, Z) && Z > Sea - 200.0f)
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	const FVector2D Start(GetActorLocation());
+	if (Clear(Start))
+	{
+		return;
+	}
+	// spiral out in 10 m steps (up to 3 km) for the nearest open water
+	for (float R = 1000.0f; R <= 300000.0f; R += 1000.0f)
+	{
+		const int32 Steps = FMath::Max(8, FMath::CeilToInt(2.0f * PI * R / 1000.0f));
+		for (int32 s = 0; s < Steps; ++s)
+		{
+			const float A = 2.0f * PI * s / Steps;
+			const FVector2D P = Start + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R;
+			if (Clear(P))
+			{
+				// face away from the nearest land
+				const FRotator Face(0.0f, FMath::RadiansToDegrees(A), 0.0f);
+				SetActorLocationAndRotation(FVector(P.X, P.Y, GetActorLocation().Z), Face, false, nullptr, ETeleportType::TeleportPhysics);
+				SnapToWater();
+				if (Body)
+				{
+					Body->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+				}
+				UE_LOG(LogBoat, Log, TEXT("Spawn was aground: moved %.0f m to open water."), R / 100.0f);
+				return;
+			}
+		}
+	}
+}
 
 void ABoatPawn::UpdateCamera(float Dt)
 {
