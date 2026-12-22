@@ -11,7 +11,132 @@
  ],
  "SOCKET_Eye": [
   -152.8,
-  -0.0,
+  45.06,
   159.32
+ ],
+ "SOCKET_Gauge0_VOLT": [
+  -85.84,
+  58.41,
+  115.45
+ ],
+ "SOCKET_Gauge0_VOLT_N": [
+  -90.38,
+  58.41,
+  117.57
+ ],
+ "SOCKET_Gauge0_VOLT_U": [
+  -84.42,
+  58.41,
+  118.51
+ ],
+ "SOCKET_Gauge1_TRIM": [
+  -85.84,
+  35.05,
+  115.45
+ ],
+ "SOCKET_Gauge1_TRIM_N": [
+  -90.38,
+  35.05,
+  117.57
+ ],
+ "SOCKET_Gauge1_TRIM_U": [
+  -84.42,
+  35.05,
+  118.51
+ ],
+ "SOCKET_Gauge2_SPEED": [
+  -85.84,
+  11.68,
+  116.58
+ ],
+ "SOCKET_Gauge2_SPEED_N": [
+  -90.38,
+  11.68,
+  118.69
+ ],
+ "SOCKET_Gauge2_SPEED_U": [
+  -83.94,
+  11.68,
+  120.66
+ ],
+ "SOCKET_Gauge3_RPM": [
+  -85.84,
+  -11.68,
+  116.58
+ ],
+ "SOCKET_Gauge3_RPM_N": [
+  -90.38,
+  -11.68,
+  118.69
+ ],
+ "SOCKET_Gauge3_RPM_U": [
+  -83.94,
+  -11.68,
+  120.66
+ ],
+ "SOCKET_Gauge4_TEMP": [
+  -85.84,
+  -35.05,
+  115.45
+ ],
+ "SOCKET_Gauge4_TEMP_N": [
+  -90.38,
+  -35.05,
+  117.57
+ ],
+ "SOCKET_Gauge4_TEMP_U": [
+  -84.42,
+  -35.05,
+  118.51
+ ],
+ "SOCKET_Gauge5_FUEL": [
+  -85.84,
+  -58.41,
+  115.45
+ ],
+ "SOCKET_Gauge5_FUEL_N": [
+  -90.38,
+  -58.41,
+  117.57
+ ],
+ "SOCKET_Gauge5_FUEL_U": [
+  -84.42,
+  -58.41,
+  118.51
+ ],
+ "SOCKET_Wheel_racing": [
+  -97.8,
+  45.06,
+  114.32
+ ],
+ "SOCKET_Wheel_N": [
+  -106.63,
+  45.06,
+  119.02
+ ],
+ "SOCKET_Wheel_U": [
+  -93.11,
+  45.06,
+  123.15
+ ],
+ "SOCKET_Throttle0": [
+  -84.8,
+  0.01,
+  130.32
+ ],
+ "SOCKET_Throttle0_T": [
+  -97.8,
+  0.01,
+  142.32
+ ],
+ "SOCKET_Throttle1": [
+  -84.8,
+  10.01,
+  130.32
+ ],
+ "SOCKET_Throttle1_T": [
+  -97.8,
+  10.01,
+  142.32
  ]
 }
