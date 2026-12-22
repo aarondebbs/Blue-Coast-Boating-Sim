@@ -57,6 +57,7 @@ public:
 	bool IsFullDash() const { return bFullDash; }
 	/** F1: show the controls list. */
 	bool IsHelpShown() const { return bShowHelp; }
+	bool IsTelemetryShown() const { return bShowTelemetry; }
 	/** M / gamepad Back: open the pause menu straight on the map. */
 	void OpenMap();
 	/** Dockyard within reach (a port or marina, boat nearly stopped): name for the HUD prompt, empty if none. */
@@ -76,6 +77,8 @@ private:
 	bool bLoadoutSent = false;
 	void ToggleDash() { bFullDash = !bFullDash; }
 	void ToggleHelp() { bShowHelp = !bShowHelp; }
+	void ToggleTelemetry() { bShowTelemetry = !bShowTelemetry; }
+	bool bShowTelemetry = false;
 	FVector Waypoint = FVector::ZeroVector;
 	FString WaypointLabel;
 	bool bHasWaypoint = false;

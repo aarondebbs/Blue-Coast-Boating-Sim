@@ -222,6 +222,7 @@ void ABoatPawn::BuildPontoons()
 	const float HX = HalfExtent.X, HY = HalfExtent.Y, HZ = HalfExtent.Z;
 	const float L = 2.0f * HX;
 	const float Beta0 = DeadriseOverrideDeg > 0.0f ? DeadriseOverrideDeg : TypicalDeadrise(Spec.Category);
+	HullDeadriseDeg = Beta0;
 	const bool bRIB = Spec.Category == EBoatCategory::RIB;
 
 	auto HalfBeam = [HY](float T)
@@ -888,6 +889,14 @@ void ABoatPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	EnsureAfloat(DeltaSeconds);
+	if (DeltaSeconds > 0.0f)
+	{
+		// vertical load factor felt in the seat (1 = at rest), smoothed a little
+		const FVector Vel = GetVelocity();
+		const float Az = (Vel.Z - TelemetryPrevVel.Z) / DeltaSeconds / 981.0f;
+		TelemetryPrevVel = Vel;
+		LastAccelG = FMath::FInterpTo(LastAccelG, 1.0f + Az, DeltaSeconds, 8.0f);
+	}
 
 	if (PendingBoatSwitch != 0)
 	{
@@ -1503,15 +1512,58 @@ void ABoatPawn::ApplyHydrodynamics()
 		Body->AddForceAtLocation(-Right * MaxThrustN * 0.08f * EngineLoad * MetresToCm, Stern);
 	}
 
-	// Porpoising: trimmed too far out at speed, the bow bounces at ~1.5 Hz.
+	// Dynamic instabilities of a planing hull - not scripted bounces, but loss of damping past measured limits.
+	//  Porpoising (Day & Haag 1952 tank tests, Savitsky 1964 "Hydrodynamic Design of Planing Hulls"): above a critical
+	//  running trim the coupled heave/pitch motion becomes self-exciting. The limit grows with the square root of the
+	//  lift coefficient C_Lb = W / (0.5 rho V^2 b^2) and with deadrise; fitted here as
+	//      tau_crit [deg] = 57.3 * sqrt(C_Lb / 2) * (1 + 0.06 * deadrise [deg])
+	//  (beta = 0 matches Savitsky's flat-plate curve; 10 and 20 deg come out ~1.6x and ~2.2x, as Day & Haag's data).
+	//  Past it, pitch damping turns negative in proportion to the excess, so the bow starts to bob by itself and grows
+	//  until the bottom slams; trimming in (or slowing down) restores the damping.
+	//  Chine walk (Blount & Codega 1992; Lewandowski): a deep-V running high on its keel at high speed and high trim
+	//  rolls from chine to chine - roll damping goes negative the same way, earlier for deeper vee and lighter loading.
 	const float PlaningMps = FMath::Max(Spec.PlaningSpeedKnots * KnotsToMps, 1.0f);
-	const float PlaneFactor = FMath::SmoothStep(0.5f, 1.2f, Vx / PlaningMps);
-	const float Over = FMath::Clamp((TrimPos - 0.8f) / 0.2f, 0.0f, 1.5f) * PlaneFactor;
-	if (Over > 0.0f)
+	const float PlaneFactor = FMath::SmoothStep(0.8f, 1.3f, Vx / PlaningMps);
+	if (PlaneFactor > 0.0f)
 	{
-		const FVector BowPoint = T.TransformPosition(FVector(HalfExtent.X * 0.7f, 0.0f, -HalfExtent.Z));
-		PorpoisePhase = FMath::Fmod(PorpoisePhase + Dt * 2.0f * PI * 1.5f, 2.0f * PI);
-		Body->AddForceAtLocation(FVector::UpVector * W * 0.05f * Over * FMath::Sin(PorpoisePhase) * MetresToCm, BowPoint);
+		const float Beam = FMath::Max(Spec.BeamM * 0.85f, 0.8f);              // chine beam
+		const float Clb = W / FMath::Max(0.5f * WaterDensity * Vx * Vx * Beam * Beam, 1.0f);
+		const float Beta = FMath::Clamp(HullDeadriseDeg, 0.0f, 30.0f);
+		const float TauCrit = 57.3f * FMath::Sqrt(Clb * 0.5f) * (1.0f + 0.06f * Beta);
+		// running trim: the keel's angle to the water (bow up +), smoothed over the wave motion
+		const float Tau = Q.Rotator().Pitch;
+		RunningTrimDeg = FMath::FInterpTo(RunningTrimDeg, Tau, Dt, 2.0f);
+		PorpoiseLimitDeg = TauCrit;
+		const FVector Omega = Body->GetPhysicsAngularVelocityInRadians();
+		const FVector RightAxis = Right;
+		const float Iyy = Spec.MassKg * FMath::Square(Spec.LengthM * 0.26f);   // pitch inertia (k ~ 0.26 L)
+		const float Ixx = Spec.MassKg * FMath::Square(Spec.BeamM * 0.36f);     // roll inertia (k ~ 0.36 B)
+		const float Excess = FMath::Clamp((RunningTrimDeg - TauCrit) / 2.0f, 0.0f, 2.0f) * PlaneFactor;
+		if (Excess > 0.0f)
+		{
+			// negative pitch damping, plus a small seed so a dead-calm sea still starts it
+			const float PitchRate = FVector::DotProduct(Omega, RightAxis);
+			PorpoisePhase = FMath::Fmod(PorpoisePhase + Dt * 2.0f * PI * 1.4f, 2.0f * PI);
+			const float Mn = Iyy * (2.2f * Excess * PitchRate + 0.15f * Excess * FMath::Sin(PorpoisePhase));
+			Body->AddTorqueInRadians(RightAxis * FMath::Clamp(Mn, -0.12f * W * Spec.LengthM, 0.12f * W * Spec.LengthM) * MetresToCm * MetresToCm);
+		}
+		// chine walk: deep vee (15 deg+), past ~85% of the porpoising trim, at high speed
+		const float WalkExcess = FMath::Clamp((Beta - 14.0f) / 8.0f, 0.0f, 1.0f)
+			* FMath::Clamp((RunningTrimDeg - 0.85f * TauCrit) / 2.0f, 0.0f, 1.5f)
+			* FMath::SmoothStep(0.6f, 0.9f, Vx / FMath::Max(Spec.TopSpeedKnots * KnotsToMps, 1.0f));
+		ChineWalk = WalkExcess;
+		if (WalkExcess > 0.0f)
+		{
+			const float RollRate = FVector::DotProduct(Omega, Fwd);
+			const float Seed = 0.08f * FMath::Sin(PorpoisePhase * 0.7f);
+			const float Mr = Ixx * WalkExcess * (2.5f * RollRate + Seed);
+			Body->AddTorqueInRadians(Fwd * FMath::Clamp(Mr, -0.06f * W * Spec.BeamM, 0.06f * W * Spec.BeamM) * MetresToCm * MetresToCm);
+		}
+	}
+	else
+	{
+		RunningTrimDeg = FMath::FInterpTo(RunningTrimDeg, 0.0f, Dt, 1.0f);
+		ChineWalk = 0.0f;
 	}
 }
 

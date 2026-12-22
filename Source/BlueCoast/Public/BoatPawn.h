@@ -116,6 +116,11 @@ public:
 	bool HasHydraulicJack() const;
 	float GetJackTravelIn() const;
 	float GetPropVentilation() const { return PropVentilation; }
+	/** Telemetry: running trim, the porpoising limit at this speed (Savitsky / Day & Haag), chine-walk level. */
+	float GetRunningTrimDeg() const { return RunningTrimDeg; }
+	float GetPorpoiseLimitDeg() const { return PorpoiseLimitDeg; }
+	float GetChineWalk() const { return ChineWalk; }
+	float GetLastAccelG() const { return LastAccelG; }
 	float GetTrimAngleDeg() const;
 	bool IsManualGears() const { return bManualGears; }
 	/** A short message for the HUD ("Shift to neutral to start" ...), empty when there is none. */
@@ -485,6 +490,12 @@ private:
 	int32 NextOneShot = 0;
 	float RunFade = 0.0f;          // engine loop fade in on catch / out on stop
 	float PorpoisePhase = 0.0f;
+	float HullDeadriseDeg = 20.0f;
+	float RunningTrimDeg = 0.0f;
+	float PorpoiseLimitDeg = 90.0f;
+	float ChineWalk = 0.0f;
+	float LastAccelG = 1.0f;
+	FVector TelemetryPrevVel = FVector::ZeroVector;
 
 	// Engine
 	float EngineRPM = 0.0f;

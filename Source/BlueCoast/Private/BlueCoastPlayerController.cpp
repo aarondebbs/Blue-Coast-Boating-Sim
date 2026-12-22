@@ -61,6 +61,7 @@ void ABlueCoastPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &ABlueCoastPlayerController::TogglePauseMenu).bExecuteWhenPaused = true;
 	InputComponent->BindKey(EKeys::H, IE_Pressed, this, &ABlueCoastPlayerController::ToggleDash);
 	InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ABlueCoastPlayerController::ToggleHelp);
+	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ABlueCoastPlayerController::ToggleTelemetry);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ABlueCoastPlayerController::OpenMap).bExecuteWhenPaused = true;
 	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ABlueCoastPlayerController::OpenDockyard);
 	InputComponent->BindKey(EKeys::Gamepad_LeftThumbstick, IE_Pressed, this, &ABlueCoastPlayerController::OpenDockyard);

@@ -173,6 +173,31 @@ void ABlueCoastHUD::DrawHUD()
 	}
 	DrawArrival(Boat);
 
+	// F3: physics telemetry, to check the boat against real figures (speed, rpm, trim, porpoising limit, G, heel)
+	if (PC && PC->IsTelemetryShown())
+	{
+		const FRotator R = Boat->GetActorRotation();
+		const FVector V = Boat->GetVelocity() / 100.0f;
+		const float Gz = Boat->GetLastAccelG();
+		const FString Lines[] = {
+			FString::Printf(TEXT("PHYSICS TELEMETRY (F3)")),
+			FString::Printf(TEXT("Speed        %5.1f kn   (%5.1f km/h)"), Boat->GetSpeedKnots(), Boat->GetSpeedKnots() * 1.852f),
+			FString::Printf(TEXT("Engine       %5.0f rpm   prop %4.0f rpm   load %3.0f%%"), Boat->GetRPM(), Boat->GetPropRPM(), Boat->GetPower() * 100.0f),
+			FString::Printf(TEXT("Leg trim     %+5.1f deg   jack %4.1f in"), Boat->GetTrimAngleDeg(), Boat->GetJackPlateIn()),
+			FString::Printf(TEXT("Running trim %+5.1f deg   porpoise limit %4.1f deg"), Boat->GetRunningTrimDeg(), Boat->GetPorpoiseLimitDeg()),
+			FString::Printf(TEXT("Heel         %+5.1f deg   chine walk %3.0f%%"), R.Roll, Boat->GetChineWalk() * 100.0f),
+			FString::Printf(TEXT("Vertical G   %+5.2f      prop ventilation %3.0f%%"), Gz, Boat->GetPropVentilation() * 100.0f),
+			FString::Printf(TEXT("Sideslip     %5.1f kn"), FMath::Abs(FVector::DotProduct(V, Boat->GetActorRightVector())) / 0.5144f),
+		};
+		const float X0 = 30.0f, Y0 = 90.0f;
+		DrawRect(PanelBg, X0 - 10.0f, Y0 - 8.0f, 470.0f, 22.0f * UE_ARRAY_COUNT(Lines) + 16.0f);
+		for (int32 i = 0; i < (int32)UE_ARRAY_COUNT(Lines); ++i)
+		{
+			const bool bWarn = (i == 4 && Boat->GetRunningTrimDeg() > Boat->GetPorpoiseLimitDeg() && Boat->GetSpeedKnots() > 10.0f) || (i == 5 && Boat->GetChineWalk() > 0.0f);
+			DrawText(Lines[i], i == 0 ? AccentC : (bWarn ? Amber : TextW), X0, Y0 + 22.0f * i, GEngine->GetSmallFont(), 1.1f);
+		}
+	}
+
 	if (PC && PC->IsHelpShown())
 	{
 		DrawHelp();
@@ -457,6 +482,7 @@ void ABlueCoastHUD::DrawHelp()
 		TEXT("Trim / tilt                   PgUp PgDn  /  D-pad up down"),
 		TEXT("Hydraulic jack plate          Insert Delete"),
 		TEXT("Dockyard (at a port/marina)   G  /  left stick click"),
+		TEXT("Physics telemetry             F3"),
 		TEXT("Camera / first person         C V  /  Y  R-stick click"),
 		TEXT("Map  /  menu                  M  /  Esc  Start"),
 		TEXT("HUD dash  /  this help        H  /  F1"),
