@@ -48,7 +48,7 @@ def center_console(L=9.2, B=2.9, H=1.6, engines=2, hp=350, brand="Tidewell", pro
     con_h = spec.sheer_z(t_c) - floor + 0.55
     con = parts.rounded_box("Console", (L * 0.11, min(spec.gunwale_y(t_c) * 0.8, 1.1), con_h), mats["white"], 0.08, 5, (xc, 0, floor + con_h / 2))
     dash = parts.rounded_box("Dash", (0.04, min(spec.gunwale_y(t_c) * 0.7, 0.95), 0.3), mats["dash"], 0.01, 3, (xc - L * 0.055 - 0.005, 0, floor + con_h - 0.25))
-    dash.rotation_euler = (0, math.radians(-15), 0)
+    dash.rotation_euler = (0, math.radians(15), 0)
     ws = parts.windshield("ConsoleWS", min(spec.gunwale_y(t_c) * 0.42, 0.58), 0.42, 30, 0.08, mats)
     ws.location = (xc + L * 0.04, 0, floor + con_h)
     wheel = parts.steering_wheel("Wheel", "stainless5", mats)
