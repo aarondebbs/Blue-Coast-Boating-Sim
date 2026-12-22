@@ -7,6 +7,97 @@ import mathutils
 sys.path.insert(0, os.path.dirname(__file__))
 import render_preview as R  # noqa: E402
 import boats  # noqa: E402
+import hull as _hull_mod  # noqa: E402
+
+_specs = []
+_orig_build_hull = _hull_mod.build_hull
+def _record_build_hull(spec, *a, **k):
+    _specs.append(spec)
+    return _orig_build_hull(spec, *a, **k)
+_hull_mod.build_hull = _record_build_hull
+
+# Fictional builders, one per boat type (invented names, no real marques)
+BUILDERS = {"Bowrider": "CORVANE", "Runabout": "TESSALY", "Offshore": "VANTERRA", "CenterConsole": "KESTRIN",
+            "DayCruiser": "BRIGHTWAKE", "SportCruiser": "OSPRELLA", "CabinCruiser": "HALCRIST", "RIB": "NAVIDE", "JetBoat": "RIVANO"}
+
+
+def _graphic_png(path, lines, w, h, colour, accent):
+    """lines: [(text, size fraction of h, italic, colour)] stacked; transparent background."""
+    from PIL import Image, ImageDraw
+    import drives as D
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    y = 0
+    total = sum(frac * 1.15 for _, frac, _, _ in lines)
+    y = int(h * (1 - total) / 2)
+    for text, frac, italic, col in lines:
+        size = int(h * frac)
+        f = D._font(size, italic)
+        while d.textlength(text, font=f) > w * 0.86 and size > 20:   # shrink to fit, with a margin each end
+            size -= 6
+            f = D._font(size, italic)
+        tw = d.textlength(text, font=f)
+        d.text(((w - tw) / 2, y), text, font=f, fill=col)
+        y += int(h * frac * 1.15)
+    img.save(path)
+    return path
+
+
+def _decal_on_hull(name, mat, centre, normal, width, height, hull_ob):
+    """Thin decal sheet laid on the hull skin (shrink-wrapped to the curved topsides / transom)."""
+    import drives as D
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=32, y_subdivisions=8, size=1)
+    pl = bpy.context.active_object
+    pl.name = name
+    pl.scale = (width, height, 1)
+    pl.rotation_euler = mathutils.Vector(normal).to_track_quat("Z", "Y").to_euler()
+    pl.location = centre
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    sw = pl.modifiers.new("Wrap", "SHRINKWRAP")
+    sw.target = hull_ob
+    sw.wrap_method = "NEAREST_SURFACEPOINT"
+    sw.offset = 0.01
+    pl.data.materials.append(mat)
+    return pl
+
+
+def boat_graphics(bid, name, cat, decal_dir):
+    """Builder logo + model name on both topsides, model name on the transom."""
+    import drives as D
+    if not _specs:
+        return
+    sp = _specs[-1]
+    hull_ob = bpy.data.objects["Hull"]
+    os.makedirs(decal_dir, exist_ok=True)
+    paint = PAINT.get(cat, (0.0, 0.09, 0.35))
+    light = sum(paint) / 3 > 0.35
+    ink = (20, 28, 42, 255) if light else (240, 240, 238, 255)
+    gold = (196, 160, 70, 255)
+    builder = BUILDERS.get(cat, "CORVANE")
+    model = re.sub(r"\s+(Bowrider|Sport Cuddy|Cuddy|Go-Fast|Offshore|Open|RIB|Sports|Speedster|Classic)$", "", name)
+    side_png = _graphic_png(os.path.join(decal_dir, f"T_Hull2_{bid}.png"), [(builder, 0.42, True, ink), (model.upper(), 0.3, True, gold)], 2048, 512, ink, gold)
+    tr_png = _graphic_png(os.path.join(decal_dir, f"T_Transom2_{bid}.png"), [(model.upper(), 0.5, False, ink), ("BLUE COAST", 0.3, False, gold)], 2048, 512, ink, gold)
+    side_mat = D._decal_material(side_png, f"M_HullGraphic_{bid}")
+    tr_mat = D._decal_material(tr_png, f"M_TransomName_{bid}")
+    t = 0.6
+    zw = sp.waterline_z(t) + sp.boot_stripe + 0.05
+    zs = sp.sheer_z(t) - 0.12
+    avail = zs - zw
+    if avail > 0.18 and cat != "RIB":
+        h = min(avail * 0.6, 0.55)
+        w = h * 4
+        zc = zw + avail * 0.45
+        y = sp.inner_half_width(t, zc, wall=0.0)
+        for side in (1, -1):
+            _decal_on_hull(f"HullGraphic{side}", side_mat, (sp.x(t), side * (y + 0.02), zc), (0, side, 0), w, h, hull_ob)
+    zt0 = sp.waterline_z(0.0) + sp.boot_stripe + 0.05
+    zt1 = sp.sheer_z(0.0) - 0.05
+    if zt1 - zt0 > 0.15:
+        h = min((zt1 - zt0) * 0.45, 0.3)
+        zc = zt1 - h * 0.7
+        xt = sp.x(0.0) + (zc - sp.keel_z(0.0)) * sp.transom_rake
+        _decal_on_hull("TransomName", tr_mat, (xt - 0.02, 0.0, zc), (-1, 0, 0), h * 4, h, hull_ob)
+
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 CPP = open(os.path.join(ROOT, "Source", "BlueCoast", "Private", "BoatCatalog.cpp")).read()
@@ -78,7 +169,9 @@ def export_outboards(folder):
         for cls, hp in OB_CLASSES:
             R.reset_scene()
             mats = boats.make_materials(brand=brand)
-            bm = dict(paint=mats["engine"], stainless=mats["stainless"], prop=mats["prop"])
+            import materials as Mt
+            bm = dict(paint=mats["engine"], stainless=mats["stainless"], prop=mats["prop"], dark=mats["grip"],
+                      accent=Mt.gelcoat("M_EngineAccent_" + brand, drives.BRANDS[brand]["accent"]))
             root = drives.outboard("OB", brand, hp, bm, (14, 19, 3, 1), os.path.join(folder, "decals"),
                                    shaft_len=0.508 if hp <= 25 else (0.635 if hp < 200 else 0.762), shape=ob_shape(brand, cls))
             prop = bpy.data.objects["OB_Prop"]
@@ -125,10 +218,12 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
         continue
     L, B, H, hp, n = float(L), float(B), float(H), int(hp), int(n)
     R.reset_scene()
+    _specs.clear()
     hp_each = max(2.5, hp / n)
     import layouts
     _, has_outboards = layouts.build(cat, L, B, H, n, int(hp_each), "Tidewell", os.path.join(out, "decals"),
                                      PAINT.get(cat, (0.0, 0.09, 0.35)), "bracket" if L > 8.5 else "transom", variant=bid)
+    boat_graphics(bid, name, cat, os.path.join(out, "decals"))
     # Origin = hull keel, centred on the hull (not on the motors/T-top), so the game can seat it on its physics body.
     import mathutils
     hull_ob = bpy.data.objects["Hull"]

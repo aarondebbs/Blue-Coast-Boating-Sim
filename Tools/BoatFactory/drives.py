@@ -73,28 +73,69 @@ BRAND_LABELS = {"Tidewell": "TIDEWELL", "Kaizen": "KAIZEN", "Velocita": "VELOCIT
                 "Apex": "APEX", "SouthernCross": "SOUTHERN CROSS"}
 
 
+def _font(size, italic=True):
+    from PIL import ImageFont
+    for p in (["/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf"] if italic else []) + ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]:
+        if os.path.exists(p):
+            return ImageFont.truetype(p, size)
+    return ImageFont.load_default()
+
+
+def _rgba(c, a=255):
+    return tuple(int(max(min(x, 1.0), 0.0) ** (1 / 2.2) * 255) for x in c) + (a,)
+
+
 def decal_texture(brand, hp, out_dir):
-    """Renders the brand decal (logo text, horsepower, stripe) to a PNG with alpha."""
-    from PIL import Image, ImageDraw, ImageFont
+    """Cowl side graphic (PNG with alpha): large brand name, a two-tone swept stripe and a boxed horsepower badge."""
+    from PIL import Image, ImageDraw
     os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, f"T_Decal_{brand}_{hp}.png")
+    path = os.path.join(out_dir, f"T_Decal3_{brand}_{hp}.png")
     if os.path.exists(path):
         return path
     W, H = 2048, 512
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     cfg = BRANDS[brand]
-    acc = tuple(int(c ** (1 / 2.2) * 255) for c in cfg["accent"]) + (255,)
-    txt = tuple(int(c ** (1 / 2.2) * 255) for c in cfg["text"]) + (255,)
-    font_paths = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
-    fp = next((p for p in font_paths if os.path.exists(p)), None)
-    big = ImageFont.truetype(fp, 190) if fp else ImageFont.load_default()
-    small = ImageFont.truetype(fp, 120) if fp else ImageFont.load_default()
-    # swoosh stripe
-    d.polygon([(0, 330), (W, 250), (W, 300), (0, 390)], fill=acc)
-    d.polygon([(0, 405), (W, 320), (W, 335), (0, 422)], fill=acc)
-    d.text((60, 70), BRAND_LABELS[brand], font=big, fill=txt)
-    d.text((W - 520, 60), f"{hp}", font=small, fill=acc)
+    acc, txt = _rgba(cfg["accent"]), _rgba(cfg["text"])
+    dark = _rgba(tuple(c * 0.35 for c in cfg["accent"]))
+    # two-tone swept stripe running aft (left) to forward (right), thinning out
+    d.polygon([(0, 300), (W, 210), (W, 262), (0, 372)], fill=acc)
+    d.polygon([(0, 390), (W, 284), (W, 300), (0, 412)], fill=dark)
+    d.polygon([(0, 426), (W * 0.7, 350), (W * 0.7, 358), (0, 436)], fill=acc)
+    label = BRAND_LABELS[brand]
+    size = 200
+    f = _font(size)
+    while d.textlength(label, font=f) > W - 760 and size > 40:   # leave room for the hp badge
+        size -= 8
+        f = _font(size)
+    d.text((90, 40 + (200 - size) // 2), label, font=f, fill=txt)
+    # horsepower badge: rounded box, accent outline, number + "HP"
+    bx, by, bw, bh = W - 560, 30, 470, 190
+    d.rounded_rectangle((bx, by, bx + bw, by + bh), radius=40, fill=_rgba(cfg["color"]), outline=acc, width=14)
+    n = _font(140, italic=True)
+    d.text((bx + 40, by + 18), str(hp), font=n, fill=txt)
+    d.text((bx + bw - 140, by + 70), "HP", font=_font(80, italic=False), fill=acc)
+    img.save(path)
+    return path
+
+
+def badge_texture(brand, out_dir):
+    """Top-of-cowl badge: brand initial in a ring (square PNG with alpha)."""
+    from PIL import Image, ImageDraw
+    path = os.path.join(out_dir, f"T_Badge_{brand}.png")
+    if os.path.exists(path):
+        return path
+    os.makedirs(out_dir, exist_ok=True)
+    S = 512
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    cfg = BRANDS[brand]
+    d.ellipse((16, 16, S - 16, S - 16), fill=_rgba(cfg["accent"]))
+    d.ellipse((56, 56, S - 56, S - 56), fill=_rgba(cfg["color"]))
+    f = _font(300, italic=False)
+    ch = BRAND_LABELS[brand][0]
+    bb = d.textbbox((0, 0), ch, font=f)
+    d.text(((S - bb[2] - bb[0]) / 2, (S - bb[3] - bb[1]) / 2), ch, font=f, fill=_rgba(cfg["text"]))
     img.save(path)
     return path
 
@@ -247,11 +288,20 @@ def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, sh
     for side in (1, -1):
         bpy.ops.mesh.primitive_plane_add(size=1)
         pl = bpy.context.active_object
-        pl.scale = (cl * 0.8 * (-1 if side > 0 else 1), ch * 0.22, 1)
+        pl.scale = (cl * 0.8 * (-1 if side > 0 else 1), cl * 0.2, 1)
         pl.rotation_euler = (math.radians(90) * side, 0, 0)
         pl.location = (cx - 0.02 * s, side * (cw / 2 * 0.97 + 0.004), 0.16 + ch * 0.42)
         pl.data.materials.append(dm)
         pl.parent = root
+    bpy.ops.mesh.primitive_plane_add(size=1)
+    bdg = bpy.context.active_object
+    bdg.name = name + "_Badge"
+    bdg.scale = (min(cl, cw) * 0.32, min(cl, cw) * 0.32, 1)
+    bdg.location = (cx + cl * 0.18, 0, 0.16 + ch + 0.004)
+    bdg.data.materials.append(_decal_material(badge_texture(brand, out_dir), f"M_Badge_{brand}"))
+    bdg.parent = root
+    # accent band round the chaps
+    rounded_box(name + "_ChapsBand", (0.6 * s * 1.01, 0.42 * s * 1.01, 0.025), brand_mats.get("accent", brand_mats["stainless"]), 0.01, 2, (cx, 0, 0.0)).parent = root
     # parting line between cowl and chaps (dark rubber seal band) and rear intake vents
     rounded_box(name + "_Seal", (cl * 0.98, cw * 0.99, 0.018), brand_mats.get("dark", brand_mats["prop"]), 0.008, 2, (cx, 0, 0.16)).parent = root
     for k in range(3):
