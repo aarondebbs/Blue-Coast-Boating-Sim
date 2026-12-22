@@ -346,6 +346,20 @@ def build_foam(mel, mat):
 make_fx_material("M_SprayDrop", build_drop)
 make_fx_material("M_SprayFoam", build_foam)
 
+# M_Wake: foam on boats' wake crests; opacity comes from the wake mesh's vertex colour alpha (BoatPawn::UpdateWakeMesh)
+def build_wake(mel, mat):
+    vc = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -800, 200)
+    n = mel.create_material_expression(mat, unreal.MaterialExpressionNoise, -800, 400)
+    try_set(n, "scale", 0.02)
+    try_set(n, "output_min", 0.4)
+    try_set(n, "output_max", 1.0)
+    m = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, 300)
+    mel.connect_material_expressions(vc, "A", m, "A")
+    mel.connect_material_expressions(n, "", m, "B")
+    mel.connect_material_property(m, "", unreal.MaterialProperty.MP_OPACITY)
+
+make_fx_material("M_Wake", build_wake)
+
 # Boat models (built by Tools/BoatFactory/export_game_boats.py)
 content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
 jobs = [(f, "/Game/Boats") for f in sorted(glob.glob(os.path.join(content, "Boats", "Source", "SM_*.fbx")))]

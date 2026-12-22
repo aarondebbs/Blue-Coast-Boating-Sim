@@ -1,6 +1,7 @@
 #include "BoatPawn.h"
 #include "BlueCoastTerrain.h"
 #include "EngineSynthWave.h"
+#include "ProceduralMeshComponent.h"
 #include "EngineCatalog.h"
 #include "BoatCatalog.h"
 #include "Engine/Engine.h"
@@ -684,7 +685,7 @@ void ABoatPawn::FindWaterBody()
 	}
 }
 
-float ABoatPawn::SampleWaterZ(const FVector& WorldPos) const
+float ABoatPawn::BaseWaterZ(const FVector& WorldPos) const
 {
 	if (const UWaterBodyComponent* Water = WaterBody.Get())
 	{
@@ -693,6 +694,11 @@ float ABoatPawn::SampleWaterZ(const FVector& WorldPos) const
 		return Result.GetWaterSurfaceLocation().Z;
 	}
 	return FallbackSeaLevelZ;
+}
+
+float ABoatPawn::SampleWaterZ(const FVector& WorldPos) const
+{
+	return BaseWaterZ(WorldPos) + WakeHeightAt(GetWorld(), FVector2D(WorldPos), this);
 }
 
 void ABoatPawn::SnapToWater()
@@ -704,6 +710,164 @@ void ABoatPawn::SnapToWater()
 	SetActorLocationAndRotation(NewLoc, FRotator(0.0f, GetActorRotation().Yaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
 	Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
 	Body->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+}
+
+namespace
+{
+	TArray<TWeakObjectPtr<ABoatPawn>> GWakeBoats;
+	constexpr float WakeLifeS = 24.0f;
+	constexpr float KelvinRingSpeed = 0.334f; // ring growth / boat speed: gives the 19.5 degree Kelvin wedge
+}
+
+void ABoatPawn::EndPlay(const EEndPlayReason::Type Reason)
+{
+	GWakeBoats.Remove(this);
+	Super::EndPlay(Reason);
+}
+
+float ABoatPawn::WakeHeightAt(const UWorld* World, const FVector2D& P, const ABoatPawn* Ignore)
+{
+	if (!World)
+	{
+		return 0.0f;
+	}
+	const float Now = World->GetTimeSeconds();
+	float H = 0.0f;
+	for (const TWeakObjectPtr<ABoatPawn>& W : GWakeBoats)
+	{
+		const ABoatPawn* B = W.Get();
+		if (!B || B == Ignore || B->GetWorld() != World)
+		{
+			continue;
+		}
+		for (const FWakeSample& S : B->WakeTrail)
+		{
+			const float Age = Now - S.Time;
+			if (Age <= 0.2f)
+			{
+				continue;
+			}
+			const float R = KelvinRingSpeed * S.Speed * Age;         // cm
+			const float Dr = FVector2D::Distance(P, S.P) - R;
+			const float Wd = 0.6f * S.Lambda;
+			if (FMath::Abs(Dr) > 2.5f * Wd)
+			{
+				continue;
+			}
+			const float Spread = FMath::Sqrt(400.0f / (400.0f + R / 100.0f)); // energy spreads as the ring grows
+			H += S.Amp * Spread * FMath::Exp(-Age / 10.0f) * FMath::Exp(-FMath::Square(Dr / Wd)) * FMath::Cos(2.0f * PI * Dr / S.Lambda);
+		}
+	}
+	return FMath::Clamp(H, -150.0f, 150.0f);
+}
+
+void ABoatPawn::UpdateWake(float Dt)
+{
+	if (!GWakeBoats.Contains(this))
+	{
+		GWakeBoats.Add(this);
+		LastWakePos = GetActorLocation();
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	WakeTrail.RemoveAll([Now](const FWakeSample& S) { return Now - S.Time > WakeLifeS; });
+	WakeEmitTimer += Dt;
+	constexpr float Every = 0.25f;
+	if (WakeEmitTimer >= Every)
+	{
+		const FVector Pos = GetActorLocation();
+		const float U = FVector::Dist2D(Pos, LastWakePos) / WakeEmitTimer / MetresToCm; // m/s (works for replicated boats too)
+		LastWakePos = Pos;
+		const float Ds = U * WakeEmitTimer;
+		WakeEmitTimer = 0.0f;
+		if (U > 1.0f && U < 60.0f && Pos.Z > -500.0f)
+		{
+			// wake height: grows to the hump (Froude ~0.5), lower once the boat planes; bigger, heavier boats make more
+			const float L = FMath::Max(Spec.LengthM, 3.0f);
+			const float Fr = U / FMath::Sqrt(9.81f * L);
+			const float Shape = Fr < 0.5f ? Fr / 0.5f : FMath::Clamp(0.5f / Fr, 0.35f, 1.0f);
+			const float Size = FMath::Clamp(FMath::Pow(Spec.MassKg / 2000.0f, 0.33f), 0.5f, 3.0f);
+			const float Lambda = FMath::Clamp(0.5f * 2.0f * PI * U * U / 9.81f, 2.0f, 40.0f);     // m
+			const float Overlap = FMath::Min(1.0f, Ds / (0.6f * Lambda));                          // rings overlap: keep the sum right
+			FWakeSample S;
+			S.P = FVector2D(Pos);
+			S.Time = Now;
+			S.Amp = 30.0f * Size * Shape * Overlap * 2.2f;       // cm (about 0.3 m near a 7 m boat at hump speed)
+			S.Lambda = Lambda * MetresToCm;
+			S.Speed = U * MetresToCm;
+			WakeTrail.Add(S);
+		}
+	}
+	WakeMeshTimer += Dt;
+	if (WakeMeshTimer >= 0.1f)
+	{
+		WakeMeshTimer = 0.0f;
+		UpdateWakeMesh();
+	}
+}
+
+void ABoatPawn::UpdateWakeMesh()
+{
+	// Visible wake: a sheet over the water behind the boat that follows the wave heights, with foam on the crests.
+	if (WakeTrail.Num() < 3)
+	{
+		if (WakeMesh)
+		{
+			WakeMesh->SetVisibility(false);
+		}
+		return;
+	}
+	if (!WakeMesh)
+	{
+		WakeMesh = NewObject<UProceduralMeshComponent>(this, TEXT("WakeMesh"));
+		WakeMesh->SetUsingAbsoluteLocation(true);
+		WakeMesh->SetUsingAbsoluteRotation(true);
+		WakeMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		WakeMesh->SetCastShadow(false);
+		WakeMesh->SetupAttachment(Body);
+		WakeMesh->RegisterComponent();
+		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FX/M_Wake.M_Wake")))
+		{
+			WakeMesh->SetMaterial(0, M);
+		}
+	}
+	WakeMesh->SetVisibility(true);
+	const FVector Pos = GetActorLocation();
+	const FVector2D Fwd = FVector2D(GetActorForwardVector()).GetSafeNormal();
+	const FVector2D Side(-Fwd.Y, Fwd.X);
+	const float L = FMath::Max(Spec.LengthM, 3.0f) * MetresToCm;
+	const float Len = FMath::Clamp(L * 14.0f, 6000.0f, 25000.0f);
+	const float HalfW = Len * 0.45f;
+	constexpr int32 NX = 56, NY = 30;
+	TArray<FVector> V;
+	TArray<int32> Tri;
+	TArray<FLinearColor> C;
+	V.Reserve((NX + 1) * (NY + 1));
+	C.Reserve((NX + 1) * (NY + 1));
+	for (int32 i = 0; i <= NX; ++i)
+	{
+		const float Ax = -L * 0.3f - Len * i / NX;
+		for (int32 j = 0; j <= NY; ++j)
+		{
+			const float Ay = HalfW * (2.0f * j / NY - 1.0f);
+			const FVector2D P = FVector2D(Pos) + Fwd * Ax + Side * Ay;
+			const float H = WakeHeightAt(GetWorld(), P, nullptr);
+			const float Hn = WakeHeightAt(GetWorld(), P + Fwd * 150.0f, nullptr);
+			const float Slope = FMath::Abs(Hn - H) / 150.0f;
+			const float Foam = FMath::Clamp(H / 25.0f, 0.0f, 1.0f) * 0.6f + FMath::Clamp(Slope * 6.0f, 0.0f, 0.5f);
+			const float Edge = FMath::Min(FMath::Min((float)i, (float)(NX - i)) / 4.0f, FMath::Min((float)j, (float)(NY - j)) / 4.0f);
+			V.Add(FVector(P.X, P.Y, BaseWaterZ(FVector(P, 0.0)) + H + 4.0f));
+			C.Add(FLinearColor(1.0f, 1.0f, 1.0f, FMath::Clamp(Foam, 0.0f, 0.85f) * FMath::Clamp(Edge, 0.0f, 1.0f)));
+		}
+	}
+	for (int32 i = 0; i < NX; ++i)
+	{
+		for (int32 j = 0; j < NY; ++j)
+		{
+			const int32 A = i * (NY + 1) + j, B = A + NY + 1;
+			Tri.Append({ A, A + 1, B, B, A + 1, B + 1 });
+		}
+	}
+	WakeMesh->CreateMeshSection_LinearColor(0, V, Tri, TArray<FVector>(), TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
 }
 
 void ABoatPawn::Tick(float DeltaSeconds)
@@ -728,6 +892,11 @@ void ABoatPawn::Tick(float DeltaSeconds)
 		{
 			ServerSwitchBoat(Direction);
 		}
+	}
+
+	if (DeltaSeconds > 0.0f && !bShowroom)
+	{
+		UpdateWake(DeltaSeconds); // every machine: wakes come from each boat's own motion
 	}
 
 	if (!Body->IsSimulatingPhysics() || DeltaSeconds <= 0.0f)

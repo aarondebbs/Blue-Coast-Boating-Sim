@@ -10,7 +10,7 @@ public class BlueCoast : ModuleRules
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "Water", "NetCore",
 			"Slate", "SlateCore", "RenderCore", "MoviePlayer", "Json", "JsonUtilities",
-			"ImageWrapper", "MeshDescription", "StaticMeshDescription", "Landscape"
+			"ImageWrapper", "MeshDescription", "StaticMeshDescription", "Landscape", "ProceduralMeshComponent"
 		});
 	}
 }

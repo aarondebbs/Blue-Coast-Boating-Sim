@@ -119,6 +119,19 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+public:
+	/** Height (cm) of all boats' wakes at this point, excluding Ignore's own wake. Used for buoyancy and the wake mesh. */
+	static float WakeHeightAt(const UWorld* World, const FVector2D& P, const ABoatPawn* Ignore);
+protected:
+	/** Wake: a trail of points this boat passed; each sends out a ring of waves (together: the V-shaped Kelvin wake). */
+	struct FWakeSample { FVector2D P; float Time; float Amp; float Lambda; float Speed; };
+	TArray<FWakeSample> WakeTrail;
+	float WakeEmitTimer = 0.0f, WakeMeshTimer = 0.0f;
+	FVector LastWakePos = FVector::ZeroVector;
+	UPROPERTY(Transient) TObjectPtr<class UProceduralMeshComponent> WakeMesh;
+	void UpdateWake(float Dt);
+	void UpdateWakeMesh();
 	bool bShowroom = false;
 
 	/** Physics body: a box sized to the hull (length x beam x hull height). */
@@ -249,6 +262,7 @@ private:
 	void BuildInput();
 	void FindWaterBody();
 	float SampleWaterZ(const FVector& WorldPos) const;
+	float BaseWaterZ(const FVector& WorldPos) const; // ocean surface without boat wakes
 	void SnapToWater();
 
 	void UpdateControls(float Dt);
