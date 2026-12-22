@@ -85,6 +85,9 @@ struct FBlueCoastPlayerOptions
 	/** false: single-lever control box (push forward from neutral = clunk into gear, further = throttle).
 	 *  true: separate gear buttons (F/N/B, A/X/B) and the throttle only sets power. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bManualGears = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRumble = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RumbleStrength = 1.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bShowCaptain = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString LastJoinAddress = TEXT("127.0.0.1");
 };
 

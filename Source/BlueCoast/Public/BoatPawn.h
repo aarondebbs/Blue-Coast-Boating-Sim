@@ -37,7 +37,11 @@ enum class EBoatCameraMode : uint8
 	/** First person: the driver's eyes at the helm (head sways with the boat, horizon partly stabilised). */
 	Helm,
 	Bow,
-	WaterLevel
+	WaterLevel,
+	/** Free orbit around the boat (mouse/stick), zoom with the wheel; P pauses in single player for photos. */
+	Orbit,
+	/** Automatic camera that cuts between shots: low tracking, drone, bow, flyby. */
+	Cinematic
 };
 
 /**
@@ -464,6 +468,32 @@ private:
 	// Networking
 	float ControlSendTimer = 0.0f;
 	float FovOffset = 0.0f;
+	// orbit / photo / cinematic cameras
+	float OrbitDistance = 0.0f;
+	bool bPhotoPaused = false;
+	float CineTimer = 0.0f;
+	int32 CineShot = 0;
+	FVector CineAnchor = FVector::ZeroVector;
+	float ChaseYawLead = 0.0f;
+	// captain figure at the helm
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> Captain;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> CaptainArms;
+	FVector CaptainPrevVel = FVector::ZeroVector;
+	FVector CaptainLean = FVector::ZeroVector;
+	bool bShowCaptain = true;
+	void BuildCaptain();
+	void UpdateCaptain(float Dt);
+	// controller rumble
+	bool bRumble = true;
+	float RumbleStrength = 1.0f;
+	float RumbleTimer = 0.0f;
+	float SlamRumble = 0.0f;
+	FVector RumblePrevVel = FVector::ZeroVector;
+	void UpdateRumble(float Dt);
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Zoom;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Photo;
+	void OnZoom(const FInputActionValue& V);
+	void OnPhoto(const FInputActionValue& V);
 	float LastSentPower = 0.0f;
 	float LastSentSteer = 0.0f;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> HullMID;

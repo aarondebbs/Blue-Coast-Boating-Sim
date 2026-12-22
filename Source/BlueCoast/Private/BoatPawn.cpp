@@ -17,6 +17,12 @@
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/LocalPlayer.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -908,6 +914,7 @@ void ABoatPawn::Tick(float DeltaSeconds)
 			Power = RepPower;
 			Steer = RepSteer;
 			UpdateProps(DeltaSeconds);
+			UpdateCaptain(DeltaSeconds);
 		}
 		return;
 	}
@@ -955,6 +962,8 @@ void ABoatPawn::Tick(float DeltaSeconds)
 	ApplyThrust();
 	ApplyWind();
 	UpdateCamera(DeltaSeconds);
+	UpdateCaptain(DeltaSeconds);
+	UpdateRumble(DeltaSeconds);
 	UpdateAudio();
 }
 
@@ -1602,6 +1611,7 @@ void ABoatPawn::ApplyThrust()
 void ABoatPawn::UpdateCamera(float Dt)
 {
 	TimeSinceLook += Dt;
+	SpringArm->SetUsingAbsoluteLocation(CameraMode == EBoatCameraMode::Cinematic && CineShot == 3);
 	const bool bOrbitCamera = CameraMode == EBoatCameraMode::Chase || CameraMode == EBoatCameraMode::WaterLevel;
 	if (bOrbitCamera && TimeSinceLook > LookAutoCenterDelay)
 	{
@@ -1620,7 +1630,12 @@ void ABoatPawn::UpdateCamera(float Dt)
 		SpringArm->SetUsingAbsoluteRotation(true);
 		SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, H + 100.0f));
 		SpringArm->TargetArmLength = L * 1.2f + 600.0f;
-		SpringArm->SetWorldRotation(FRotator(FMath::Clamp(-12.0f + LookPitch, -70.0f, 10.0f), BoatYaw + LookYaw, 0.0f));
+		{
+			// swing out with the turn so you see the boat's side as it carves
+			const float YawRate = Body->GetPhysicsAngularVelocityInDegrees().Z;
+			ChaseYawLead = FMath::FInterpTo(ChaseYawLead, FMath::Clamp(-YawRate * 0.35f, -22.0f, 22.0f), Dt, 2.0f);
+		}
+		SpringArm->SetWorldRotation(FRotator(FMath::Clamp(-12.0f + LookPitch, -70.0f, 10.0f), BoatYaw + LookYaw + ChaseYawLead, 0.0f));
 		SpringArm->bEnableCameraLag = true;
 		SpringArm->bEnableCameraRotationLag = true;
 		SpringArm->CameraLagSpeed = 5.0f;
@@ -1677,6 +1692,247 @@ void ABoatPawn::UpdateCamera(float Dt)
 		SpringArm->CameraRotationLagSpeed = 3.0f;
 		Camera->SetFieldOfView(70.0f + FovOffset);
 		break;
+
+	case EBoatCameraMode::Orbit:
+		// free orbit: no auto-centre, zoom with the mouse wheel / d-pad
+		if (OrbitDistance <= 0.0f)
+		{
+			OrbitDistance = L * 1.5f + 500.0f;
+		}
+		SpringArm->SetUsingAbsoluteRotation(true);
+		SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, H + 50.0f));
+		SpringArm->TargetArmLength = OrbitDistance;
+		SpringArm->SetWorldRotation(FRotator(FMath::Clamp(-15.0f + LookPitch, -85.0f, 30.0f), BoatYaw + 160.0f + LookYaw, 0.0f));
+		SpringArm->bEnableCameraLag = !bPhotoPaused;
+		SpringArm->bEnableCameraRotationLag = false;
+		SpringArm->CameraLagSpeed = 6.0f;
+		Camera->SetFieldOfView(70.0f + FovOffset);
+		break;
+
+	case EBoatCameraMode::Cinematic:
+	{
+		CineTimer -= Dt;
+		const FVector Pos = GetActorLocation();
+		const FVector Fwd = FVector(GetActorForwardVector().X, GetActorForwardVector().Y, 0.0f).GetSafeNormal();
+		if (CineTimer <= 0.0f)
+		{
+			CineShot = (CineShot + 1) % 5;
+			CineTimer = 6.0f + FMath::FRand() * 3.0f;
+			const float Speed = Body->GetPhysicsLinearVelocity().Size2D();
+			// flyby: a fixed point just above the water ahead of the boat and off to one side
+			CineAnchor = Pos + Fwd * (Speed * 3.0f + L * 2.0f) + FVector::CrossProduct(FVector::UpVector, Fwd) * (L * 1.2f + 600.0f) * (FMath::RandBool() ? 1.0f : -1.0f);
+			CineAnchor.Z = SampleWaterZ(CineAnchor) + 150.0f;
+			SpringArm->SetUsingAbsoluteLocation(CineShot == 3);
+		}
+		SpringArm->SetUsingAbsoluteRotation(true);
+		SpringArm->bEnableCameraRotationLag = true;
+		SpringArm->CameraRotationLagSpeed = 2.5f;
+		switch (CineShot)
+		{
+		case 0: // low tracking shot alongside
+			SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, 0.0f));
+			SpringArm->TargetArmLength = L * 1.6f + 400.0f;
+			SpringArm->SetWorldRotation(FRotator(-3.0f, BoatYaw + 95.0f, 0.0f));
+			SpringArm->bEnableCameraLag = true;
+			SpringArm->CameraLagSpeed = 3.0f;
+			Camera->SetFieldOfView(55.0f);
+			break;
+		case 1: // high drone, slowly circling
+			SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, H));
+			SpringArm->TargetArmLength = L * 4.0f + 2500.0f;
+			SpringArm->SetWorldRotation(FRotator(-32.0f, BoatYaw + 200.0f + CineTimer * 6.0f, 0.0f));
+			SpringArm->bEnableCameraLag = true;
+			SpringArm->CameraLagSpeed = 1.5f;
+			Camera->SetFieldOfView(60.0f);
+			break;
+		case 2: // on the bow looking back at the driver
+			SpringArm->SetRelativeLocation(FVector(HalfExtent.X * 0.8f, 0.0f, H + 60.0f));
+			SpringArm->TargetArmLength = 0.0f;
+			SpringArm->SetWorldRotation(FRotator(-8.0f, BoatYaw + 180.0f, GetActorRotation().Roll));
+			SpringArm->bEnableCameraLag = false;
+			SpringArm->bEnableCameraRotationLag = false;
+			Camera->SetFieldOfView(85.0f);
+			break;
+		case 3: // flyby from a fixed point on the water
+			SpringArm->SetWorldLocation(CineAnchor);
+			SpringArm->TargetArmLength = 0.0f;
+			SpringArm->SetWorldRotation((Pos - CineAnchor).Rotation());
+			SpringArm->bEnableCameraLag = false;
+			SpringArm->bEnableCameraRotationLag = false;
+			Camera->SetFieldOfView(FMath::Clamp(40.0f + FVector::Dist(Pos, CineAnchor) / 300.0f, 25.0f, 70.0f));
+			break;
+		default: // wake shot from behind and low
+			SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, -H * 0.5f));
+			SpringArm->TargetArmLength = L * 2.5f + 800.0f;
+			SpringArm->SetWorldRotation(FRotator(2.0f, BoatYaw + 8.0f, 0.0f));
+			SpringArm->bEnableCameraLag = true;
+			SpringArm->CameraLagSpeed = 2.0f;
+			Camera->SetFieldOfView(65.0f);
+			break;
+		}
+		break;
+	}
+	}
+}
+
+void ABoatPawn::OnZoom(const FInputActionValue& V)
+{
+	const float L = HalfExtent.X * 2.0f;
+	OrbitDistance = FMath::Clamp((OrbitDistance > 0.0f ? OrbitDistance : L * 1.5f + 500.0f) * (1.0f - 0.1f * V.Get<float>()), L * 0.6f + 150.0f, L * 10.0f + 5000.0f);
+}
+
+void ABoatPawn::OnPhoto(const FInputActionValue& V)
+{
+	// photo mode: switch to the orbit camera and freeze the world (single player only - a server can't pause for everyone)
+	UWorld* W = GetWorld();
+	if (!W)
+	{
+		return;
+	}
+	if (!bPhotoPaused && W->GetNetMode() != NM_Standalone)
+	{
+		CameraMode = EBoatCameraMode::Orbit;
+		return;
+	}
+	bPhotoPaused = !bPhotoPaused;
+	if (bPhotoPaused)
+	{
+		CameraMode = EBoatCameraMode::Orbit;
+	}
+	UGameplayStatics::SetGlobalTimeDilation(this, bPhotoPaused ? 0.0001f : 1.0f);
+	CustomTimeDilation = bPhotoPaused ? 10000.0f : 1.0f; // this pawn keeps ticking so the camera still moves
+}
+
+void ABoatPawn::BuildCaptain()
+{
+	// Stylised skipper at the helm, made from simple shapes; leans into turns and braces in waves.
+	if (Captain || !Hull)
+	{
+		return;
+	}
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastPBR.M_BlueCoastPBR"));
+	if (!Base)
+	{
+		Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	}
+	auto Mat = [this, Base](const FLinearColor& C) -> UMaterialInterface*
+	{
+		UMaterialInstanceDynamic* M = Base ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
+		if (M)
+		{
+			M->SetVectorParameterValue(TEXT("Color"), C);
+			M->SetScalarParameterValue(TEXT("Roughness"), 0.8f);
+		}
+		return M;
+	};
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UMaterialInterface* Shirt = Mat(FLinearColor(0.85f, 0.86f, 0.88f));
+	UMaterialInterface* Shorts = Mat(FLinearColor(0.04f, 0.07f, 0.16f));
+	UMaterialInterface* Skin = Mat(FLinearColor::FromSRGBColor(FColor(200, 150, 115)));
+	UMaterialInterface* CapM = Mat(FLinearColor(0.03f, 0.05f, 0.12f));
+	UMaterialInterface* Shades = Mat(FLinearColor(0.01f, 0.01f, 0.01f));
+
+	FVector Eye(-HalfExtent.X * 0.1f, 0.0f, HalfExtent.Z + 110.0f);
+	const FName EyeSocket(TEXT("SOCKET_Eye"));
+	if (Hull->DoesSocketExist(EyeSocket))
+	{
+		Eye = Hull->GetSocketTransform(EyeSocket, RTS_Component).GetLocation();
+	}
+	Captain = NewObject<USceneComponent>(this, TEXT("Captain"));
+	Captain->SetupAttachment(Hull);
+	Captain->SetRelativeLocation(Eye - FVector(0.0f, 0.0f, 75.0f)); // pivot at the hips
+	Captain->RegisterComponent();
+	auto Part = [this, Cube](UStaticMesh* Mesh, UMaterialInterface* M, const FVector& Loc, const FVector& SizeCm, const FRotator& Rot = FRotator::ZeroRotator)
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetStaticMesh(Mesh ? Mesh : Cube);
+		C->SetMaterial(0, M);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetupAttachment(Captain);
+		C->SetRelativeLocationAndRotation(Loc, Rot);
+		C->SetRelativeScale3D(SizeCm / 100.0);
+		C->RegisterComponent();
+		return C;
+	};
+	Part(Cyl, Shirt, FVector(0.0f, 0.0f, 32.0f), FVector(38.0f, 44.0f, 60.0f));             // torso
+	Part(Sphere, Skin, FVector(2.0f, 0.0f, 78.0f), FVector(23.0f, 21.0f, 26.0f));            // head
+	Part(Cyl, CapM, FVector(2.0f, 0.0f, 89.0f), FVector(24.0f, 23.0f, 7.0f));                // cap
+	Part(Cube, CapM, FVector(14.0f, 0.0f, 87.0f), FVector(12.0f, 18.0f, 2.0f), FRotator(-8.0f, 0.0f, 0.0f)); // peak
+	Part(Cube, Shades, FVector(12.5f, 0.0f, 80.0f), FVector(2.0f, 17.0f, 5.0f));             // sunglasses
+	for (int32 sd = -1; sd <= 1; sd += 2)
+	{
+		Part(Cube, Shorts, FVector(18.0f, sd * 11.0f, 0.0f), FVector(44.0f, 17.0f, 16.0f));   // thighs (seated or leaning on the bolster)
+		Part(Cyl, Skin, FVector(40.0f, sd * 11.0f, -24.0f), FVector(12.0f, 12.0f, 45.0f));   // shins
+		// arms reach forward to the wheel; they swing with the steering in UpdateCaptain
+		UStaticMeshComponent* Arm = Part(Cyl, Skin, FVector(16.0f, sd * 22.0f, 42.0f), FVector(9.0f, 9.0f, 48.0f), FRotator(-65.0f, 0.0f, 0.0f));
+		CaptainArms.Add(Arm);
+	}
+}
+
+void ABoatPawn::UpdateCaptain(float Dt)
+{
+	if (!Captain && Hull && Hull->GetStaticMesh())
+	{
+		BuildCaptain(); // once the hull model is known (its SOCKET_Eye places the skipper)
+	}
+	if (!Captain)
+	{
+		return;
+	}
+	const bool bHide = !bShowCaptain || (IsLocallyControlled() && CameraMode == EBoatCameraMode::Helm);
+	Captain->SetVisibility(!bHide, true);
+	if (bHide || Dt <= 0.0f)
+	{
+		return;
+	}
+	const FVector Vel = GetVelocity();
+	const FVector Accel = (Vel - CaptainPrevVel) / Dt;
+	CaptainPrevVel = Vel;
+	const FVector Local = GetActorTransform().InverseTransformVectorNoScale(Accel) / 100.0f; // m/s^2
+	// the body sways against the acceleration (pressed back on the hole shot, out of the turn) and dips in a slam
+	const FVector Target(FMath::Clamp(-Local.X * 1.2f, -14.0f, 14.0f), FMath::Clamp(Local.Y * 1.6f, -18.0f, 18.0f), FMath::Clamp(-Local.Z * 0.6f, -8.0f, 8.0f));
+	CaptainLean = FMath::VInterpTo(CaptainLean, Target, Dt, 5.0f);
+	Captain->SetRelativeRotation(FRotator(CaptainLean.X, 0.0f, CaptainLean.Y));
+	for (int32 k = 0; k < CaptainArms.Num(); ++k)
+	{
+		const float Side = k == 0 ? -1.0f : 1.0f;
+		CaptainArms[k]->SetRelativeLocation(FVector(16.0f + Side * Steer * 4.0f, Side * 22.0f, 42.0f + Side * Steer * 6.0f + CaptainLean.Z));
+	}
+}
+
+void ABoatPawn::UpdateRumble(float Dt)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !IsLocallyControlled() || !bRumble || bPhotoPaused || Dt <= 0.0f)
+	{
+		return;
+	}
+	const FVector Vel = GetVelocity();
+	const float Vz = GetActorTransform().InverseTransformVectorNoScale((Vel - RumblePrevVel) / Dt).Z / 100.0f;
+	RumblePrevVel = Vel;
+	if (Vz > 25.0f)
+	{
+		SlamRumble = FMath::Max(SlamRumble, FMath::Clamp((Vz - 25.0f) / 40.0f + 0.4f, 0.0f, 1.0f)); // hull slamming into a wave
+	}
+	SlamRumble = FMath::Max(0.0f, SlamRumble - Dt * 3.0f);
+	RumbleTimer -= Dt;
+	if (RumbleTimer > 0.0f)
+	{
+		return;
+	}
+	RumbleTimer = 0.1f;
+	const float MaxRpm = FMath::Max(Spec.MaxRPM, 1000.0f);
+	const float Engine = EngineRPM > 100.0f ? 0.06f + 0.18f * FMath::Clamp(EngineRPM / MaxRpm, 0.0f, 1.0f) * (0.4f + 0.6f * FMath::Abs(Throttle)) : 0.0f;
+	const float S = FMath::Clamp(RumbleStrength, 0.0f, 2.0f);
+	if (Engine > 0.0f)
+	{
+		PC->PlayDynamicForceFeedback(Engine * S, 0.13f, false, true, false, true); // small motors: engine buzz
+	}
+	if (SlamRumble > 0.05f)
+	{
+		PC->PlayDynamicForceFeedback(SlamRumble * S, 0.13f, true, false, true, false); // large motors: impacts
 	}
 }
 
@@ -1755,12 +2011,46 @@ void ABoatPawn::BuildInput()
 		return Action;
 	};
 
+	// Player key bindings (Saved/BlueCoastControls.json, written by the Controls menu):
+	//   { "ThrottleKeys": ["W", "-S"], "IA_CycleCamera": ["C", "Gamepad_FaceButton_Top"], ... }
+	// A leading "-" makes an axis key negative. An action listed there replaces its keyboard and gamepad defaults;
+	// steering-wheel buttons stay as set in the Wheel settings.
+	TMap<FString, TArray<FString>> Custom;
+	{
+		FString Text;
+		if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectSavedDir() / TEXT("BlueCoastControls.json"))))
+		{
+			TSharedPtr<FJsonObject> Obj;
+			if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Obj) && Obj.IsValid())
+			{
+				for (const auto& Pair : Obj->Values)
+				{
+					TArray<FString>& Keys = Custom.Add(Pair.Key);
+					const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+					if (Pair.Value.IsValid() && Pair.Value->TryGetArray(Arr))
+					{
+						for (const TSharedPtr<FJsonValue>& K : *Arr)
+						{
+							Keys.Add(K->AsString());
+						}
+					}
+				}
+			}
+		}
+	}
+	bool bDefaults = true; // true while mapping the built-in keyboard/gamepad keys
+	TMap<UInputAction*, FString> ActionNames;
+
 	// Maps a key; skips keys that don't exist (e.g. wheel keys when Raw Input is unavailable).
-	auto Map = [this](UInputAction* Action, const FKey& Key, bool bNegate, float DeadZone)
+	auto Map = [this, &bDefaults, &Custom, &ActionNames](UInputAction* Action, const FKey& Key, bool bNegate, float DeadZone)
 	{
 		if (!Key.IsValid())
 		{
 			return;
+		}
+		if (bDefaults && Custom.Contains(ActionNames.FindRef(Action)))
+		{
+			return; // the player rebound this action
 		}
 		FEnhancedActionKeyMapping& Mapping = MappingContext->MapKey(Action, Key);
 		if (bNegate)
@@ -1794,6 +2084,19 @@ void ABoatPawn::BuildInput()
 	IA_ShiftNeutral   = MakeAction(TEXT("IA_ShiftNeutral"),   EInputActionValueType::Boolean);
 	IA_ShiftRev       = MakeAction(TEXT("IA_ShiftRev"),       EInputActionValueType::Boolean);
 	IA_Lanyard        = MakeAction(TEXT("IA_Lanyard"),        EInputActionValueType::Boolean);
+	IA_Zoom           = MakeAction(TEXT("IA_Zoom"),           EInputActionValueType::Axis1D);
+	IA_Photo          = MakeAction(TEXT("IA_Photo"),          EInputActionValueType::Boolean);
+	const TPair<UInputAction*, const TCHAR*> Named[] = {
+		{ IA_ThrottleKeys, TEXT("ThrottleKeys") }, { IA_ThrottleAnalog, TEXT("ThrottleAnalog") }, { IA_SteerKeys, TEXT("SteerKeys") },
+		{ IA_SteerAnalog, TEXT("SteerAnalog") }, { IA_Look, TEXT("Look") }, { IA_LookStick, TEXT("LookStick") },
+		{ IA_CycleCamera, TEXT("CycleCamera") }, { IA_FirstPerson, TEXT("FirstPerson") }, { IA_NextBoat, TEXT("NextBoat") },
+		{ IA_PrevBoat, TEXT("PrevBoat") }, { IA_ResetBoat, TEXT("ResetBoat") }, { IA_Key, TEXT("Ignition") }, { IA_Trim, TEXT("Trim") },
+		{ IA_ShiftFwd, TEXT("ShiftForward") }, { IA_ShiftNeutral, TEXT("ShiftNeutral") }, { IA_ShiftRev, TEXT("ShiftReverse") },
+		{ IA_Lanyard, TEXT("Lanyard") }, { IA_Zoom, TEXT("Zoom") }, { IA_Photo, TEXT("PhotoMode") } };
+	for (const auto& N : Named)
+	{
+		ActionNames.Add(N.Key, N.Value);
+	}
 
 	// Keyboard
 	Map(IA_ThrottleKeys, EKeys::W, false, 0.0f);
@@ -1819,6 +2122,8 @@ void ABoatPawn::BuildInput()
 	Map(IA_ShiftNeutral, EKeys::N, false, 0.0f);
 	Map(IA_ShiftRev, EKeys::B, false, 0.0f);
 	Map(IA_Lanyard, EKeys::K, false, 0.0f);
+	Map(IA_Zoom, EKeys::MouseWheelAxis, false, 0.0f);
+	Map(IA_Photo, EKeys::P, false, 0.0f);
 
 	// Gamepad (Xbox / PlayStation)
 	Map(IA_ThrottleAnalog, EKeys::Gamepad_RightTriggerAxis, false, 0.05f);
@@ -1837,6 +2142,20 @@ void ABoatPawn::BuildInput()
 	Map(IA_ShiftNeutral, EKeys::Gamepad_FaceButton_Left, false, 0.0f);
 	Map(IA_ShiftRev, EKeys::Gamepad_FaceButton_Right, false, 0.0f);
 	Map(IA_Lanyard, EKeys::Gamepad_DPad_Left, false, 0.0f);
+
+	// the player's own bindings
+	bDefaults = false;
+	for (const auto& N : Named)
+	{
+		if (const TArray<FString>* Keys = Custom.Find(N.Value))
+		{
+			for (const FString& K : *Keys)
+			{
+				const bool bNeg = K.StartsWith(TEXT("-"));
+				Map(N.Key, FKey(FName(*(bNeg ? K.Mid(1) : K))), bNeg, K.Contains(TEXT("Gamepad")) && !K.Contains(TEXT("Button")) ? 0.1f : 0.0f);
+			}
+		}
+	}
 
 	// Steering wheel + pedals (Windows Raw Input plugin)
 	Map(IA_SteerAnalog, FKey(WheelSteerAxis), bInvertWheelSteering, 0.0f);
@@ -1912,6 +2231,8 @@ void ABoatPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	EIC->BindAction(IA_ShiftNeutral, ETriggerEvent::Started, this, &ABoatPawn::OnShiftNeutral);
 	EIC->BindAction(IA_ShiftRev, ETriggerEvent::Started, this, &ABoatPawn::OnShiftReverse);
 	EIC->BindAction(IA_Lanyard, ETriggerEvent::Started, this, &ABoatPawn::OnLanyard);
+	EIC->BindAction(IA_Zoom, ETriggerEvent::Triggered, this, &ABoatPawn::OnZoom);
+	EIC->BindAction(IA_Photo, ETriggerEvent::Started, this, &ABoatPawn::OnPhoto);
 }
 
 void ABoatPawn::OnKeyPressed(const FInputActionValue& V)
@@ -2057,7 +2378,12 @@ void ABoatPawn::OnLookStick(const FInputActionValue& V)
 
 void ABoatPawn::OnCycleCamera(const FInputActionValue& V)
 {
-	CameraMode = static_cast<EBoatCameraMode>((static_cast<uint8>(CameraMode) + 1) % 4);
+	CameraMode = static_cast<EBoatCameraMode>((static_cast<uint8>(CameraMode) + 1) % 6);
+	if (bPhotoPaused)
+	{
+		OnPhoto(FInputActionValue()); // leaving photo mode unpauses
+	}
+	CineTimer = 0.0f;
 	LookYaw = 0.0f;
 	LookPitch = 0.0f;
 }
@@ -2600,6 +2926,9 @@ void ABoatPawn::OnRep_CollidesWithBoats()
 void ABoatPawn::ApplyPlayerOptions(const FBlueCoastPlayerOptions& Options)
 {
 	FovOffset = FMath::Clamp(Options.FieldOfView, 60.0f, 110.0f) - 80.0f;
+	bRumble = Options.bRumble;
+	RumbleStrength = Options.RumbleStrength;
+	bShowCaptain = Options.bShowCaptain;
 	bInvertWheelPedals = Options.bInvertWheelPedals;
 	bWheelPedalFullRange = Options.bWheelPedalFullRange;
 	if (bManualGears != Options.bManualGears)
