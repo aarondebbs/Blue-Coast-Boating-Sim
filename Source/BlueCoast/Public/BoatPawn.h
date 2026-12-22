@@ -87,6 +87,9 @@ public:
 	void SetLoadout(const FBoatLoadout& InLoadout);
 	/** Showroom preview (garage/menu stage): no physics, sound, input or replication. Set before FinishSpawning. */
 	void SetShowroom(bool bInShowroom) { bShowroom = bInShowroom; }
+	/** Server: this boat is driven by an AI skipper (harbour traffic). */
+	void SetAIDriven(bool bOn) { bAIDriven = bOn; }
+	bool IsAIDriven() const { return bAIDriven; }
 	bool IsShowroom() const { return bShowroom; }
 	const FBoatLoadout& GetLoadout() const { return Loadout; }
 	/** Server setting: whether boats collide with each other. Replicated. */
@@ -396,6 +399,19 @@ private:
 	FVector SmoothAccel = FVector::ZeroVector;
 	/** After spawning, once the land heights are loaded: move to open water if the spot is aground. */
 	bool bSpawnChecked = false;
+	// AI skipper
+	bool bAIDriven = false;
+	FVector AITarget = FVector::ZeroVector;
+	bool bAIHasTarget = false;
+	float AICruise = 0.6f;
+	float AIStuck = 0.0f;
+	float AIReverse = 0.0f;
+	float AIThink = 0.0f;
+	float AISteerWant = 0.0f;
+	float AIPowerWant = 0.0f;
+	void UpdateAI(float Dt);
+	bool AIPickTarget();
+	bool AIWaterClear(const FVector2D& From, const FVector2D& Dir, float Dist) const;
 	float SpawnCheckTime = 0.0f;
 	void EnsureAfloat(float Dt);
 	float MouseLookSens = 1.0f, StickLookSens = 1.0f, StickDeadzone = 0.15f, CameraSmoothing = 1.0f;

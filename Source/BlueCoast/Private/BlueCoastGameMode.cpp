@@ -8,6 +8,7 @@
 #include "BoatPawn.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "TimerManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "BlueCoastLocations.h"
@@ -44,6 +45,50 @@ void ABlueCoastGameMode::InitGameState()
 			SpawnLocationOverride = S.SpawnLocationId;
 		}
 	}
+}
+
+void ABlueCoastGameMode::StartPlay()
+{
+	Super::StartPlay();
+	// harbour traffic once the world has settled (locations loaded, land heights streaming in)
+	GetWorldTimerManager().SetTimer(TrafficTimer, this, &ABlueCoastGameMode::SpawnTraffic, 5.0f, false);
+}
+
+void ABlueCoastGameMode::SpawnTraffic()
+{
+	const UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>();
+	const int32 Count = GI ? FMath::Clamp(FMath::RoundToInt(const_cast<UBlueCoastGameInstance*>(GI)->GetOptions().AIBoatCount), 0, 40) : 10;
+	ABlueCoastLocations* Locs = GetLocations();
+	if (Count <= 0 || !Locs)
+	{
+		return;
+	}
+	TArray<const FBlueCoastLocation*> Starts;
+	for (const FBlueCoastLocation& L : Locs->GetLocations())
+	{
+		if (L.bHasSpawn)
+		{
+			Starts.Add(&L);
+		}
+	}
+	if (Starts.Num() == 0)
+	{
+		return;
+	}
+	FRandomStream Rng(FDateTime::Now().GetTicks() & 0x7fffffff);
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const FBlueCoastLocation* L = Starts[Rng.RandRange(0, Starts.Num() - 1)];
+		// spread out round the spot, away from where players start
+		const float A = Rng.FRandRange(0.0f, 2.0f * PI);
+		const FVector Where = L->Spawn + FVector(FMath::Cos(A), FMath::Sin(A), 0.0f) * Rng.FRandRange(4000.0f, 15000.0f) + FVector(0, 0, 50.0f);
+		const FTransform T(FRotator(0.0f, Rng.FRandRange(0.0f, 360.0f), 0.0f), Where);
+		if (ABoatPawn* Boat = SpawnBoat(Rng.RandRange(0, UBoatCatalog::NumBoats() - 1), T))
+		{
+			Boat->SetAIDriven(true);
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("Harbour traffic: %d AI boats"), Count);
 }
 
 ABlueCoastLocations* ABlueCoastGameMode::GetLocations() const

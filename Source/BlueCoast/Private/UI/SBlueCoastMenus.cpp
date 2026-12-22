@@ -888,6 +888,9 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 		{ LOCTEXT("BD0", "Low (static dash)"), LOCTEXT("BD1", "High (working helm on your boat)"), LOCTEXT("BD2", "Ultra (working helms on every boat)") })];
 	World->AddSlot().AutoHeight()[Note(LOCTEXT("BoatDetailNote", "Working helm: live speed, rev, trim, temperature, fuel and voltage gauges, a turning wheel and moving throttle levers. Hull and engine detail is streamed by Nanite and needs no setting."))];
 	World->AddSlot().AutoHeight()[BRow(LOCTEXT("Captain", "Show the captain at the helm"), &FBlueCoastPlayerOptions::bShowCaptain)];
+	World->AddSlot().AutoHeight()[Section(LOCTEXT("TrafficS", "TRAFFIC"))];
+	World->AddSlot().AutoHeight()[FRow(LOCTEXT("AIBoats", "AI boats cruising round the islands"), &FBlueCoastPlayerOptions::AIBoatCount, 0.0f, 40.0f, 1.0f, FText::GetEmpty())];
+	World->AddSlot().AutoHeight()[Note(LOCTEXT("AIBoatsNote", "Skippers run between ports, marinas and beaches, keep to deep water and pass other boats to starboard. Set by whoever hosts; applies the next time a session starts."))];
 
 	// ---- Audio
 	TSharedRef<SVerticalBox> Audio = SNew(SVerticalBox);

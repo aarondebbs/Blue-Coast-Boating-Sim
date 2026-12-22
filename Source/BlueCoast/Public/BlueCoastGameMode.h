@@ -25,6 +25,7 @@ public:
 	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
 	virtual FTransform GetSpawnTransformFor(AController* Player) const;
 	virtual void RestartPlayer(AController* NewPlayer) override;
+	virtual void StartPlay() override;
 
 	/** Replace the player's boat with the next (+1) or previous (-1) boat in the catalog, at the same spot. */
 	UFUNCTION(BlueprintCallable, Category = "Boats")
@@ -45,6 +46,8 @@ private:
 	ABoatPawn* SpawnBoat(int32 Index, const FTransform& Transform, const FBoatLoadout* Loadout = nullptr);
 	ABlueCoastLocations* GetLocations() const;
 
+	void SpawnTraffic();
+	FTimerHandle TrafficTimer;
 	FString SpawnLocationOverride;
 	int32 SpawnCounter = 0;
 };

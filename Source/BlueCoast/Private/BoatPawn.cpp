@@ -1,5 +1,6 @@
 #include "BoatPawn.h"
 #include "BlueCoastTerrain.h"
+#include "BlueCoastLocations.h"
 #include "EngineSynthWave.h"
 #include "BlueCoastWheelFF.h"
 #include "ProceduralMeshComponent.h"
@@ -955,6 +956,12 @@ void ABoatPawn::Tick(float DeltaSeconds)
 			}
 		}
 	}
+	else if (bAIDriven && HasAuthority())
+	{
+		UpdateAI(DeltaSeconds);
+		RepPower = Power;
+		RepSteer = Steer;
+	}
 	else
 	{
 		// Remote boat (or the server simulating a client's boat): drive it with the replicated helm.
@@ -1642,6 +1649,139 @@ void ABoatPawn::ApplyThrust()
 }
 
 // ---------------------------------------------------------------- Camera & audio
+
+// ---------------------------------------------------------------- AI skipper (harbour traffic)
+
+bool ABoatPawn::AIWaterClear(const FVector2D& From, const FVector2D& Dir, float Dist) const
+{
+	const ABlueCoastTerrain* Terrain = ABlueCoastTerrain::GetOrSpawn(GetWorld());
+	if (!Terrain || !Terrain->IsReady())
+	{
+		return true;
+	}
+	for (float D = 2000.0f; D <= Dist; D += 2000.0f)
+	{
+		const FVector2D P = From + Dir * D;
+		float Z = 0.0f;
+		if (Terrain->GetHeightAt(P.X, P.Y, Z) && Z > -250.0f)   // under 2.5 m of water: too shallow
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool ABoatPawn::AIPickTarget()
+{
+	// cruise to a random port, marina, anchorage or beach (its offshore point), not the one we are at
+	TArray<FVector> Choices;
+	for (TActorIterator<ABlueCoastLocations> It(GetWorld()); It; ++It)
+	{
+		for (const FBlueCoastLocation& L : It->GetLocations())
+		{
+			if (L.bHasSpawn && FVector::DistSquared2D(L.Spawn, GetActorLocation()) > FMath::Square(80000.0f))
+			{
+				Choices.Add(L.Spawn);
+			}
+		}
+		break;
+	}
+	if (Choices.Num() == 0)
+	{
+		return false;
+	}
+	// prefer nearer places (a few km) so traffic stays spread round the islands
+	Choices.Sort([this](const FVector& A, const FVector& B) { return FVector::DistSquared2D(A, GetActorLocation()) < FVector::DistSquared2D(B, GetActorLocation()); });
+	AITarget = Choices[FMath::RandRange(0, FMath::Min(5, Choices.Num() - 1))];
+	bAIHasTarget = true;
+	return true;
+}
+
+void ABoatPawn::UpdateAI(float Dt)
+{
+	if (EngineState != EEngineState::Running)
+	{
+		SetEngineState(EEngineState::Running);
+	}
+	if (!bAIHasTarget && !AIPickTarget())
+	{
+		Power = 0.0f;
+		return;
+	}
+	const FVector Loc = GetActorLocation();
+	const FVector2D Pos(Loc);
+	const FVector2D Fwd = FVector2D(GetActorForwardVector()).GetSafeNormal();
+	const float Speed = Body->GetPhysicsLinearVelocity().Size2D();
+	const float ToTarget = FVector2D::Distance(Pos, FVector2D(AITarget));
+	if (ToTarget < 15000.0f)
+	{
+		bAIHasTarget = false;   // arrived: pick the next place
+		return;
+	}
+
+	// backing off something we ran into
+	if (AIReverse > 0.0f)
+	{
+		AIReverse -= Dt;
+		SetEngagedGear(-1);
+		Power = 0.35f;
+		Steer = 0.8f;
+		return;
+	}
+	AIStuck = (Speed < 100.0f) ? AIStuck + Dt : 0.0f;
+	if (AIStuck > 6.0f)
+	{
+		AIStuck = 0.0f;
+		AIReverse = 4.0f;
+		bAIHasTarget = false;
+		return;
+	}
+
+	// a few times a second: choose the heading closest to the target that has open water ahead
+	AIThink -= Dt;
+	if (AIThink <= 0.0f)
+	{
+		AIThink = 0.25f;
+		const FVector2D Want = (FVector2D(AITarget) - Pos).GetSafeNormal();
+		const float WantAng = FMath::Atan2(Want.Y, Want.X);
+		const float Look = FMath::Clamp(Speed * 6.0f, 6000.0f, 25000.0f);   // ~6 s ahead, 60-250 m
+		float BestErr = 1e9f, BestAng = WantAng;
+		bool bFound = false;
+		for (int32 k = 0; k <= 12; ++k)
+		{
+			const float Off = FMath::DegreesToRadians(15.0f * ((k + 1) / 2) * ((k % 2) ? 1.0f : -1.0f));
+			const float A = WantAng + Off;
+			const FVector2D D(FMath::Cos(A), FMath::Sin(A));
+			if (AIWaterClear(Pos, D, Look))
+			{
+				const float Err = FMath::Abs(Off);
+				if (Err < BestErr) { BestErr = Err; BestAng = A; bFound = true; }
+			}
+		}
+		// other boats close ahead: keep to starboard (turn right) and ease off
+		float Caution = 1.0f;
+		for (TActorIterator<ABoatPawn> It(GetWorld()); It; ++It)
+		{
+			if (*It == this) { continue; }
+			const FVector2D Rel = FVector2D(It->GetActorLocation()) - Pos;
+			const float D = Rel.Size();
+			if (D < 6000.0f && FVector2D::DotProduct(Rel / FMath::Max(D, 1.0f), Fwd) > 0.5f)
+			{
+				BestAng += FMath::DegreesToRadians(35.0f);   // Unreal yaw grows clockwise: + = to starboard
+				Caution = FMath::Min(Caution, FMath::Clamp(D / 6000.0f, 0.3f, 1.0f));
+			}
+		}
+		const float Cur = FMath::Atan2(Fwd.Y, Fwd.X);
+		const float Err = FMath::RadiansToDegrees(FMath::FindDeltaAngleRadians(Cur, BestAng));
+		AISteerWant = FMath::Clamp(Err / 35.0f, -1.0f, 1.0f);
+		// cruise; slow for hard turns, when boxed in, and when arriving
+		AIPowerWant = AICruise * Caution * (bFound ? 1.0f : 0.35f) * FMath::Lerp(1.0f, 0.45f, FMath::Abs(AISteerWant))
+			* FMath::Clamp(ToTarget / 60000.0f, 0.35f, 1.0f);
+	}
+	SetEngagedGear(1);
+	Steer = FMath::FInterpTo(Steer, AISteerWant, Dt, 3.0f);
+	Power = FMath::FInterpTo(Power, AIPowerWant, Dt, 1.0f);
+}
 
 void ABoatPawn::EnsureAfloat(float Dt)
 {
