@@ -953,6 +953,8 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 		FOnClicked::CreateLambda([O, Apply]() { if (FBlueCoastPlayerOptions* P = O()) { P->Units = static_cast<ESpeedUnits>((static_cast<int32>(P->Units) + 2) % 3); Apply(); } return FReply::Handled(); }),
 		FOnClicked::CreateLambda([O, Apply]() { if (FBlueCoastPlayerOptions* P = O()) { P->Units = static_cast<ESpeedUnits>((static_cast<int32>(P->Units) + 1) % 3); Apply(); } return FReply::Handled(); }))];
 	Play->AddSlot().AutoHeight()[Section(LOCTEXT("CamS", "CAMERAS"))];
+	Play->AddSlot().AutoHeight()[Section(LOCTEXT("CreditS", "MAP DATA"))];
+	Play->AddSlot().AutoHeight()[Note(LOCTEXT("Credit", "Buildings, roads and coast features (c) OpenStreetMap contributors, via Overture Maps (ODbL). Terrain: Copernicus GLO-30 DEM (c) DLR / Airbus, EU and ESA."))];
 	Play->AddSlot().AutoHeight()[Note(LOCTEXT("CamNote", "C / Y cycles: Chase, Helm, Bow, Water level, Free orbit (mouse wheel zooms), Cinematic. V jumps to the helm. P is photo mode (pauses in single player)."))];
 
 	const TArray<TPair<FText, TSharedRef<SWidget>>> Tabs = {
