@@ -598,7 +598,9 @@ void ABlueCoastTerrain::Tick(float DeltaSeconds)
 		}
 		return;
 	}
-	if (!bPortsBuilt && bHaveLocations && GetNetMode() != NM_DedicatedServer)
+	// built on every machine, dedicated servers included: piers, quays, harbour walls and moored boats block boats,
+	// and the server simulates the boats
+	if (!bPortsBuilt && bHaveLocations)
 	{
 		BuildPorts();
 	}
@@ -905,7 +907,7 @@ void ABlueCoastTerrain::BuildPorts()
 		++Built;
 	}
 	UE_LOG(LogBlueCoastTerrain, Log, TEXT("Terrain: built quays/piers at %d locations"), Built);
-	// moored boats, quay lamps and gulls (visual only: nothing a dedicated server needs)
+	// moored boats (all machines: they block boats), quay lamps and gulls (players' machines only)
 	if (UWorld* World = GetWorld())
 	{
 		FActorSpawnParameters P;

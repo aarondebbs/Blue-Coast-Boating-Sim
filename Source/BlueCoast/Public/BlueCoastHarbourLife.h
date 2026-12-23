@@ -15,7 +15,8 @@ class UWaterBodyComponent;
  *  - boats moored at the marina berths (bow-in) and along the port piers (stern-to), riding the real waves,
  *  - quay lamps that light up from dusk to dawn (the nearest ones cast real light),
  *  - gulls circling and gliding over each harbour.
- * Visual only and built the same way on every machine, so nothing is replicated.
+ * Built the same way on every machine from fixed inputs, so nothing is replicated: a dedicated server builds only the
+ * moored boats' collision; players' machines also draw them and add the lamps and gulls.
  */
 UCLASS()
 class BLUECOAST_API ABlueCoastHarbourLife : public AActor
@@ -57,6 +58,7 @@ private:
 	void UpdateGulls(float Dt, const FVector& Cam);
 	void UpdateLamps(const FVector& Cam);
 	float WaterZ(const FVector& P) const;
+	float CalmWaterZ(const FVector& P) const;
 	UMaterialInterface* Colour(const FLinearColor& C, float Rough = 0.7f, float Metal = 0.0f);
 	UStaticMeshComponent* NewMesh(class UStaticMesh* Mesh, UMaterialInterface* Mat, bool bMovable);
 

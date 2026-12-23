@@ -91,6 +91,16 @@ float ABlueCoastHarbourLife::WaterZ(const FVector& P) const
 	return ABoatPawn::DefaultSeaLevelZ();
 }
 
+float ABlueCoastHarbourLife::CalmWaterZ(const FVector& P) const
+{
+	if (const UWaterBodyComponent* W = Water.Get())
+	{
+		const FWaterBodyQueryResult R = W->QueryWaterInfoClosestToWorldLocation(P, EWaterBodyQueryFlags::ComputeLocation);   // no waves
+		return R.GetWaterSurfaceLocation().Z;
+	}
+	return ABoatPawn::DefaultSeaLevelZ();
+}
+
 bool ABlueCoastHarbourLife::IsNearMooring(const UWorld* World, const FVector& Where, float RadiusCm)
 {
 	const ABlueCoastTerrain* T = ABlueCoastTerrain::Get(World);
@@ -140,11 +150,9 @@ void ABlueCoastHarbourLife::Build()
 			}
 		}
 	}
-	TArray<FVector> Pawns;
-	for (TActorIterator<APawn> It(World); It; ++It)
-	{
-		Pawns.Add(It->GetActorLocation());
-	}
+	// The server and every player's machine must place exactly the same boats (the server's boxes are what boats
+	// collide with), so only fixed inputs decide: the berths, the catalog, the terrain and the start points.
+	const bool bServerOnly = GetNetMode() == NM_DedicatedServer;
 
 	// ---- moored boats
 	struct FCand { const FBoatSpec* Spec; UStaticMesh* Mesh; };
@@ -155,10 +163,8 @@ void ABlueCoastHarbourLife::Build()
 		{
 			continue;
 		}
-		if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *S.MeshPath))
-		{
-			Cands.Add({ &S, M });
-		}
+		// the model is loaded only where it is drawn; the choice never depends on it
+		Cands.Add({ &S, bServerOnly ? nullptr : LoadObject<UStaticMesh>(nullptr, *S.MeshPath) });
 	}
 	static const FLinearColor Gelcoat[] = {
 		FLinearColor(0.85f, 0.86f, 0.86f), FLinearColor(0.85f, 0.86f, 0.86f), FLinearColor(0.85f, 0.86f, 0.86f),   // white
@@ -219,15 +225,29 @@ void ABlueCoastHarbourLife::Build()
 		{
 			bOk &= FVector::Dist2D(St, M.Centre) > HarbourLife::SpawnClearCm;
 		}
-		for (const FVector& Pw : Pawns)
-		{
-			bOk &= FVector::Dist2D(Pw, M.Centre) > M.HalfLength + 1500.0f;
-		}
 		if (!bOk)
 		{
 			continue;
 		}
 		M.Z = WaterZ(M.Centre);
+		// solid: other boats bump into it rather than through it. Fixed at the calm sea level (the same on every
+		// machine), from the keel to 50 cm above the deck so a wave never lets a hull slip over it
+		const float CalmZ = CalmWaterZ(M.Centre);
+		UBoxComponent* Box = NewObject<UBoxComponent>(this);
+		Box->SetMobility(EComponentMobility::Movable);
+		Box->SetupAttachment(RootComponent);
+		Box->SetBoxExtent(FVector(M.HalfLength, M.HalfBeam, M.BoxHalfZ + 25.0f));
+		Box->SetCollisionProfileName(TEXT("BlockAll"));
+		Box->SetWorldLocationAndRotation(FVector(M.Centre.X, M.Centre.Y, CalmZ - M.KeelBelowWater + M.BoxHalfZ + 25.0f), FRotator(0.0f, M.Yaw, 0.0f));
+		Box->RegisterComponent();
+		AddInstanceComponent(Box);
+		Keep.Add(Box);
+		M.Box = Box;
+		if (bServerOnly || !Pick->Mesh)
+		{
+			Moored.Add(M);   // collision only: nothing to draw here
+			continue;
+		}
 		M.Mesh = NewMesh(Pick->Mesh, nullptr, true);
 		M.Mesh->SetCastShadow(true);
 		M.Mesh->SetCullDistance(HarbourLife::BoatDrawCm);
@@ -243,18 +263,13 @@ void ABlueCoastHarbourLife::Build()
 			P->SetCullDistance(HarbourLife::BoatDrawCm * 0.5f);
 			Keep.Add(P);
 		}
-		// solid: other boats bump into it rather than through it
-		UBoxComponent* Box = NewObject<UBoxComponent>(this);
-		Box->SetMobility(EComponentMobility::Movable);
-		Box->SetupAttachment(RootComponent);
-		Box->SetBoxExtent(FVector(M.HalfLength, M.HalfBeam, M.BoxHalfZ));
-		Box->SetCollisionProfileName(TEXT("BlockAll"));
-		Box->SetWorldLocationAndRotation(FVector(M.Centre.X, M.Centre.Y, M.Z - M.KeelBelowWater + M.BoxHalfZ), FRotator(0.0f, M.Yaw, 0.0f));
-		Box->RegisterComponent();
-		AddInstanceComponent(Box);
-		Keep.Add(Box);
-		M.Box = Box;
 		Moored.Add(M);
+	}
+
+	if (bServerOnly)
+	{
+		UE_LOG(LogHarbourLife, Log, TEXT("Harbour life (server): %d moored boats for collision (%d berths)"), Moored.Num(), Berths.Num());
+		return;
 	}
 
 	// ---- quay lamps: a dark pole with a lantern globe; the nearest light up at night
@@ -393,10 +408,6 @@ void ABlueCoastHarbourLife::UpdateMoored(float Dt, const FVector& Cam)
 		M.Roll += (TRoll - M.Roll) * A;
 		const FQuat Q = FRotator(M.Pitch, M.Yaw, M.Roll).Quaternion() * FRotator(0.0f, MeshYaw, 0.0f).Quaternion();
 		M.Mesh->SetWorldLocationAndRotation(FVector(M.Centre.X, M.Centre.Y, M.Z - M.KeelBelowWater), Q);
-		if (bSample && M.Box)
-		{
-			M.Box->SetWorldLocation(FVector(M.Centre.X, M.Centre.Y, M.Z - M.KeelBelowWater + M.BoxHalfZ));
-		}
 	}
 }
 
@@ -494,6 +505,11 @@ void ABlueCoastHarbourLife::Tick(float DeltaSeconds)
 		{
 			Build();
 		}
+		return;
+	}
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		SetActorTickEnabled(false);   // the server's moored boats are fixed collision: nothing to update
 		return;
 	}
 	FVector Cam = FVector::ZeroVector;
