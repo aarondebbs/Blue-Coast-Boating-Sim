@@ -2598,6 +2598,7 @@ FEngineVoice ABoatPawn::MakeEngineVoice()
 		else if (Brand == TEXT("Kaizen")) Vc.House = 2;
 		else if (Brand == TEXT("Riptide")) Vc.House = 3;
 		else if (Brand == TEXT("SouthernCross") || Brand == TEXT("Nordkraft")) Vc.House = 4;
+		if (Vc.Character == 3) Vc.House = 1;   // every small two-stroke triple wears the raspy "Mariner" voice
 	}
 	else
 	{
