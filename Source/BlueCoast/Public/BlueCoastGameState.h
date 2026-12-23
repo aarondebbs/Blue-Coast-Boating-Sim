@@ -55,6 +55,7 @@ private:
 
 	float LocalTimeOfDay = 14.0f;
 	float SunUpdateAccum = 0.0f;
+	float LastSunElevation = -1000.0f, LastSunAzimuth = -1000.0f;   // last applied: the sun is only re-aimed when it has moved
 	int32 AppliedWaveIndex = -1;
 	float AppliedWaveHeight = -1.0f;
 	float AppliedWaveWindDeg = -1000.0f;

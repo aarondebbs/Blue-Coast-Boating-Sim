@@ -928,6 +928,10 @@ UHierarchicalInstancedStaticMeshComponent* ABlueCoastTerrain::AddInstancer(UStat
 	H->SetMaterial(0, Mat);
 	H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	H->SetCastShadow(bShadows);
+	// small town pieces add nothing to the global distance field Lumen and the water use: keep it to the big shapes
+	H->bAffectDistanceFieldLighting = bShadows;
+	H->bAffectDynamicIndirectLighting = bShadows;
+	H->SetEvaluateWorldPositionOffset(false);
 	H->SetCullDistances(0, FMath::RoundToInt(CullCm));
 	H->RegisterComponent();
 	AddInstanceComponent(H);
@@ -968,10 +972,12 @@ void ABlueCoastTerrain::BuildTowns()
 		Blocks[k] = AddInstancer(CubeMesh, Stone[k], Far, true);
 	}
 	UHierarchicalInstancedStaticMeshComponent* Roof = AddInstancer(CubeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(185, 178, 165))), Far * 0.5f, false);
-	UHierarchicalInstancedStaticMeshComponent* Road = AddInstancer(CubeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(58, 58, 60))), Far * 0.5f, false);
-	UHierarchicalInstancedStaticMeshComponent* Trunk = AddInstancer(CylinderMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(92, 72, 52))), Far * 0.4f, false);
-	UHierarchicalInstancedStaticMeshComponent* Crown = AddInstancer(SphereMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(70, 98, 48))), Far * 0.5f, true);
-	UHierarchicalInstancedStaticMeshComponent* Pine = AddInstancer(ConeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(52, 84, 46))), Far * 0.5f, true);
+	// 267k road pieces and 88k trees: drawn nearer than buildings, trees without shadows (their many small shadows
+	// were a large share of the virtual shadow map cost; the terrain and buildings still shade)
+	UHierarchicalInstancedStaticMeshComponent* Road = AddInstancer(CubeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(58, 58, 60))), Far * 0.35f, false);
+	UHierarchicalInstancedStaticMeshComponent* Trunk = AddInstancer(CylinderMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(92, 72, 52))), Far * 0.25f, false);
+	UHierarchicalInstancedStaticMeshComponent* Crown = AddInstancer(SphereMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(70, 98, 48))), Far * 0.35f, false);
+	UHierarchicalInstancedStaticMeshComponent* Pine = AddInstancer(ConeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(52, 84, 46))), Far * 0.35f, false);
 	UHierarchicalInstancedStaticMeshComponent* Church = AddInstancer(CubeMesh, Stone[2], Far * 2.0f, true);
 	UHierarchicalInstancedStaticMeshComponent* Dome = AddInstancer(SphereMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(150, 40, 36))), Far * 2.0f, true);
 	UHierarchicalInstancedStaticMeshComponent* Wall = AddInstancer(CubeMesh, SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(176, 160, 126))), Far * 0.3f, false);

@@ -87,6 +87,14 @@ void ABlueCoastGameState::ApplySun()
 	const float H = LocalTimeOfDay;
 	const float Elevation = 62.0f * FMath::Sin(PI * (H - 6.0f) / 12.0f);
 	const float Azimuth = 90.0f + 180.0f * (H - 6.0f) / 12.0f;
+	// Every turn of the sun throws away the cached virtual shadow maps of everything in view (towns: hundreds of
+	// thousands of instances) and re-renders them: only re-aim it once it has moved 0.4 deg (invisible in a shadow).
+	if (FMath::Abs(Elevation - LastSunElevation) < 0.4f && FMath::Abs(Azimuth - LastSunAzimuth) < 0.4f)
+	{
+		return;
+	}
+	LastSunElevation = Elevation;
+	LastSunAzimuth = Azimuth;
 	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
 	{
 		It->SetActorRotation(FRotator(-Elevation, Azimuth + 180.0f, 0.0f));
