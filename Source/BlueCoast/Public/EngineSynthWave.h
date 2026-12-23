@@ -90,6 +90,8 @@ private:
 	double WhinePhase = 0.0, SuperPhase = 0.0, TurbinePhase = 0.0, TickPhase = 0.0, CompPhase = 0.0, InjPhase = 0.0;
 	float InjEnv = 0.0f, RingLp = 0.0f;
 	double ChirpPhase = 0.0, ChirpTone = 0.0;
+	double DrivePhase = 0.0;
+	float DriveWob = 0.0f;
 	float ChirpEnv = 0.0f, RoarLp = 0.0f, RoarLp2 = 0.0f, RaspLp = 0.0f;
 	float Lp3 = 0.0f, Hp1 = 0.0f, HpPrev = 0.0f, NoiseLp = 0.0f, Bubble = 0.0f, BubbleEnv = 0.0f, TickEnv = 0.0f;
 	float LimiterCut = 0.0f;

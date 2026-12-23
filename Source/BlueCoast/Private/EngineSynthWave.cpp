@@ -274,6 +274,13 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 					PhysMix += Phys[e].Step(Rpm * (1.0f + G.Detune + G.Drift), Thr, Load, AirShare, LimiterCut);
 				}
 				S += 2.0f * PhysMix * EngNorm;
+				// driveline: shaft (1x crank) and its half order through gears, mounts and hull - the low rumble heard on
+				// board under way (owner recording of a 200 hp V6 four-stroke at ~4,800 rpm: below 120 Hz only ~8 dB
+				// under the firing note); it grows with load and is absent out of gear
+				DrivePhase = FMath::Fmod(DrivePhase + Rev * Dt, 2.0);
+				DriveWob += (Frand() - DriveWob) * 0.002f;
+				const float Drv = 0.6f * FMath::Sin(PI * (float)DrivePhase) + FMath::Sin(2.0f * PI * (float)DrivePhase + 0.7f);
+				S += 0.08f * Load * (1.0f + 0.5f * DriveWob) * Drv * FMath::Min(Rev / 30.0f, 1.0f);
 			}
 			// wet exhaust: gas bubbling out under water - a gurgle that comes and goes, strongest at low speed
 			BubbleEnv += ((Frand() > 0.9996f ? 1.0f : 0.0f) - BubbleEnv) * 0.0015f;
