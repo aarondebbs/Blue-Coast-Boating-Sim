@@ -54,6 +54,13 @@ public:
 			const int h = std::min(std::max(S.House, 0), 4);
 			KRun = HRun[h]; KMid = HMid[h]; KPort = HPort[h]; KLoss = HLoss[h]; KBright = HBright[h];
 			KInt = HInt[h]; KStr = HStr[h]; KWat = HWat[h]; KTurb = HTurb[h];
+			// four-stroke outboards: calibrated against an owner recording of a 115 hp inline-4 at full throttle (the
+			// firing note through the intake dominates, little fizz above 1 kHz): intake x2, presence band x0.4
+			if (S.Stroke == 4 && S.Kind == 0)
+			{
+				KInt *= 2.0f;
+				KBright *= 0.4f;
+			}
 			// water-jacketed exhaust with cooling-water spray and an expansion chamber in the midsection: very lossy,
 			// so its resonances are broad (a lightly damped pipe makes the pitch hop between harmonics in the mid range)
 			KHead = 0.8f; KJunc = 0.85f; KEnd = S.Kind == 0 ? 0.4f : 0.55f;
