@@ -1,5 +1,5 @@
-#include "HAL/IConsoleManager.h"
 #include "UI/SBlueCoastMenus.h"
+#include "HAL/IConsoleManager.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/SlateRenderer.h"
