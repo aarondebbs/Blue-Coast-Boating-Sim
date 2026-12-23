@@ -414,7 +414,10 @@ public:
 		PresHi += (Rad - PresHi) * 0.55f;                 // ~6 kHz
 		// carb / EFI two-strokes at idle are dull and bassy (owner recording of a racing 2.5 L V6 on the hose: the
 		// 1.2-5 kHz band ~18 dB under the firing note); the crack comes in as the throttle opens
-		const float BrightK = (Spec.Stroke == 2 && !Spec.bDirectInjection) ? 0.2f + 0.8f * std::min(Thr * 1.5f, 1.0f) : 1.0f;
+		// two-strokes at wide-open throttle: more rasp in the presence band (owner recordings of a 15 hp twin at ~6,100 rpm
+		// and a 90 hp at ~4,400 rpm both sit ~6-10 dB above the model at 1.2-5 kHz; four-stroke recordings do not)
+		const float BrightK = (Spec.Stroke == 2 ? 1.0f + 1.5f * Thr * Thr : 1.0f)
+			* ((Spec.Stroke == 2 && !Spec.bDirectInjection) ? 0.2f + 0.8f * std::min(Thr * 1.5f, 1.0f) : 1.0f);
 		const float Dr = Rad + KBright * BrightK * 0.35f * (PresHi - PresLo);
 		AirLp += (Dr - AirLp) * 0.7f;                     // top-octave roll-off (~9 kHz)
 		RadPrev = Rad;
