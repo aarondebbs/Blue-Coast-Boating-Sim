@@ -43,9 +43,9 @@ HULLS = {
 }
 # classic Mediterranean single-outboard sport boat: very long fine pointed foredeck, low flat sheer with a crisp
 # hull-to-deck edge, small sunken cockpit set well aft, deep-V with strakes, notched transom for the jack plate
-HULLS["SportClassic"] = dict(deadrise=24, cockpit=(0.09, 0.44), cockpit_depth=0.75, sheer_rise=0.03, rake=0.2, taper_start=0.3,
-                             flare=0.05, strakes=2, transom_rake_deg=10, sheer_round=0.035, deck_crown=0.07, bow_power=0.7,
-                             keel_lift_start=0.55, keel_lift=0.55, waterline_rise=0.03)
+HULLS["SportClassic"] = dict(deadrise=24, cockpit=(0.13, 0.41), cockpit_depth=0.58, sheer_rise=0.0, rake=0.22, taper_start=0.24,
+                             flare=0.04, strakes=2, transom_rake_deg=10, sheer_round=0.03, deck_crown=0.1, bow_power=1.15,
+                             keel_lift_start=0.6, keel_lift=0.5, waterline_rise=0.02)
 INBOARD_TYPES = ("Runabout", "SportCruiser", "CabinCruiser", "JetBoat")
 
 
@@ -570,13 +570,13 @@ def sport_classic(L, B, H, mats, variant=None, **kw):
     parts.rounded_box("DeckLight", (0.12, 0.12, 0.025), mats["stainless"], 0.05, 4, (spec.x(0.62), 0, spec.sheer_z(0.62) + spec.B * spec.deck_crown + 0.005))
     # moulded hump (dash shroud) rising from the deck in front of the cockpit, low smoked screen on top
     hump_l = max(0.7, spec.L * 0.09)
-    parts.rounded_box("Shroud", (hump_l, hw * 1.9, 0.1), mats["paint"], 0.05, 5, (spec.x(tc) + hump_l * 0.3, 0, zs + 0.01))
+    parts.rounded_box("Shroud", (hump_l, hw * 1.9, 0.1), mats["white"], 0.05, 5, (spec.x(tc) + hump_l * 0.3, 0, zs + 0.01))
     if v["screen"]:
         ws = parts.windshield("Windshield", hw * 0.8, 0.22, 62, 0.35, dict(mats, glass=tint))
         ws.location = (spec.x(tc) + 0.1, 0, zs + 0.12)
     # dash under the shroud: gauges, wheel on the starboard side
     xd = spec.x(tc - 0.02)
-    parts.rounded_box("Dash", (0.4, hw * 1.7, 0.55), mats["paint"], 0.08, 5, (xd, 0, floor + 0.3))
+    parts.rounded_box("Dash", (0.4, hw * 1.7, 0.42), mats["vinyl"], 0.08, 5, (xd, 0, floor + 0.21))   # padded dash face in the interior colour
     pod = parts.rounded_box("GaugePod", (0.05, hw * 1.2, 0.2), mats["dash"], 0.02, 3, (xd - 0.21, v["wheel_side"] * hw * 0.3, floor + 0.47))
     pod.rotation_euler = (0, math.radians(25), 0)
     parts.gauge_row("PodGauge", xd - 0.235, v["wheel_side"] * hw * 0.3, floor + 0.48, 25, hw * 1.0, 0.04, mats, count=4 if hw > 0.6 else 3)
@@ -587,7 +587,7 @@ def sport_classic(L, B, H, mats, variant=None, **kw):
                                    Vector((xd - 0.32, -v["wheel_side"] * hw * 0.05 + v["wheel_side"] * hw * 0.8, floor + 0.66))], 0.01, mats["stainless"])
     # two low bucket seats side by side
     for side in (1, -1):
-        st = parts.seat("Bucket", hw * 0.7, 0.55, 0.3, mats, style="bucket")
+        st = parts.seat("Bucket", hw * 0.72, 0.52, 0.26, mats, style="lowbucket")
         st.location = (xd - 0.85, side * hw * 0.45, floor)
     # rear bench across the back of the cockpit (rolled, pleated cushions)
     tb = a + 0.6 / spec.L

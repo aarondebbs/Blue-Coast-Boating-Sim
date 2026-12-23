@@ -90,6 +90,12 @@ def seat(name, width, depth, height, mats, style="bucket", back=True):
         parts.append(rounded_box(name + "_StitchS", (depth * 0.8, 0.004, 0.004), stitch, 0.001, 1, (0.01, sy * width * 0.285, height + 0.013)))
     for sx in (-1, 1):
         parts.append(rounded_box(name + "_StitchF", (0.004, width * 0.57, 0.004), stitch, 0.001, 1, (0.01 + sx * depth * 0.405, 0, height + 0.013)))
+    if style == "lowbucket":
+        # low, deeply rounded sport bucket: wraparound back that curves round the sides (classic Med sport boats)
+        parts.append(rounded_box(name + "_Wrap", (0.32, width * 1.02, 0.5), mats["vinyl"], 0.14, 8, (-depth / 2 + 0.12, 0, height + 0.2)))
+        for sy in (-1, 1):
+            parts.append(rounded_box(name + "_Wing", (depth * 0.7, width * 0.16, 0.3), mats["vinyl"], 0.07, 6, (-0.04, sy * width * 0.43, height + 0.1)))
+        back = False
     if style == "bucket":
         for sy in (-1, 1):
             parts.append(rounded_box(name + "_Bolster", (depth * 0.95, width * 0.18, 0.13), mats["vinyl"], 0.05, 5, (0, sy * width * 0.42, height + 0.04)))
