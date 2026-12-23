@@ -2525,6 +2525,9 @@ FEngineVoice ABoatPawn::MakeEngineVoice()
 		Vc.Kind = (int32)E.Kind;
 		Vc.Hp = E.HP;
 		Vc.Seed ^= GetTypeHash(FString(E.Id));
+		Vc.IdleRpm = E.IdleRPM;
+		Vc.MaxRpm = FMath::Max(E.RatedRPM * 1.04f, Spec.MaxRPM);
+		Vc.bCarbTwoStroke = E.Stroke == 2 && !FString(E.Name).Contains(TEXT("DI"));
 	}
 	else
 	{
@@ -2532,6 +2535,8 @@ FEngineVoice ABoatPawn::MakeEngineVoice()
 		Vc.Hp = Spec.EnginePowerHP / Vc.EngineCount;
 		Vc.Cylinders = Vc.Hp > 300 ? 8 : (Vc.Hp > 120 ? 6 : 4);
 		Vc.bVee = Vc.Cylinders >= 6;
+		Vc.IdleRpm = FMath::Max(600.0f, Spec.MaxRPM * 0.13f);
+		Vc.MaxRpm = Spec.MaxRPM;
 	}
 	return Vc;
 }

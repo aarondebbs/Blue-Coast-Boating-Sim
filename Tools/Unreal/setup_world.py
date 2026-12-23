@@ -417,6 +417,22 @@ def import_model(fbx, dest, name, key):
         unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX true")
     return mesh_ok()
 
+def fix_mesh_build(key):
+    """Shading quality: keep the exporter's hard/soft edges (never recompute normals), MikkTSpace tangents in high
+    precision (no blotchy reflections on glossy gelcoat), full-precision UVs (sharp decals and gauge faces)."""
+    try:
+        mesh = unreal.load_asset(key)
+        sub = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        bs = sub.get_lod_build_settings(mesh, 0)
+        for prop, val in (("recompute_normals", False), ("recompute_tangents", True), ("use_mikk_t_space", True),
+                          ("use_high_precision_tangent_basis", True), ("use_full_precision_u_vs", True),
+                          ("remove_degenerates", True), ("compute_weighted_normals", False)):
+            try_set(bs, prop, val)
+        sub.set_lod_build_settings(mesh, 0, bs)
+        unreal.EditorAssetLibrary.save_asset(key)
+    except Exception as e:
+        log.append(f"build settings not set on {key}: {e}")
+
 imported = 0
 for fbx, dest in jobs:
     name = os.path.splitext(os.path.basename(fbx))[0]
@@ -425,6 +441,7 @@ for fbx, dest in jobs:
     if unreal.EditorAssetLibrary.does_asset_exist(key) and stamps.get(key) == size:
         continue
     if import_model(fbx, dest, name, key):
+        fix_mesh_build(key)
         stamps[key] = size      # only remember models that really imported, so a failure is retried next run
         imported += 1
     else:

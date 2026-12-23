@@ -123,6 +123,88 @@ PAINT_BY_ID = {"Lampuka18": (0.85, 0.86, 0.86), "Xlokk26": (0.85, 0.86, 0.86), "
 out = os.path.abspath(sys.argv[1])
 
 
+
+def clean_for_game(objs, sharp_deg=40.0, layer_mm=1.5):
+    """Run on the parts just before they are joined into one game mesh. Fixes what shows up in Unreal as artifacts:
+    - flicker (z-fighting): a part lying flat on another (rub-rail insert on the rail, numbers on a dial, ticks under numbers).
+      The smaller part of each touching pair is lifted off the bigger one by layer_mm per layer along its normals.
+    - black / spiky shading: smooth shading across hard edges (box corners, rails) - edges sharper than sharp_deg are split;
+      zero-area faces (NaN normals and tangents) are removed; n-gons are triangulated so every engine shades them the same."""
+    import bmesh
+    from mathutils.kdtree import KDTree
+    meshes = [o for o in objs if o.type == "MESH" and len(o.data.polygons)]
+    lim = math.radians(sharp_deg)
+    for o in meshes:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=5e-5)
+        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5)
+        bad = [f for f in bm.faces if f.calc_area() < 1e-9]
+        if bad:
+            bmesh.ops.delete(bm, geom=bad, context="FACES")
+        ng = [f for f in bm.faces if len(f.verts) > 4]
+        if ng:
+            bmesh.ops.triangulate(bm, faces=ng, quad_method="BEAUTY", ngon_method="BEAUTY")
+        bm.normal_update()
+        if any(k in o.name for k in ("_Num", "_Title", "Text", "Label", "Badge")):
+            for f in bm.faces:
+                f.smooth = False          # printed lettering is flat: no smoothing across glyph walls
+        for e in bm.edges:
+            lf = e.link_faces
+            if len(lf) == 2 and e.smooth and lf[0].normal.length > 0.5 and lf[1].normal.length > 0.5 and lf[0].normal.angle(lf[1].normal) > lim:
+                e.smooth = False
+            elif len(lf) != 2:
+                e.smooth = False         # open borders and fins: never average normals across them
+        bm.to_mesh(o.data)
+        bm.free()
+        o.data.update()
+    # z-fighting: faces of different parts that lie in the same plane, facing the same way
+    centres, owner = [], []
+    area = {}
+    for i, o in enumerate(meshes):
+        if "Glass" in o.name or "Windscreen" in o.name:   # see-through: never lifted, never a base
+            area[i] = 1e9
+            continue
+        mw = o.matrix_world
+        n3 = mw.to_3x3().inverted_safe().transposed()
+        a = 0.0
+        for f in o.data.polygons:
+            a += f.area
+            centres.append((mw @ f.center, (n3 @ f.normal).normalized(), i))
+        area[i] = a
+    kd = KDTree(len(centres))
+    for k, (c, _, _) in enumerate(centres):
+        kd.insert(c, k)
+    kd.balance()
+    pairs = {}
+    for k, (c, n, i) in enumerate(centres):
+        for co, j, _ in kd.find_range(c, 0.02):
+            cj, nj, oj = centres[j]
+            if oj != i and j > k and n.dot(nj) > 0.98 and abs((cj - c).dot(n)) < 0.0005:
+                key = (min(i, oj), max(i, oj))
+                pairs[key] = pairs.get(key, 0) + 1
+    over = {}                            # overlay part -> parts it sits on
+    for (a_, b_), cnt in pairs.items():
+        if cnt >= 2:
+            top, base = (a_, b_) if area[a_] <= area[b_] else (b_, a_)
+            over.setdefault(top, set()).add(base)
+    level = {i: 0 for i in range(len(meshes))}
+    for _ in range(4):                   # stacked overlays: numbers over ticks over the dial
+        for top, bases in over.items():
+            level[top] = max(level[top], 1 + max(level[b] for b in bases))
+    lifted = 0
+    for i, lv in level.items():
+        if lv <= 0:
+            continue
+        o = meshes[i]
+        d = min(lv, 4) * layer_mm / 1000.0 / max(o.matrix_world.to_scale()[0], 1e-6)
+        for v in o.data.vertices:
+            v.co += v.normal * d
+        o.data.update()
+        lifted += 1
+    return lifted
+
+
 def export_props(folder):
     """One prop model per blade count (2-6), 16 in diameter, 21 in pitch, hub at the origin, shaft along X.
     The game scales it to the chosen diameter and spins it at prop rpm."""
@@ -139,6 +221,7 @@ def export_props(folder):
                 o.select_set(True)
             bpy.context.view_layer.objects.active = kids[0]
             bpy.ops.object.convert(target="MESH")
+            clean_for_game(bpy.context.selected_objects)
             bpy.ops.object.join()
             ob = bpy.context.active_object
             ob.parent = None
@@ -146,7 +229,7 @@ def export_props(folder):
             tag = f"SM_Prop_{blades}B" + ("_Cup" if cupped else "")
             ob.name = tag
             bpy.ops.export_scene.fbx(filepath=os.path.join(folder, tag + ".fbx"), use_selection=True, apply_unit_scale=True,
-                                     apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE",
+                                     apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="EDGE",
                                      add_leaf_bones=False)
             print("prop", tag, flush=True)
 def export_wheels(folder):
@@ -169,6 +252,7 @@ def export_wheels(folder):
             o.select_set(True)
         bpy.context.view_layer.objects.active = kids[0]
         bpy.ops.object.convert(target="MESH")
+        clean_for_game(bpy.context.selected_objects)
         bpy.ops.object.join()
         ob = bpy.context.active_object
         mw = ob.matrix_world.copy()
@@ -178,7 +262,7 @@ def export_wheels(folder):
         tag = f"SM_Wheel_{parts.HELM['wheel'] if parts.HELM else style}"
         ob.name = tag
         bpy.ops.export_scene.fbx(filepath=os.path.join(folder, tag + ".fbx"), use_selection=True, apply_unit_scale=True,
-                                 apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE",
+                                 apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="EDGE",
                                  add_leaf_bones=False)
         print("wheel", tag, flush=True)
 
@@ -234,6 +318,7 @@ def export_outboards(folder):
                 o.select_set(True)
             bpy.context.view_layer.objects.active = kids[0]
             bpy.ops.object.convert(target="MESH")
+            clean_for_game(bpy.context.selected_objects)
             bpy.ops.object.join()
             ob = bpy.context.active_object
             bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
@@ -247,7 +332,7 @@ def export_outboards(folder):
             e.select_set(True)
             ob.select_set(True)
             bpy.ops.export_scene.fbx(filepath=os.path.join(folder, tag + ".fbx"), use_selection=True, apply_unit_scale=True,
-                                     apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE",
+                                     apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y", mesh_smooth_type="EDGE",
                                      path_mode="COPY", embed_textures=True, add_leaf_bones=False)
             write_sockets(os.path.join(folder, tag + ".fbx"), [("SOCKET_Prop", hub)])
             print("outboard", tag, flush=True)
@@ -338,6 +423,7 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
         o.select_set(True)
     bpy.context.view_layer.objects.active = meshes[0]
     bpy.ops.object.convert(target="MESH")       # bake modifiers and curves
+    print("  cleaned; lifted", clean_for_game(bpy.context.selected_objects), "overlay parts off z-fighting", flush=True)
     bpy.ops.object.join()                       # one static mesh per boat
     ob = bpy.context.active_object
     ob.name = f"SM_{bid}"
@@ -353,7 +439,7 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
     tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
     path = os.path.join(out, f"SM_{bid}.fbx")
     bpy.ops.export_scene.fbx(filepath=path, use_selection=True, apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS",
-                             axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE", path_mode="COPY", embed_textures=True,
+                             axis_forward="-Z", axis_up="Y", mesh_smooth_type="EDGE", path_mode="COPY", embed_textures=True,
                              add_leaf_bones=False)   # Blender's standard export for Unreal: Blender +X arrives as UE +X
     write_sockets(path, sockets)
     print(f"{bid}: {name}  {L} m, {n} x {hp_each:.0f} hp, {tris} tris, sockets {[s for s, _ in sockets]} -> {path}", flush=True)

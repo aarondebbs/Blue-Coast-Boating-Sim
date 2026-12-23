@@ -319,7 +319,7 @@ def gauge(name, centre, tilt_deg, radius, kind, mats):
         major = k % 5 == 0
         ln = radius * (0.2 if major else 0.1)
         zone = (kind in ("RPM", "TEMP") and k >= nt - 5) or (kind in ("FUEL", "VOLT") and k <= 3)
-        bpy.ops.mesh.primitive_cube_add(size=1, location=c + n * 0.0035 + d * (radius * 0.86 - ln / 2))
+        bpy.ops.mesh.primitive_cube_add(size=1, location=c + n * 0.0034 + d * (radius * 0.86 - ln / 2))
         tk = bpy.context.active_object
         tk.name = name + "_Tick"
         tk.scale = (radius * (0.035 if major else 0.018), ln, 0.0012)
@@ -331,11 +331,11 @@ def gauge(name, centre, tilt_deg, radius, kind, mats):
             continue
         ang = math.radians(-135 + 270 * k / (len(labels) - 1))
         d = u * math.cos(ang) + r_ * math.sin(ang)
-        dial_text(name + "_Num", txt, c + n * 0.0032 + d * radius * 0.56, rot, radius * 0.2, wht)
-    dial_text(name + "_Title", GAUGE_TITLES[kind], c + n * 0.0032 - u * radius * 0.42, rot, radius * 0.13, wht)
+        dial_text(name + "_Num", txt, c + n * 0.0038 + d * radius * 0.56, rot, radius * 0.2, wht)
+    dial_text(name + "_Title", GAUGE_TITLES[kind], c + n * 0.0038 - u * radius * 0.42, rot, radius * 0.13, wht)
     # domed glass lens
     if glass is not None:
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=radius * 2.0, segments=48, ring_count=24, location=c - n * radius * 1.76)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=radius * 2.0, segments=48, ring_count=24, location=c - n * radius * 1.76 + n * 0.004)   # lens sits 4 mm proud so it never touches the printing
         g = bpy.context.active_object
         g.name = name + "_Glass"
         g.scale = (1, 1, 1)

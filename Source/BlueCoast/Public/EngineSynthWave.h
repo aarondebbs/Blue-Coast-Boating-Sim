@@ -17,6 +17,9 @@ struct FEngineVoice
 	float Hp = 150.0f;
 	int32 EngineCount = 1;
 	uint32 Seed = 1;
+	float IdleRpm = 700.0f;
+	float MaxRpm = 6000.0f;
+	bool bCarbTwoStroke = false;   // carburetted 2-stroke: rich, uneven "4-stroking" burble at idle
 };
 
 /**
@@ -46,12 +49,28 @@ private:
 	FCriticalSection VoiceLock;
 
 	// audio-thread state
+	static constexpr int32 MaxEngines = 4;
+	static constexpr int32 MaxCyl = 12;
+	static constexpr int32 PipeLen = 2048;
+	struct FEngineState
+	{
+		double CyclePhase = 0.0;           // 0..1 per engine cycle
+		float Detune = 0.0f, Drift = 0.0f; // twin engines never run at exactly the same rpm: they beat
+		float CylAmp[MaxCyl] = {};         // this firing's strength (cycle-to-cycle combustion variation)
+		float CylAgePrev[MaxCyl] = {};
+		bool CylFired[MaxCyl] = {};
+		float Pipe[PipeLen] = {};          // exhaust pipe: travelling pressure wave, reflected at the open end
+		int32 PipePos = 0;
+		float PipeLp = 0.0f;
+		float Lp1 = 0.0f, Lp2 = 0.0f, Res1 = 0.0f, Res1v = 0.0f, Res2 = 0.0f, Res2v = 0.0f, Rumble = 0.0f;
+	};
+	FEngineState Eng[MaxEngines];
 	FEngineVoice V;
-	float Rpm = 0.0f, Load = 0.0f, Thr = 0.0f;
-	double CyclePhase = 0.0;   // 0..1 per engine cycle
-	double WhinePhase = 0.0, SuperPhase = 0.0, TurbinePhase = 0.0;
-	float Lp1 = 0.0f, Lp2 = 0.0f, Lp3 = 0.0f, Hp1 = 0.0f, HpPrev = 0.0f, NoiseLp = 0.0f, Rumble = 0.0f;
-	float Res1 = 0.0f, Res1v = 0.0f, Res2 = 0.0f, Res2v = 0.0f;
+	float Rpm = 0.0f, Load = 0.0f, Thr = 0.0f, ThrPrev = 0.0f;
+	double WhinePhase = 0.0, SuperPhase = 0.0, TurbinePhase = 0.0, TickPhase = 0.0;
+	float Lp3 = 0.0f, Hp1 = 0.0f, HpPrev = 0.0f, NoiseLp = 0.0f, Bubble = 0.0f, BubbleEnv = 0.0f, TickEnv = 0.0f;
+	float LimiterCut = 0.0f;
+	int32 PipeDelay = 120;
 	TArray<float> CylGain;      // per-cylinder pulse strength (no two cylinders exactly alike)
 	TArray<float> CylOffset;    // firing order irregularity (V engines)
 	uint32 Rng = 22222u;
