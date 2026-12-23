@@ -92,6 +92,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Terrain") float Lod1Distance = 1100000.0f;
 	/** Mesh building budget per frame (ms). */
 	UPROPERTY(EditAnywhere, Category = "Terrain") float BuildBudgetMs = 5.0f;
+	bool bFirstBuildDone = false;
+	static bool HardwareRayTracingOn();   // until the first full set of land is built (behind the loading screen): bigger budget
 
 private:
 	struct FChunk

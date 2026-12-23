@@ -619,7 +619,14 @@ void ABlueCoastTerrain::Tick(float DeltaSeconds)
 	UMaterialInterface* Mat = ResolveMaterial();
 	const double Start = FPlatformTime::Seconds();
 	const double ChunkCm = ChunkCells * CellCm;
-	while (BuildQueue.Num() > 0 && (FPlatformTime::Seconds() - Start) * 1000.0 < BuildBudgetMs)
+	// Behind the loading screen nobody sees the frame rate: build the first full set of land as fast as the CPU allows
+	// (60 ms of every frame instead of 5), then drop back to the smooth in-game budget.
+	if (!bFirstBuildDone && BuildQueue.Num() == 0 && (bPortsBuilt || !bHaveLocations))
+	{
+		bFirstBuildDone = true;
+	}
+	const double Budget = bFirstBuildDone ? BuildBudgetMs : FMath::Max(BuildBudgetMs, 60.0f);
+	while (BuildQueue.Num() > 0 && (FPlatformTime::Seconds() - Start) * 1000.0 < Budget)
 	{
 		const int32 k = BuildQueue[0];
 		BuildQueue.RemoveAt(0, 1, EAllowShrinking::No);
@@ -726,9 +733,18 @@ UStaticMeshComponent* ABlueCoastTerrain::AddShape(UStaticMesh* Mesh, const FVect
 	{
 		Comp->SetCastShadow(Comp->Bounds.SphereRadius > 150.0f);
 	}
+	Comp->bVisibleInRayTracing = HardwareRayTracingOn();   // no ray-tracing copy of the island unless HW RT is on
 	Comp->RegisterComponent();
 	AddInstanceComponent(Comp);
 	return Comp;
+}
+
+bool ABlueCoastTerrain::HardwareRayTracingOn()
+{
+	// Settings > Graphics > hardware ray tracing sets r.RayTracing.Enable; with it off, building ray-tracing geometry
+	// for every land chunk and town instance only costs memory and load time (and shows a red memory warning)
+	const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.Enable"));
+	return C && C->GetInt() != 0;
 }
 
 void ABlueCoastTerrain::BuildPorts()
@@ -932,6 +948,7 @@ UHierarchicalInstancedStaticMeshComponent* ABlueCoastTerrain::AddInstancer(UStat
 	H->bAffectDistanceFieldLighting = bShadows;
 	H->bAffectDynamicIndirectLighting = bShadows;
 	H->SetEvaluateWorldPositionOffset(false);
+	H->bVisibleInRayTracing = HardwareRayTracingOn();
 	H->SetCullDistances(0, FMath::RoundToInt(CullCm));
 	H->RegisterComponent();
 	AddInstanceComponent(H);
