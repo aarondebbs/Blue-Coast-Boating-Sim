@@ -178,8 +178,19 @@ bool ABlueCoastLocations::GetSpawnTransform(const FString& Id, int32 Slot, FTran
 	}
 	// Offshore in deep enough water, clear of the piers, facing out to sea; players side by side 15 m apart
 	// (alternating either side of the first).
-	const FRotator Heading(0.0, Pick->SeaYawDeg, 0.0);
-	const FVector Base = (Pick->bHasSpawn ? Pick->Spawn : Pick->Location) + FVector(0.0, 0.0, 50.0);
+	FRotator Heading(0.0, Pick->SeaYawDeg, 0.0);
+	FVector Base = (Pick->bHasSpawn ? Pick->Spawn : Pick->Location) + FVector(0.0, 0.0, 50.0);
+	// once the harbour is built: just off its pier heads, facing out of the harbour
+	FVector HPos;
+	float HYaw = 0.0f;
+	if (const ABlueCoastTerrain* T = ABlueCoastTerrain::Get(GetWorld()))
+	{
+		if (T->GetHarbourSpawn(Pick->Id, HPos, HYaw))
+		{
+			Heading = FRotator(0.0, HYaw, 0.0);
+			Base = HPos + FVector(0.0, 0.0, 50.0);
+		}
+	}
 	const FVector Side = Heading.RotateVector(FVector::RightVector);
 	const int32 Rank = (Slot + 1) / 2;
 	const double Offset = 1500.0 * Rank * ((Slot % 2) ? 1.0 : -1.0);

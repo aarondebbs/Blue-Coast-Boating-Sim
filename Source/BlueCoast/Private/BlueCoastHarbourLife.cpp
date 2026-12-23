@@ -144,7 +144,13 @@ void ABlueCoastHarbourLife::Build()
 	{
 		for (const FBlueCoastLocation& L : It->GetLocations())
 		{
-			if (L.bHasSpawn)
+			FVector HPos;
+			float HYaw = 0.0f;
+			if (Terrain->GetHarbourSpawn(L.Id, HPos, HYaw))
+			{
+				Starts.Add(HPos);
+			}
+			else if (L.bHasSpawn)
 			{
 				Starts.Add(L.Spawn);
 			}

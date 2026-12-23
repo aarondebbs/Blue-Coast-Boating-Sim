@@ -749,37 +749,15 @@ void ABlueCoastTerrain::BuildPorts()
 		{
 			continue;
 		}
-		// seaward: the ray (of 32) with the lowest ground out to 1.5 km (same rule as Tools/World/add_spawn_points.py)
-		FVector Sea = FVector::ForwardVector;
-		float Lowest = TNumericLimits<float>::Max();
-		for (int32 a = 0; a < 32; ++a)
+		FHarbourLayout HL;
+		if (!FitHarbour(L.Location, L.Type, HL))
 		{
-			const FVector Dir(FMath::Cos(a * PI / 16.0f), FMath::Sin(a * PI / 16.0f), 0.0f);
-			float Sum = 0.0f;
-			for (const float R : { 15000.0f, 30000.0f, 60000.0f, 100000.0f, 150000.0f })
-			{
-				float Z = 0.0f;
-				GetHeightAt(L.Location.X + Dir.X * R, L.Location.Y + Dir.Y * R, Z);
-				Sum += FMath::Max(Z, -3000.0f);
-			}
-			if (Sum < Lowest)
-			{
-				Lowest = Sum;
-				Sea = Dir;
-			}
+			UE_LOG(LogBlueCoastTerrain, Warning, TEXT("Terrain: no open water near %s - nothing built there"), *L.Name);
+			continue;
 		}
-		// the water's edge along that direction
-		FVector Edge = L.Location;
-		for (float D = -30000.0f; D <= 40000.0f; D += 500.0f)
-		{
-			float Z;
-			if (GetHeightAt(L.Location.X + Sea.X * D, L.Location.Y + Sea.Y * D, Z) && Z < -50.0f)
-			{
-				Edge = L.Location + Sea * D;
-				break;
-			}
-		}
-		Edge.Z = 0.0f;
+		const FVector Sea = HL.Sea;
+		const FVector Edge = FVector(HL.Edge.X, HL.Edge.Y, 0.0f);
+		Layouts.Add(L.Id, HL);
 		const FRotator Rot = Sea.Rotation();
 		const FVector Side = FVector::CrossProduct(FVector::UpVector, Sea);
 		const float Deck = 120.0f;
@@ -796,12 +774,17 @@ void ABlueCoastTerrain::BuildPorts()
 			// quay wall along the shore
 			AddBox(Edge - Sea * 900.0f + FVector(0, 0, -250.0f + Deck * 0.5f), FVector(1800.0f, 9000.0f, 500.0f + Deck), Rot, Concrete);
 		}
-		const float Len = bPort ? 16000.0f : (bMarina ? 12000.0f : (bDine ? 7000.0f : 5000.0f));
-		const int32 Piers = bPort ? 3 : (bMarina ? 4 : 1);
-		for (int32 p = 0; p < Piers; ++p)
+		float FarOff = 0.0f, FarLen = 0.0f;
+		for (const FHarbourLayout::FPier& Pr : HL.Piers)
 		{
-			const float Off = (p - (Piers - 1) * 0.5f) * (bMarina ? 2600.0f : 3500.0f);
-			const FVector Root = Edge + Side * Off - Sea * 300.0f;
+			FarOff = FMath::Max(FarOff, FMath::Abs(Pr.Off));
+			FarLen = FMath::Max(FarLen, Pr.Root + Pr.Len);
+		}
+		for (const FHarbourLayout::FPier& Pr : HL.Piers)
+		{
+			const float Len = Pr.Len;
+			const float Off = Pr.Off;
+			const FVector Root = Edge + Side * Off + Sea * (Pr.Root - 300.0f);   // 3 m onto the shore
 			const FVector Mid = Root + Sea * (Len * 0.5f);
 			AddBox(Mid + FVector(0, 0, Deck), FVector(Len, bPort ? 600.0f : 300.0f, 30.0f), Rot, bPort ? Concrete : Wood);
 			// quay lamps every 20 m along the pier, alternating sides, on the deck's edge
@@ -869,12 +852,24 @@ void ABlueCoastTerrain::BuildPorts()
 		}
 		if (bPort || bMarina || bDine)
 		{
-			HarbourCentres.Add(Edge + Sea * (Len * 0.5f));
+			HarbourCentres.Add(Edge + Sea * (FarLen * 0.5f));
 		}
 		if (bPort || bMarina)
 		{
 			// the dockyard (press G nearby): a big boat shed on the hard, a travel-lift straddling its slip, a blue sign
-			const FVector Hard = Edge - Sea * 2600.0f + Side * ((Piers * 0.5f + 1.0f) * (bMarina ? 2600.0f : 3500.0f));
+			// beside the outermost pier, on dry land behind the shore (walk inland until the ground is above the sea)
+			const FVector Beside = Edge + Side * (FarOff + 2500.0f);
+			FVector Hard = Beside - Sea * 2600.0f;
+			for (float Back = 1500.0f; Back <= 12000.0f; Back += 500.0f)
+			{
+				float Gz = 0.0f;
+				const FVector P = Beside - Sea * Back;
+				if (GetHeightAt(P.X, P.Y, Gz) && Gz > 80.0f)
+				{
+					Hard = P - Sea * 1500.0f;   // the shed's front door faces the water
+					break;
+				}
+			}
 			float Ground = 0.0f;
 			GetHeightAt(Hard.X, Hard.Y, Ground);
 			Ground = FMath::Max(Ground, 50.0f);
@@ -886,7 +881,7 @@ void ABlueCoastTerrain::BuildPorts()
 			AddBox(FVector(Hard.X, Hard.Y, Ground + 400.0f) + Sea * 1505.0f, FVector(10.0f, 1200.0f, 800.0f), Rot, Steel); // big door
 			AddBox(FVector(Hard.X, Hard.Y, Ground + 1000.0f) + Sea * 1510.0f, FVector(10.0f, 1400.0f, 250.0f), Rot, Blue); // sign
 			// travel-lift slip: two concrete runways into the water, the lift's blue portal frames over them
-			const FVector Slip = Edge + Side * ((Piers * 0.5f + 1.0f) * (bMarina ? 2600.0f : 3500.0f)) + Sea * 600.0f;
+			const FVector Slip = Beside + Sea * 600.0f;
 			for (int32 sd = -1; sd <= 1; sd += 2)
 			{
 				AddBox(Slip + Side * (sd * 450.0f) + FVector(0, 0, Deck * 0.5f - 100.0f), FVector(2400.0f, 250.0f, Deck + 200.0f), Rot, Concrete);
@@ -902,7 +897,7 @@ void ABlueCoastTerrain::BuildPorts()
 		}
 		if (bFuel)
 		{
-			AddBox(Edge + Sea * (Len - 300.0f) + Side * 300.0f + FVector(0, 0, Deck + 110.0f), FVector(120.0f, 120.0f, 200.0f), Rot, SurfaceMaterial(FLinearColor(0.7f, 0.08f, 0.05f)));
+			AddBox(Edge + Side * (HL.Piers.Num() ? HL.Piers[0].Off : 0.0f) + Sea * (FarLen - 300.0f) + Side * 300.0f + FVector(0, 0, Deck + 110.0f), FVector(120.0f, 120.0f, 200.0f), Rot, SurfaceMaterial(FLinearColor(0.7f, 0.08f, 0.05f)));
 		}
 		++Built;
 	}
@@ -1119,36 +1114,186 @@ void ABlueCoastTerrain::BuildTowns()
 
 bool ABlueCoastTerrain::FindShore(const FVector& Location, FVector& OutEdge, FVector& OutSea) const
 {
-	OutSea = FVector::ForwardVector;
-	float Lowest = TNumericLimits<float>::Max();
-	for (int32 a = 0; a < 32; ++a)
+	FHarbourLayout HL;
+	if (!FitHarbour(Location, TEXT("shore"), HL))
 	{
-		const FVector Dir(FMath::Cos(a * PI / 16.0f), FMath::Sin(a * PI / 16.0f), 0.0f);
-		float Sum = 0.0f;
-		for (const float R : { 15000.0f, 30000.0f, 60000.0f, 100000.0f, 150000.0f })
+		OutEdge = Location;
+		OutSea = FVector::ForwardVector;
+		return false;
+	}
+	OutEdge = FVector(HL.Edge.X, HL.Edge.Y, 0.0f);
+	OutSea = HL.Sea;
+	return true;
+}
+
+bool ABlueCoastTerrain::IsWet(float X, float Y, float BelowCm) const
+{
+	float Z = 0.0f;
+	return !GetHeightAt(X, Y, Z) || Z < BelowCm;   // off the map is open sea
+}
+
+bool ABlueCoastTerrain::FitHarbour(const FVector& Location, const FString& Type, FHarbourLayout& Out) const
+{
+	const bool bPort = Type == TEXT("port"), bMarina = Type == TEXT("marina"), bDine = Type == TEXT("dock_and_dine");
+	const float LenMax = bPort ? 16000.0f : (bMarina ? 12000.0f : (bDine ? 7000.0f : 5000.0f));
+	const int32 NumPiers = bPort ? 3 : (bMarina ? 4 : 1);
+	const float Spacing = bMarina ? 2600.0f : 3500.0f;
+	const float HalfW = (bPort ? 300.0f : 150.0f) + 50.0f;   // deck half width and a little clear water
+	const float X0 = Location.X, Y0 = Location.Y;
+	auto Dir = [](int32 k, int32 n) { return FVector(FMath::Cos(2.0f * PI * k / n), FMath::Sin(2.0f * PI * k / n), 0.0f); };
+
+	// 1. the nearest water that leads somewhere (150 m of open water in some direction), not a pond or a ditch
+	auto OpenSea = [&](float Px, float Py)
+	{
+		for (int32 k = 0; k < 32; ++k)
 		{
-			float Z = 0.0f;
-			GetHeightAt(Location.X + Dir.X * R, Location.Y + Dir.Y * R, Z);
-			Sum += FMath::Max(Z, -3000.0f);
+			const FVector D = Dir(k, 32);
+			bool bAll = true;
+			for (float s = 500.0f; s <= 15000.0f && bAll; s += 500.0f)
+			{
+				bAll = IsWet(Px + D.X * s, Py + D.Y * s);
+			}
+			if (bAll) { return true; }
 		}
-		if (Sum < Lowest)
+		return false;
+	};
+	bool bFound = IsWet(X0, Y0) && OpenSea(X0, Y0);
+	FVector E(X0, Y0, 0.0f);
+	for (float r = 500.0f; !bFound && r <= 80000.0f; r += 500.0f)
+	{
+		for (int32 k = 0; k < 64 && !bFound; ++k)
 		{
-			Lowest = Sum;
-			OutSea = Dir;
+			const FVector P = FVector(X0, Y0, 0.0f) + Dir(k, 64) * r;
+			if (IsWet(P.X, P.Y) && OpenSea(P.X, P.Y))
+			{
+				E = P;
+				bFound = true;
+			}
 		}
 	}
-	OutEdge = Location;
-	for (float D = -30000.0f; D <= 40000.0f; D += 300.0f)
+	if (!bFound)
 	{
-		float Z;
-		if (GetHeightAt(Location.X + OutSea.X * D, Location.Y + OutSea.Y * D, Z) && Z < -50.0f)
+		return false;
+	}
+	// 2. out to sea: the middle of the widest fan of directions with (nearly) the longest open water, to 400 m
+	int32 Runs[64];
+	int32 Top = 0;
+	for (int32 k = 0; k < 64; ++k)
+	{
+		const FVector D = Dir(k, 64);
+		int32 Run = 0;
+		for (int32 s = 500; s <= 40000; s += 500)
 		{
-			OutEdge = Location + OutSea * D;
-			OutEdge.Z = 0.0f;
-			return true;
+			if (!IsWet(E.X + D.X * s, E.Y + D.Y * s)) { break; }
+			Run = s;
+		}
+		Runs[k] = Run;
+		Top = FMath::Max(Top, Run);
+	}
+	int32 BestStart = 0, BestLen = 0;
+	for (int32 k = 0; k < 64; ++k)
+	{
+		const bool bGood = Runs[k] >= 0.9f * Top;
+		const bool bPrevGood = Runs[(k + 63) % 64] >= 0.9f * Top;
+		if (!bGood || bPrevGood) { continue; }   // start of a block only
+		int32 Len = 1;
+		while (Len < 64 && Runs[(k + Len) % 64] >= 0.9f * Top) { ++Len; }
+		if (Len > BestLen) { BestLen = Len; BestStart = k; }
+	}
+	if (BestLen == 0) { BestLen = 64; }   // open water all round
+	const float A = 2.0f * PI * (BestStart + (BestLen - 1) * 0.5f) / 64.0f;
+	const FVector Sea(FMath::Cos(A), FMath::Sin(A), 0.0f);
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Sea);
+	Out.Edge = E;
+	Out.Sea = Sea;
+
+	// 3. piers: each rooted at the shore on its own line, as long as the water allows (deck and 10 m past the head clear)
+	auto Clear = [&](const FVector& B, float s)
+	{
+		for (const float o : { -HalfW, 0.0f, HalfW })
+		{
+			const FVector P = B + Sea * s + Side * o;
+			if (!IsWet(P.X, P.Y)) { return false; }
+		}
+		return true;
+	};
+	auto Fit = [&](float Sp, TArray<FHarbourLayout::FPier>& Piers)
+	{
+		Piers.Reset();
+		for (int32 p = 0; p < NumPiers; ++p)
+		{
+			static const float Shifts1[] = { 0.0f, 1000.0f, -1000.0f, 2000.0f, -2000.0f, 3000.0f, -3000.0f, 4000.0f, -4000.0f };
+			const int32 NShift = NumPiers == 1 ? (int32)UE_ARRAY_COUNT(Shifts1) : 1;
+			for (int32 si = 0; si < NShift; ++si)
+			{
+				const float Off = (p - (NumPiers - 1) * 0.5f) * Sp + Shifts1[si];
+				const FVector B = E + Side * Off;
+				bool bRoot = false;
+				float Root = 0.0f;
+				for (float s = -15000.0f; s <= 15000.0f; s += 250.0f)
+				{
+					if (Clear(B, s)) { Root = s; bRoot = true; break; }
+				}
+				if (!bRoot) { continue; }
+				float L = 0.0f;
+				for (float s = 0.0f; s <= LenMax + 1000.0f; s += 250.0f)
+				{
+					if (!Clear(B, Root + s)) { break; }
+					L = s;
+				}
+				L = FMath::Min(L - 1000.0f, LenMax);
+				if (L >= 4000.0f)
+				{
+					Piers.Add({ Off, Root, L });
+					break;
+				}
+			}
+		}
+	};
+	float BestTotal = 0.0f;
+	for (const float F : { 1.0f, 0.85f, 0.7f })
+	{
+		TArray<FHarbourLayout::FPier> Try;
+		Fit(Spacing * F, Try);
+		float Total = 0.0f;
+		for (const FHarbourLayout::FPier& Pr : Try) { Total += Pr.Len; }
+		if (Total > BestTotal) { BestTotal = Total; Out.Piers = Try; }
+	}
+	// 4. spawn: off the pier heads, at least 2.5 m deep and clear for 15 m all round
+	float Far = 2000.0f;
+	for (const FHarbourLayout::FPier& Pr : Out.Piers) { Far = FMath::Max(Far, Pr.Root + Pr.Len); }
+	for (float s = Far + 2500.0f; s <= Far + 30000.0f && !Out.bHasSpawn; s += 500.0f)
+	{
+		for (const float o : { 0.0f, 1500.0f, -1500.0f, 3000.0f, -3000.0f })
+		{
+			const FVector P = E + Sea * s + Side * o;
+			bool bOk = IsWet(P.X, P.Y, -250.0f);
+			for (int32 q = 0; q < 4 && bOk; ++q)
+			{
+				const FVector C = P + Dir(q, 4) * 1500.0f;
+				bOk = IsWet(C.X, C.Y, -150.0f);
+			}
+			if (bOk)
+			{
+				Out.Spawn = FVector(P.X, P.Y, 0.0f);
+				Out.bHasSpawn = true;
+				break;
+			}
 		}
 	}
-	return false;
+	return true;
+}
+
+bool ABlueCoastTerrain::GetHarbourSpawn(const FString& LocationId, FVector& OutPos, float& OutYawDeg) const
+{
+	const FHarbourLayout* HL = Layouts.Find(LocationId);
+	if (!bPortsBuilt || !HL || !HL->bHasSpawn)
+	{
+		return false;
+	}
+	OutPos = HL->Spawn;
+	OutYawDeg = HL->Sea.Rotation().Yaw;
+	return true;
 }
 
 void ABlueCoastTerrain::BuildCoastDetail()

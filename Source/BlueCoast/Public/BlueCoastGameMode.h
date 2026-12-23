@@ -47,6 +47,11 @@ private:
 	ABlueCoastLocations* GetLocations() const;
 
 	void SpawnTraffic();
+	/** Once the harbours are built: move players still at their first start point to their harbour's pier heads, then
+	 *  start the traffic (the loading screen covers both). */
+	void WaitForHarbours();
+	bool bHarboursReady = false;
+	TMap<TWeakObjectPtr<AController>, TPair<int32, FVector>> FirstSpawns;   // slot and where the boat first appeared
 	FTimerHandle TrafficTimer;
 	FString SpawnLocationOverride;
 	int32 SpawnCounter = 0;

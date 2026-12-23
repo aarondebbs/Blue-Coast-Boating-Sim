@@ -1,5 +1,7 @@
 #include "BlueCoastGameMode.h"
 #include "BlueCoastHarbourLife.h"
+#include "BlueCoastTerrain.h"
+#include "Components/PrimitiveComponent.h"
 
 #include "BlueCoastGameInstance.h"
 #include "BlueCoastGameState.h"
@@ -52,7 +54,37 @@ void ABlueCoastGameMode::StartPlay()
 {
 	Super::StartPlay();
 	// harbour traffic once the world has settled (locations loaded, land heights streaming in)
-	GetWorldTimerManager().SetTimer(TrafficTimer, this, &ABlueCoastGameMode::SpawnTraffic, 5.0f, false);
+	GetWorldTimerManager().SetTimer(TrafficTimer, this, &ABlueCoastGameMode::WaitForHarbours, 0.5f, true);
+}
+
+void ABlueCoastGameMode::WaitForHarbours()
+{
+	const ABlueCoastTerrain* T = ABlueCoastTerrain::Get(GetWorld());
+	if (!T || !(T->ArePortsBuilt() || (T->IsReady() && GetWorld()->GetTimeSeconds() > 120.0f)))
+	{
+		return;   // still loading (after 2 minutes with no ports - no locations file - go on without them)
+	}
+	GetWorldTimerManager().ClearTimer(TrafficTimer);
+	bHarboursReady = true;
+	ABlueCoastLocations* Locs = GetLocations();
+	for (const auto& It : FirstSpawns)
+	{
+		AController* C = It.Key.Get();
+		APawn* P = C ? C->GetPawn() : nullptr;
+		FTransform To;
+		if (P && Locs && FVector::Dist2D(P->GetActorLocation(), It.Value.Value) < 3000.0f
+			&& Locs->GetSpawnTransform(SpawnLocationOverride, It.Value.Key, To))
+		{
+			P->SetActorLocationAndRotation(To.GetLocation(), To.GetRotation(), false, nullptr, ETeleportType::ResetPhysics);
+			if (UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(P->GetRootComponent()))
+			{
+				Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
+				Body->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+			}
+		}
+	}
+	FirstSpawns.Reset();
+	SpawnTraffic();
 }
 
 void ABlueCoastGameMode::SpawnTraffic()
@@ -82,12 +114,28 @@ void ABlueCoastGameMode::SpawnTraffic()
 		const FBlueCoastLocation* L = Starts[Rng.RandRange(0, Starts.Num() - 1)];
 		// spread out round the spot, away from where players start
 		const float A = Rng.FRandRange(0.0f, 2.0f * PI);
-		FVector Where = L->Spawn + FVector(FMath::Cos(A), FMath::Sin(A), 0.0f) * Rng.FRandRange(4000.0f, 15000.0f) + FVector(0, 0, 50.0f);
+		FVector Base = L->Spawn;
+		FVector HPos;
+		float HYaw = 0.0f;
+		if (const ABlueCoastTerrain* TerH = ABlueCoastTerrain::Get(GetWorld()); TerH && TerH->GetHarbourSpawn(L->Id, HPos, HYaw))
+		{
+			Base = HPos;
+		}
+		FVector Where = Base + FVector(FMath::Cos(A), FMath::Sin(A), 0.0f) * Rng.FRandRange(4000.0f, 15000.0f) + FVector(0, 0, 50.0f);
 		// never on top of a boat moored at a berth
-		for (int32 Try = 0; Try < 10 && ABlueCoastHarbourLife::IsNearMooring(GetWorld(), Where, 1200.0f); ++Try)
+		const ABlueCoastTerrain* Ter = ABlueCoastTerrain::Get(GetWorld());
+		auto Bad = [&](const FVector& P)
+		{
+			return ABlueCoastHarbourLife::IsNearMooring(GetWorld(), P, 1200.0f) || (Ter && !Ter->IsWet(P.X, P.Y, -200.0f));
+		};
+		for (int32 Try = 0; Try < 20 && Bad(Where); ++Try)
 		{
 			const float A2 = Rng.FRandRange(0.0f, 2.0f * PI);
-			Where = L->Spawn + FVector(FMath::Cos(A2), FMath::Sin(A2), 0.0f) * Rng.FRandRange(6000.0f, 20000.0f) + FVector(0, 0, 50.0f);
+			Where = Base + FVector(FMath::Cos(A2), FMath::Sin(A2), 0.0f) * Rng.FRandRange(6000.0f, 20000.0f) + FVector(0, 0, 50.0f);
+		}
+		if (Bad(Where))
+		{
+			continue;   // no clear water found round this spot
 		}
 		const FTransform T(FRotator(0.0f, Rng.FRandRange(0.0f, 360.0f), 0.0f), Where);
 		if (ABoatPawn* Boat = SpawnBoat(Rng.RandRange(0, UBoatCatalog::NumBoats() - 1), T))
@@ -141,8 +189,12 @@ void ABlueCoastGameMode::RestartPlayer(AController* NewPlayer)
 		return;
 	}
 	const FTransform T = GetSpawnTransformFor(NewPlayer);
-	++SpawnCounter;
+	const int32 Slot = SpawnCounter++;
 	RestartPlayerAtTransform(NewPlayer, T);
+	if (!bHarboursReady)
+	{
+		FirstSpawns.Add(NewPlayer, TPair<int32, FVector>(Slot, T.GetLocation()));
+	}
 }
 
 ABoatPawn* ABlueCoastGameMode::SpawnBoat(int32 Index, const FTransform& Transform, const FBoatLoadout* Loadout)

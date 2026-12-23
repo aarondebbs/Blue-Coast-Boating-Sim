@@ -28,6 +28,18 @@ struct FHarbourBerth
 	bool bSternTo = false;
 };
 
+/** Where a harbour's piers go, fitted to the real shoreline (FitHarbour): each pier is rooted at the water's edge on its own
+ *  line and is only as long as the water allows; the spawn lies off the pier heads in deep, open water. */
+struct FHarbourLayout
+{
+	FVector Edge = FVector::ZeroVector;   // nearest water that leads to open sea
+	FVector Sea = FVector::ForwardVector; // out of the harbour
+	struct FPier { float Off = 0.0f; float Root = 0.0f; float Len = 0.0f; };   // across, along from Edge, length (cm)
+	TArray<FPier> Piers;
+	bool bHasSpawn = false;
+	FVector Spawn = FVector::ZeroVector;
+};
+
 UCLASS()
 class BLUECOAST_API ABlueCoastTerrain : public AActor
 {
@@ -51,6 +63,10 @@ public:
 	const TArray<FHarbourBerth>& GetBerths() const { return Berths; }
 	const TArray<FVector>& GetLampSpots() const { return LampSpots; }       // foot of each quay lamp post (top of the deck)
 	const TArray<FVector>& GetHarbourCentres() const { return HarbourCentres; }
+	/** Start point off a built harbour's pier heads, facing out to sea (false until the ports are built, or none fits). */
+	bool GetHarbourSpawn(const FString& LocationId, FVector& OutPos, float& OutYawDeg) const;
+	/** Water at least this deep (cm below sea level) here; off the map counts as open sea. */
+	bool IsWet(float X, float Y, float BelowCm = -50.0f) const;
 	/** Land around the players built, ports and towns placed: the loading screen waits for this. */
 	bool IsWorldReady() const { return bGridReady && Chunks.Num() > 0 && BuildQueue.Num() == 0 && (bPortsBuilt || !bHaveLocations); }
 	/** 0..1 for the loading bar. */
@@ -94,6 +110,8 @@ private:
 	UStaticMeshComponent* AddShape(UStaticMesh* Mesh, const FVector& Center, const FVector& SizeCm, const FRotator& Rot, UMaterialInterface* Mat, bool bCollide);
 	/** Seaward direction and the water's edge near a shore location. */
 	bool FindShore(const FVector& Location, FVector& OutEdge, FVector& OutSea) const;
+	/** Fits a harbour of the given type to the shoreline near Location (same rule as Tools/World/add_spawn_points.py). */
+	bool FitHarbour(const FVector& Location, const FString& Type, FHarbourLayout& Out) const;
 	/** Swim-zone buoys, harbour beacons, moorings, dive and speed-run buoys, lighthouses, beach umbrellas. */
 	void BuildCoastDetail();
 	/** Real buildings, churches, roads, rubble walls, bastions, piers and trees from Data/World/towns.bin (Overture Maps / OpenStreetMap). */
@@ -124,6 +142,7 @@ private:
 	TArray<FHarbourBerth> Berths;
 	TArray<FVector> LampSpots;
 	TArray<FVector> HarbourCentres;
+	TMap<FString, FHarbourLayout> Layouts;
 
 	TArray<FChunk> Chunks;
 	TArray<int32> BuildQueue;
