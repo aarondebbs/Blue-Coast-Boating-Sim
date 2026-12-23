@@ -907,7 +907,7 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 	Ctrl->AddSlot().AutoHeight()[Section(LOCTEXT("CtrlS", "DRIVING"))];
 	Ctrl->AddSlot().AutoHeight()[FRow(LOCTEXT("SteerSens", "Steering sensitivity"), &FBlueCoastPlayerOptions::SteeringSensitivity, 0.3f, 2.0f, 0.05f, FText::GetEmpty())];
 	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("ManualGears", "Separate shift buttons (off = single-lever control box)"), &FBlueCoastPlayerOptions::bManualGears)];
-	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("HandThrottle", "Hand throttle: the lever stays where you leave it (off = triggers act like pedals)"), &FBlueCoastPlayerOptions::bHandThrottle)];
+	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("HandThrottle", "Hand throttle: each press moves the lever one notch (neutral, in gear, then 5 % steps) and it stays (off = triggers act like pedals)"), &FBlueCoastPlayerOptions::bHandThrottle)];
 	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("Rumble", "Controller vibration"), &FBlueCoastPlayerOptions::bRumble)];
 	Ctrl->AddSlot().AutoHeight()[FRow(LOCTEXT("RumbleStr", "Vibration strength"), &FBlueCoastPlayerOptions::RumbleStrength, 0.0f, 200.0f, 10.0f, LOCTEXT("pctV", "%"), 100.0f)];
 	Ctrl->AddSlot().AutoHeight()[Section(LOCTEXT("CamS", "CAMERA - MOUSE"))];

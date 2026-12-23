@@ -378,6 +378,10 @@ void ABlueCoastHUD::DrawTach(const ABoatPawn* Boat, float CX, float CY, float R)
 		const float A = FMath::DegreesToRadians(270.0f + Lv * 70.0f);
 		DrawLine(FVector2D(QX, QY), FVector2D(QX + FMath::Cos(A) * QR, QY + FMath::Sin(A) * QR), 4.0f, TextW);
 		DrawArc(QX + FMath::Cos(A) * QR, QY + FMath::Sin(A) * QR, 5.0f, 0.0f, 360.0f, 4.0f, Boat->IsLeverInDetent() ? Amber : TextW, 12);
+		// throttle setting in percent (the notch the lever sits in)
+		const float Pct = FMath::RoundToFloat(Boat->GetPower() * 100.0f);
+		DrawTextC(G == 0 ? FString(TEXT("NEUTRAL")) : FString::Printf(TEXT("%s %.0f%%"), G > 0 ? TEXT("FWD") : TEXT("REV"), Pct),
+			QX, QY + 10.0f, G == 0 ? Amber : TextW, 1.0f, true);
 	}
 
 	// trim gauge: vertical bar left of the dial
@@ -494,7 +498,7 @@ void ABlueCoastHUD::DrawHelp()
 		TEXT("CONTROLS                      keyboard  /  gamepad"),
 		TEXT("Key on (tap) / start (hold)   I  /  D-pad right"),
 		TEXT("Kill cord                     K  /  D-pad left"),
-		TEXT("Throttle                      W S  /  RT LT  (or wheel pedals)"),
+		TEXT("Throttle (5 % per press, hold)   W S  /  RT LT  (or wheel pedals)"),
 		TEXT("Steer                         A D  /  left stick"),
 		TEXT("Gears (shift buttons)         F N B  /  A X B"),
 		TEXT("Trim / tilt                   PgUp PgDn  /  D-pad up down"),

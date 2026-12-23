@@ -506,6 +506,9 @@ private:
 	float WarmExtra = 0.0f;
 	float WarmRate = 0.04f;
 	float LastStopTime = -1.0f;
+	int32 StepHeldDir = 0;         // hand throttle: the direction being pressed, for step-and-repeat
+	float StepRepeat = 0.0f;
+	void StepThrottle(int32 Dir);
 	/** Start-up behaviour of this engine: how high it flares when it catches, how fast it settles, its fast idle. */
 	void SetupStartProfile();
 	float TrimInput = 0.0f;        // -1 down, 0, 1 up (held)

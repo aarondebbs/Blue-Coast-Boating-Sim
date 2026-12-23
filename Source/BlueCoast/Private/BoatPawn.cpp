@@ -1055,6 +1055,30 @@ float ABoatPawn::MoveLever(float Dir, float Rate, float Dt)
 	return Next;
 }
 
+void ABoatPawn::StepThrottle(int32 Dir)
+{
+	if (bManualGears)
+	{
+		// gear buttons: the lever is power only, 0-100 % in 5 % steps
+		Throttle = FMath::Clamp(FMath::RoundToFloat(Throttle * 20.0f + Dir) / 20.0f, 0.0f, 1.0f);
+		return;
+	}
+	// notch index: 0 neutral, +-1 in gear at idle (lever +-0.25), +-2..21 = 5 %..100 % power
+	const float A = FMath::Abs(Throttle);
+	int32 Idx = A < 0.125f ? 0 : (int32)FMath::Sign(Throttle) * (1 + FMath::RoundToInt(FMath::Max(A - 0.25f, 0.0f) / 0.75f * 20.0f));
+	const int32 Next = FMath::Clamp(Idx + Dir, -21, 21);
+	if (Next == Idx)
+	{
+		return;
+	}
+	const float Mag = Next == 0 ? 0.0f : 0.25f + 0.75f * (FMath::Abs(Next) - 1) / 20.0f;
+	Throttle = Mag * (float)FMath::Sign(Next);
+	if (FMath::Abs(Next) <= 1)
+	{
+		PlayOneShot(SndNeutral, 0.3f);   // the neutral and in-gear detents click
+	}
+}
+
 void ABoatPawn::UpdateControls(float Dt)
 {
 	if (bAnalogThrottleEvent && !bHandThrottle)
@@ -1069,18 +1093,33 @@ void ABoatPawn::UpdateControls(float Dt)
 	}
 	bAnalogThrottleEvent = false;
 
-	if (bHandThrottle && !FMath::IsNearlyZero(AnalogThrottle, 0.05f))
+	// Hand throttle: each press of a trigger or key moves the lever one notch - neutral, in gear at idle, then power in
+	// 5 % steps up to 100 % - and it stays there. Holding the button keeps stepping (after a short pause).
+	const int32 StepDir = (bHandThrottle && FMath::Abs(AnalogThrottle) > 0.35f) ? (int32)FMath::Sign(AnalogThrottle)
+		: (!FMath::IsNearlyZero(KeyThrottleInput) ? (int32)FMath::Sign(KeyThrottleInput) : 0);
+	if (StepDir != 0 && (bHandThrottle || !bAnalogThrottleEvent))
 	{
-		// triggers push the lever: the harder you pull, the faster it moves; it stays when you let go
-		Throttle = MoveLever(FMath::Sign(AnalogThrottle), 0.9f * FMath::Square(FMath::Abs(AnalogThrottle)) + 0.1f, Dt);
-	}
-	else if (!FMath::IsNearlyZero(KeyThrottleInput))
-	{
-		Throttle = MoveLever(FMath::Sign(KeyThrottleInput), KeyboardThrottleRate * FMath::Abs(KeyThrottleInput), Dt);
+		bool bStep = false;
+		if (StepDir != StepHeldDir)
+		{
+			bStep = true;
+			StepRepeat = 0.4f;
+		}
+		else if ((StepRepeat -= Dt) <= 0.0f)
+		{
+			bStep = true;
+			StepRepeat = 0.09f;
+		}
+		StepHeldDir = StepDir;
+		if (bStep)
+		{
+			StepThrottle(StepDir);
+		}
 	}
 	else
 	{
-		DetentHold = 0.0f;   // let go: a new push starts fresh
+		StepHeldDir = 0;
+		DetentHold = 0.0f;
 	}
 	// With gear buttons the lever only sets power (no reverse half).
 	Throttle = FMath::Clamp(Throttle, bManualGears ? 0.0f : -1.0f, 1.0f);
