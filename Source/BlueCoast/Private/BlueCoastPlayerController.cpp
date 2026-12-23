@@ -257,7 +257,12 @@ void ABlueCoastPlayerController::EnterShowroom()
 		FActorSpawnParameters P;
 		P.Owner = this;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		Showroom = GetWorld()->SpawnActor<ABlueCoastShowroom>(ABlueCoastShowroom::StaticClass(), ABlueCoastShowroom::StageLocation(), FRotator::ZeroRotator, P);
+		const FRotator Face(0.0f, GetPawn() ? GetPawn()->GetActorRotation().Yaw : 0.0f, 0.0f);
+		Showroom = GetWorld()->SpawnActor<ABlueCoastShowroom>(ABlueCoastShowroom::StaticClass(), ABlueCoastShowroom::StageLocation(GetWorld(), GetPawn()), Face, P);
+		if (GetPawn())
+		{
+			GetPawn()->SetActorHiddenInGame(true);   // the garage shows the boat being built in its place
+		}
 	}
 	if (Showroom.IsValid())
 	{
@@ -278,6 +283,7 @@ void ABlueCoastPlayerController::ExitShowroom()
 	Showroom.Reset();
 	if (GetPawn())
 	{
+		GetPawn()->SetActorHiddenInGame(false);
 		SetViewTarget(GetPawn());
 	}
 	if (PlayerCameraManager)

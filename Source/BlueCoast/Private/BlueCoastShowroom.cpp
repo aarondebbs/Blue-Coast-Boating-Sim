@@ -1,6 +1,11 @@
 #include "BlueCoastShowroom.h"
 
 #include "BlueCoastGameInstance.h"
+#include "BlueCoastGameState.h"
+#include "BlueCoastLocations.h"
+#include "GameFramework/Pawn.h"
+#include "WaterBodyActor.h"
+#include "WaterBodyComponent.h"
 #include "BoatPawn.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -57,26 +62,12 @@ ABlueCoastShowroom::ABlueCoastShowroom()
 	Camera->SetFieldOfView(42.0f);
 	Camera->SetRelativeLocation(FVector(-1200.0f, -600.0f, 300.0f));
 
-	// Studio camera: fixed exposure (auto exposure blows the boat out against the dark room), soft bloom, a little vignette.
+	// Outdoor harbour light: the world's own sun, sky and auto exposure; just a touch of contrast and vignette.
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
-	PP.bOverride_AutoExposureMinBrightness = true;
-	PP.bOverride_AutoExposureMaxBrightness = true;
-	PP.AutoExposureMinBrightness = 6.0f; // EV100, fixed: exposed for the softbox-lit boat
-	PP.AutoExposureMaxBrightness = 6.0f;
-	PP.bOverride_AutoExposureBias = true;
-	PP.AutoExposureBias = 0.6f;    // a touch brighter than the bare EV 6
-	PP.bOverride_IndirectLightingIntensity = true;
-	PP.IndirectLightingIntensity = 0.5f;   // keep the dark room dark: little bounce wash
-	PP.bOverride_BloomIntensity = true;
-	PP.BloomIntensity = 0.12f;
-	PP.bOverride_BloomThreshold = true;
-	PP.BloomThreshold = 1.5f;
 	PP.bOverride_VignetteIntensity = true;
-	PP.VignetteIntensity = 0.45f;
+	PP.VignetteIntensity = 0.3f;
 	PP.bOverride_ColorContrast = true;
-	PP.ColorContrast = FVector4(1.08f, 1.08f, 1.08f, 1.0f);
-	PP.bOverride_SceneFringeIntensity = true;
-	PP.SceneFringeIntensity = 0.15f;
+	PP.ColorContrast = FVector4(1.04f, 1.04f, 1.04f, 1.0f);
 	Camera->PostProcessBlendWeight = 1.0f;
 }
 
@@ -109,87 +100,26 @@ void ABlueCoastShowroom::BeginPlay()
 		BaseMaterial = Paint;
 	}
 
-	HideWorldLighting(true);
-
-	// Dark gallery: near-black matte walls and ceiling, a dark glossy floor that mirrors the softboxes.
-	if (CubeMesh)
+	// The boat floats in the real harbour, in the world's own daylight (no studio, no hidden world lights).
+	Turntable->SetVisibility(false);
+	for (TActorIterator<AWaterBody> It(GetWorld()); It; ++It)
 	{
-		const float T = 0.4f; // slab thickness, metres
-		const FLinearColor Black(0.006f, 0.0065f, 0.008f);
-		AddSlab(TEXT("Floor"), FVector(0, 0, -20.0f), FVector(RoomHalf / 50.0f, RoomHalf / 50.0f, T), FLinearColor(0.012f, 0.013f, 0.015f), CubeMesh, 0.2f, 0.0f);
-		AddSlab(TEXT("Ceiling"), FVector(0, 0, RoomHeight), FVector(RoomHalf / 50.0f, RoomHalf / 50.0f, T), Black, CubeMesh, 0.95f);
-		AddSlab(TEXT("WallN"), FVector(RoomHalf, 0, RoomHeight * 0.5f), FVector(T, RoomHalf / 50.0f, RoomHeight / 100.0f), Black, CubeMesh, 0.95f);
-		AddSlab(TEXT("WallS"), FVector(-RoomHalf, 0, RoomHeight * 0.5f), FVector(T, RoomHalf / 50.0f, RoomHeight / 100.0f), Black, CubeMesh, 0.95f);
-		AddSlab(TEXT("WallE"), FVector(0, RoomHalf, RoomHeight * 0.5f), FVector(RoomHalf / 50.0f, T, RoomHeight / 100.0f), Black, CubeMesh, 0.95f);
-		AddSlab(TEXT("WallW"), FVector(0, -RoomHalf, RoomHeight * 0.5f), FVector(RoomHalf / 50.0f, T, RoomHeight / 100.0f), Black, CubeMesh, 0.95f);
-		// softbox frames on the ceiling (the lights hang just below them)
-		for (int32 i = -1; i <= 1; ++i)
+		if (UWaterBodyComponent* C = It->GetWaterBodyComponent())
 		{
-			AddSlab(*FString::Printf(TEXT("SoftboxFrame%d"), i + 1), FVector(i * 450.0f, 0, 930.0f), FVector(2.2f, 7.2f, 0.12f), FLinearColor(0.02f, 0.02f, 0.022f), CubeMesh, 0.6f, 0.6f);
+			if (C->GetWaterBodyType() == EWaterBodyType::Ocean || !Water.IsValid())
+			{
+				Water = C;
+			}
 		}
 	}
-	// Turntable: dark satin metal disc with a thin brushed edge that catches the light.
-	if (BaseMaterial)
-	{
-		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BaseMaterial, this);
-		M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.025f, 0.027f, 0.03f));
-		M->SetScalarParameterValue(TEXT("Metallic"), 0.6f);
-		M->SetScalarParameterValue(TEXT("Roughness"), 0.32f);
-		Turntable->SetMaterial(0, M);
-	}
-	if (CylinderMesh)
-	{
-		TurntableRim = AddSlab(TEXT("TurntableRim"), FVector(0, 0, TurntableTop - 4.0f), FVector(16.25f, 16.25f, 0.08f), FLinearColor(0.55f, 0.57f, 0.6f), CylinderMesh, 0.35f, 1.0f);
-	}
-
-	// Lighting: three overhead softboxes (even, flattering reflections along the hull), a warm key from the front
-	// quarter, a cool rim from behind for the silhouette, and a faint fill so the shadow side is not black.
-	for (int32 i = -1; i <= 1; ++i)
-	{
-		URectLightComponent* R = NewObject<URectLightComponent>(this, *FString::Printf(TEXT("Softbox%d"), i + 1));
-		R->SetupAttachment(Root);
-		R->SetRelativeLocation(FVector(i * 450.0f, 0.0f, 900.0f));
-		R->SetRelativeRotation(FRotator(-90.0f, 0.0f, 0.0f));
-		R->SetSourceWidth(700.0f);
-		R->SetSourceHeight(200.0f);
-		R->SetIntensityUnits(ELightUnits::Candelas);
-		R->SetIntensity(700.0f);
-		R->SetLightColor(FLinearColor(1.0f, 0.98f, 0.95f));
-		R->SetAttenuationRadius(3000.0f);
-		R->SetBarnDoorAngle(60.0f);
-		R->SetBarnDoorLength(40.0f);
-		R->RegisterComponent();
-		Softboxes.Add(R);
-	}
-	struct FSpot { FVector Pos; float Candela; FLinearColor Color; float Cone; };
-	const FSpot SpotDefs[] = {
-		{FVector(-1300.0f, -900.0f, 700.0f), 2200.0f, FLinearColor(1.0f, 0.9f, 0.78f), 30.0f},   // warm key
-		{FVector(1400.0f, 700.0f, 650.0f), 3200.0f, FLinearColor(0.7f, 0.82f, 1.0f), 26.0f},     // cool rim
-	};
-	int32 Idx = 0;
-	for (const FSpot& D : SpotDefs)
-	{
-		USpotLightComponent* S = NewObject<USpotLightComponent>(this, *FString::Printf(TEXT("Spot%d"), Idx++));
-		S->SetupAttachment(Root);
-		S->SetRelativeLocation(D.Pos);
-		S->SetRelativeRotation((FVector(0, 0, 120.0f) - D.Pos).Rotation());
-		S->SetIntensityUnits(ELightUnits::Candelas);
-		S->SetIntensity(D.Candela);
-		S->SetLightColor(D.Color);
-		S->SetAttenuationRadius(4000.0f);
-		S->SetInnerConeAngle(D.Cone * 0.5f);
-		S->SetOuterConeAngle(D.Cone);
-		S->SetSourceRadius(40.0f);   // soft shadow edges
-		S->RegisterComponent();
-		Spots.Add(S);
-	}
+	// a soft lamp over the boat so it still shows at night (off in daylight)
 	Fill = NewObject<UPointLightComponent>(this, TEXT("Fill"));
 	Fill->SetupAttachment(Root);
-	Fill->SetRelativeLocation(FVector(-900.0f, 900.0f, 300.0f));
+	Fill->SetRelativeLocation(FVector(-600.0f, -600.0f, 900.0f));
 	Fill->SetIntensityUnits(ELightUnits::Candelas);
-	Fill->SetIntensity(200.0f);
-	Fill->SetLightColor(FLinearColor(0.75f, 0.85f, 1.0f));
-	Fill->SetAttenuationRadius(3500.0f);
+	Fill->SetIntensity(1500.0f);
+	Fill->SetLightColor(FLinearColor(1.0f, 0.9f, 0.78f));
+	Fill->SetAttenuationRadius(4000.0f);
 	Fill->SetCastShadows(false);
 	Fill->RegisterComponent();
 
@@ -280,6 +210,7 @@ void ABlueCoastShowroom::RefreshPreview()
 		Preview->SetBoatIndex(Load.BoatIndex);
 		Preview->SetLoadout(Load);
 		Preview->FinishSpawning(T);
+		Preview->SetActorEnableCollision(false);
 	}
 	else
 	{
@@ -296,8 +227,9 @@ void ABlueCoastShowroom::RefreshPreview()
 void ABlueCoastShowroom::FrameCamera(float Dt, bool bSnap)
 {
 	// Fixed 3/4 front camera; the turntable turns the boat underneath it.
-	const FVector Target(0.0f, 0.0f, TurntableTop + CamHeight * 0.35f);
-	const FVector Want(-CamDistance * 0.82f, -CamDistance * 0.57f, CamHeight + 60.0f);
+	const float Z0 = (bHaveSeaZ ? SmoothSeaZ : 0.0f) - GetActorLocation().Z;   // camera heights are above the sea
+	const FVector Target(0.0f, 0.0f, Z0 + CamHeight * 0.35f);
+	const FVector Want(-CamDistance * 0.82f, -CamDistance * 0.57f, Z0 + CamHeight + 60.0f);
 	const FVector Now = bSnap ? Want : FMath::VInterpTo(Camera->GetRelativeLocation(), Want, Dt, 3.0f);
 	Camera->SetRelativeLocation(Now);
 	Camera->SetRelativeRotation((Target - Now).Rotation());
@@ -316,13 +248,51 @@ void ABlueCoastShowroom::Tick(float DeltaSeconds)
 
 	SpinYaw = FMath::Fmod(SpinYaw + DeltaSeconds * 9.0f, 360.0f); // one turn every 40 s
 	const float Yaw = SpinYaw + ManualYaw;
-	Turntable->SetRelativeRotation(FRotator(0.0f, Yaw, 0.0f));
+	if (Fill)
+	{
+		const ABlueCoastGameState* GS = GetWorld()->GetGameState<ABlueCoastGameState>();
+		const float H = GS ? GS->GetTimeOfDay() : 12.0f;
+		Fill->SetVisibility(H < 6.8f || H > 19.2f);
+	}
 	if (Preview)
 	{
 		const FBoatSpec& S = Preview->GetSpec();
-		// The boat's body is a box centred on the actor: sit its keel on the turntable.
-		const FVector Loc = GetActorLocation() + FVector(0.0f, 0.0f, TurntableTop + S.HullHeightM * 50.0f);
+		// afloat at its design draft on the real sea surface, turning slowly on the spot
+		const float Sea = WaterZ(GetActorLocation());
+		SmoothSeaZ = bHaveSeaZ ? FMath::FInterpTo(SmoothSeaZ, Sea, DeltaSeconds, 1.5f) : Sea;
+		bHaveSeaZ = true;
+		const float Draft = S.HullHeightM * 100.0f * ABoatPawn::DefaultDraftFraction();
+		const FVector Loc(GetActorLocation().X, GetActorLocation().Y, SmoothSeaZ - Draft + S.HullHeightM * 50.0f);
 		Preview->SetActorLocationAndRotation(Loc, FRotator(0.0f, GetActorRotation().Yaw + Yaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
 	}
 	FrameCamera(DeltaSeconds, false);
+}
+
+float ABlueCoastShowroom::WaterZ(const FVector& P) const
+{
+	if (const UWaterBodyComponent* W = Water.Get())
+	{
+		return W->QueryWaterInfoClosestToWorldLocation(P, EWaterBodyQueryFlags::ComputeLocation | EWaterBodyQueryFlags::IncludeWaves).GetWaterSurfaceLocation().Z;
+	}
+	return ABoatPawn::DefaultSeaLevelZ();
+}
+
+FVector ABlueCoastShowroom::StageLocation(const UWorld* World, const APawn* PlayerBoat)
+{
+	if (PlayerBoat)
+	{
+		return FVector(PlayerBoat->GetActorLocation().X, PlayerBoat->GetActorLocation().Y, 0.0f);
+	}
+	if (World)
+	{
+		for (TActorIterator<ABlueCoastLocations> It(const_cast<UWorld*>(World)); It; ++It)
+		{
+			FTransform T;
+			if (It->GetSpawnTransform(FString(), 0, T))
+			{
+				return FVector(T.GetLocation().X, T.GetLocation().Y, 0.0f);
+			}
+		}
+	}
+	return FVector::ZeroVector;
 }

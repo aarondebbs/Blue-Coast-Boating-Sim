@@ -14,7 +14,8 @@ class URectLightComponent;
 class ABoatPawn;
 
 /**
- * The garage / main menu stage: a closed studio far above the map with a turntable, studio lights and a camera.
+ * The garage / main menu stage: the selected boat afloat in the real harbour, in the world's own light, turning slowly
+ * under an orbiting camera.
  * Local only (never replicated). It shows the selected garage boat turning slowly and refreshes the boat
  * whenever the garage build changes, so every edit is visible at once.
  */
@@ -30,8 +31,8 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Where the studio sits (far above the sea, so the world never shows through). */
-	static FVector StageLocation() { return FVector(0.0f, 0.0f, 400000.0f); }
+	/** Where the garage stage goes: the player's own boat in the harbour, else the default harbour start. */
+	static FVector StageLocation(const UWorld* World, const APawn* PlayerBoat);
 
 	/** Manual orbit from the garage (gamepad right stick / mouse): adds to the turntable angle. */
 	void AddOrbit(float DeltaYawDeg) { ManualYaw += DeltaYawDeg; }
@@ -40,6 +41,10 @@ private:
 	UStaticMeshComponent* AddSlab(const FName& Name, const FVector& Loc, const FVector& SizeM, const FLinearColor& Color, UStaticMesh* Mesh, float Roughness = 0.85f, float Metallic = 0.0f);
 	void RefreshPreview();
 	void FrameCamera(float Dt, bool bSnap);
+	float WaterZ(const FVector& P) const;
+	TWeakObjectPtr<class UWaterBodyComponent> Water;
+	float SmoothSeaZ = 0.0f;
+	bool bHaveSeaZ = false;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Root;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Turntable;
