@@ -499,7 +499,15 @@ private:
 	bool bKeyCranked = false;      // this key press turned into a crank (so release isn't a tap)
 	float CrankTime = 0.0f;
 	float CrankNeeded = 1.0f;      // seconds of cranking this start needs (varies a little)
-	float CatchFlare = 0.0f;       // rpm flare just after the engine catches
+	float CatchFlare = 0.0f;       // rpm flare just after the engine catches (1 -> 0)
+	float FlareExcess = 1.1f;      // flare peak above idle, as a fraction of idle (per engine type)
+	float FlareRate = 1.6f;        // how fast the flare dies away (1/s)
+	float WarmIdle = 0.0f;         // cold-start fast idle, fraction of idle, decaying to 0 as the engine warms
+	float WarmExtra = 0.0f;
+	float WarmRate = 0.04f;
+	float LastStopTime = -1.0f;
+	/** Start-up behaviour of this engine: how high it flares when it catches, how fast it settles, its fast idle. */
+	void SetupStartProfile();
 	float TrimInput = 0.0f;        // -1 down, 0, 1 up (held)
 	bool bTrimAtStop = false;      // pump running against an end stop (relief valve)
 	float TrimSoundHold = 0.0f;

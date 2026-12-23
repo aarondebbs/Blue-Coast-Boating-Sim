@@ -1114,7 +1114,8 @@ void ABoatPawn::UpdateEngine(float Dt)
 		return;
 	}
 	EngineLoad = FMath::FInterpTo(EngineLoad, Power, Dt, 2.0f);
-	CatchFlare = FMath::FInterpTo(CatchFlare, 0.0f, Dt, 1.6f);
+	CatchFlare = FMath::FInterpTo(CatchFlare, 0.0f, Dt, FlareRate);
+	WarmIdle = FMath::FInterpTo(WarmIdle, 0.0f, Dt, WarmRate);
 
 	// In gear the prop loads the engine: it can only reach the rpm this prop allows (WotRPM). In neutral it revs freely.
 	const bool bInGear = EngagedGear != 0;
@@ -1130,7 +1131,7 @@ void ABoatPawn::UpdateEngine(float Dt)
 	const float TrimFree = 1.0f + 0.05f * FMath::Clamp(TrimPos, 0.0f, 1.0f) * SpeedFrac + 0.006f * FMath::Min(GetJackPlateIn(), 8.0f) * SpeedFrac;
 	const float BlowOut = 1.0f + 0.22f * PropVentilation;
 	const float TopFree = (bInGear && TrimPos > 1.25f) ? Spec.MaxRPM : FMath::Min(TopRPM * Hole * TrimFree * BlowOut, Spec.MaxRPM);
-	const float TargetRPM = IdleRPM * (1.0f + 1.1f * CatchFlare) + (TopFree - IdleRPM) * EngineLoad;
+	const float TargetRPM = IdleRPM * (1.0f + FlareExcess * CatchFlare + WarmExtra * WarmIdle) + (TopFree - IdleRPM) * EngineLoad;
 	EngineRPM = FMath::FInterpTo(EngineRPM, FMath::Min(TargetRPM, Spec.MaxRPM * 1.02f), Dt, 3.0f);
 }
 
@@ -1301,12 +1302,14 @@ void ABoatPawn::OnHelmChanged(EEngineState OldState, int32 OldGear)
 		if (EngineState == EEngineState::Running && OldState != EEngineState::Running)
 		{
 			PlayOneShot(SndCatch, 0.9f);
+			SetupStartProfile();
 			CatchFlare = 1.0f;
 			EngineRPM = FMath::Max(EngineRPM, 350.0f);
 		}
 		if (OldState == EEngineState::Running && EngineState != EEngineState::Running)
 		{
 			PlayOneShot(SndStop, 0.8f);
+			LastStopTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
 		}
 	}
 	if (EngagedGear != OldGear && EngineState == EEngineState::Running)
@@ -2588,6 +2591,43 @@ void ABoatPawn::UpdateRumble(float Dt)
 	{
 		PC->PlayDynamicForceFeedback(SlamRumble * S, 0.13f, true, false, true, false); // large motors: impacts
 	}
+}
+
+void ABoatPawn::SetupStartProfile()
+{
+	// How real marine engines behave as they catch (owner videos, service manuals):
+	//  - carburetted two-strokes flare hard (~2,000 rpm on a 750 idle) and drop back within a second, a little choke idle after
+	//  - direct-injection two-strokes (OptiMax style) rise more gently and hold a long cold fast idle (~1,000 rpm for ~45 s)
+	//  - EFI four-stroke outboards flare to ~1,500-1,800 then hold a fast idle (~1,000) for 20-30 s
+	//  - supercharged four-strokes: a softer flare, a moderate fast idle
+	//  - inboard / sterndrive V8s and diesels: a short, heavy flare (big flywheel), a modest fast idle
+	//  - electric: no flare at all
+	float Excess = 1.1f, Rate = 1.6f, Warm = 0.0f, WarmSeconds = 25.0f;
+	if (Tuning.EngineModel != INDEX_NONE)
+	{
+		const FEngineModel& E = EngineCatalog::Get(Tuning.EngineModel);
+		const bool bDI = E.Stroke == 2 && FString(E.Name).Contains(TEXT("DI"));
+		if (E.bElectric)                       { Excess = 0.0f; Rate = 5.0f;  Warm = 0.0f;  }
+		else if (E.Stroke == 2 && !bDI)        { Excess = 1.6f; Rate = 1.8f;  Warm = 0.12f; WarmSeconds = 15.0f; }
+		else if (bDI)                          { Excess = 0.9f; Rate = 0.9f;  Warm = 0.6f;  WarmSeconds = 45.0f; }
+		else if (E.bSupercharged)              { Excess = 0.9f; Rate = 1.1f;  Warm = 0.3f;  WarmSeconds = 25.0f; }
+		else if (E.Kind == EEngineKind::Outboard) { Excess = 1.3f; Rate = 1.2f; Warm = 0.4f; WarmSeconds = 30.0f; }
+		else                                   { Excess = 0.7f; Rate = 1.4f;  Warm = 0.2f;  WarmSeconds = 25.0f; }
+		// heavier engines (more flywheel and crank) flare less; small ones snap up higher
+		Excess *= FMath::Clamp(FMath::Pow(150.0f / FMath::Max((float)E.HP, 5.0f), 0.15f), 0.75f, 1.35f);
+		// no two motors alike: +-10 % from the boat and engine
+		FRandomStream R((int32)(GetTypeHash(GetName()) ^ GetTypeHash(FString(E.Id))));
+		Excess *= R.FRandRange(0.9f, 1.1f);
+		Rate *= R.FRandRange(0.9f, 1.1f);
+	}
+	FlareExcess = Excess;
+	FlareRate = Rate;
+	// a warm engine (restarted within a few minutes) has little fast idle left
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+	const float SinceStop = Now - LastStopTime;
+	WarmExtra = Warm;
+	WarmIdle = (LastStopTime < 0.0f || SinceStop > 600.0f) ? 1.0f : FMath::Clamp(SinceStop / 600.0f, 0.0f, 1.0f);
+	WarmRate = 3.0f / FMath::Max(WarmSeconds, 1.0f);   // ~95 % gone after WarmSeconds
 }
 
 FEngineVoice ABoatPawn::MakeEngineVoice()
