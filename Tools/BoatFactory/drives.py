@@ -475,8 +475,8 @@ def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, sh
     pr.parent = root
     # steering arm & trim rams
     for side in (1, -1):
-        # inside the clamp bracket (its plates are at +-0.11 s, 0.022 thick): clear of the plates
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.025, depth=0.28, vertices=16, location=(-0.03, side * 0.07 * s, -0.25), rotation=(0, math.radians(15), 0))
+        # inside the clamp bracket (plates at +-0.11 s, 0.022 thick): ram surface 6 mm clear of the plate's inner face
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.025, depth=0.28, vertices=16, location=(-0.03, side * (0.11 * s - 0.042), -0.25), rotation=(0, math.radians(15), 0))
         ram = bpy.context.active_object
         ram.data.materials.append(brand_mats["stainless"])
         bpy.ops.object.shade_smooth()
@@ -529,7 +529,7 @@ def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, sh
         # from the ram's top end (x +0.006, z -0.115), up inside the bracket plates and clear of the tilt tube, above
         # the bracket top (the transom top, z 0.06) and only then forward over it into the boat; they used to start
         # inside the bracket plate and run forward through the transom below its top
-        smooth_tube(name + f"_HydLine{side}", [_V((0.006, side * 0.07 * s, -0.115)), _V((0.012, side * 0.08 * s, 0.0)),
+        smooth_tube(name + f"_HydLine{side}", [_V((0.006, side * (0.11 * s - 0.042), -0.115)), _V((0.012, side * 0.08 * s, 0.0)),
                                                _V((0.02, side * 0.085 * s, 0.13)), _V((0.12, side * 0.08 * s, 0.26)),
                                                _V((0.34, side * 0.06 * s, 0.42))],
                     0.006, dark).parent = root
