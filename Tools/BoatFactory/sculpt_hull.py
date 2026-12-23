@@ -1,0 +1,162 @@
+"""Smooth sculpted hull for the Lvant classic sport boats (subdivision surface over a control cage).
+
+Instead of assembling the boat from boxes, the hull and deck are one closed surface:
+  - a cage of cross-sections from the transom to the stem (keel, bottom, chine, topside, sheer, deck edge, deck crown)
+  - the chine and the sheer (hull-to-deck edge) are creased so they stay crisp under subdivision, like a moulded hull
+  - the cockpit is cut out of the solid hull with a rounded tub shape, so its walls and rim are part of the moulding
+
+Units metres, X forward, Y port, Z up; keel at z=0 aft. Proportions from the reference photos (top view: widest about a
+quarter of the way forward, then an ogive taper to a needle bow; profile: low flat sheer, raked stem, rising forefoot).
+"""
+import math
+
+import bmesh
+import bpy
+
+
+class Lines:
+    def __init__(self, L=6.5, B=2.1, D=0.95, deadrise=24.0, cockpit=(0.07, 0.36), cockpit_w=0.8, cockpit_depth=0.62):
+        self.L, self.B, self.D = L, B, D
+        self.deadrise = math.radians(deadrise)
+        self.cockpit = cockpit
+        self.cockpit_w = cockpit_w
+        self.cockpit_depth = cockpit_depth
+
+    def x(self, t):
+        return -self.L / 2 + t * self.L
+
+    def half_beam(self, t):
+        b = self.B / 2
+        if t < 0.27:
+            return b * (0.9 + 0.1 * math.sin(t / 0.27 * math.pi / 2))
+        u = (t - 0.27) / 0.73
+        return b * max(1.0 - u ** 1.55, 0.0)
+
+    def keel_z(self, t):
+        u = max((t - 0.55) / 0.45, 0.0)
+        return 0.62 * self.D * u ** 1.8           # forefoot sweeps up to the stem
+
+    def sheer_z(self, t):
+        return self.D * (1.0 + 0.04 * t)          # nearly flat, a touch higher at the bow
+
+    def crown(self, t):
+        return 0.075 * self.half_beam(t) * 2 + 0.02   # foredeck camber
+
+    def chine(self, t):
+        b = self.half_beam(t)
+        yc = 0.84 * b
+        zk = self.keel_z(t)
+        zc = zk + yc * math.tan(self.deadrise)
+        # forward the chine rises toward the sheer and meets the stem about 40 % up
+        lift = max((t - 0.5) / 0.5, 0.0) ** 1.4
+        zc = zc + (zk + 0.4 * (self.sheer_z(t) - zk) - zc) * lift
+        return yc, min(zc, self.sheer_z(t) - 0.12)
+
+    def section(self, t):
+        """Half section, from the keel round to the deck centreline (y >= 0). Returns [(y, z), ...], crease indices."""
+        b = self.half_beam(t)
+        zk, zs = self.keel_z(t), self.sheer_z(t)
+        yc, zc = self.chine(t)
+        pts = [
+            (0.0, zk),                                         # 0 keel
+            (0.45 * yc, zk + 0.45 * yc * math.tan(self.deadrise) * 0.98),   # 1 bottom
+            (yc, zc),                                          # 2 chine (crease)
+            (yc + 0.02 * b, zc + 0.012),                       # 3 chine flat (spray rail lip)
+            (0.97 * b, zc + 0.45 * (zs - zc)),                 # 4 topside
+            (b, zs),                                           # 5 sheer (crease)
+            (0.9 * b, zs + 0.35 * self.crown(t)),              # 6 deck edge
+            (0.45 * b, zs + 0.85 * self.crown(t)),             # 7 deck
+            (0.0, zs + self.crown(t)),                         # 8 deck centreline
+        ]
+        return pts, (2, 5)
+
+
+def build(lines, name="Hull", stations=28):
+    """Closed hull + deck surface: rings of the full (mirrored) section, transom cap aft, stem point forward."""
+    bm = bmesh.new()
+    rings = []
+    creases = []
+    ts = [i / stations for i in range(stations)]                       # stem added as a point below
+    ts = [t ** 0.92 for t in ts]                                       # a little denser aft where the shape changes
+    for t in ts:
+        half, cidx = lines.section(t)
+        # full ring: starboard half reversed (deck centre -> keel) then port half (keel -> deck centre), no duplicates
+        stb = [(y * -1, z) for (y, z) in reversed(half)]                 # deck centre ... keel  (y <= 0)
+        port = half[1:-1]                                               # bottom ... deck edge (y > 0), skip keel/centre dupes
+        ring2d = stb + port
+        x = lines.x(t)
+        ring = [bm.verts.new((x, y, z)) for (y, z) in ring2d]
+        rings.append(ring)
+        n = len(half)
+        creases.append([n - 1 - c for c in cidx] + [n + c - 1 for c in cidx])
+    # stem: the bow tip
+    stem = bm.verts.new((lines.x(1.0), 0.0, lines.sheer_z(1.0) + 0.01))
+    m = len(rings[0])
+    for a, b in zip(rings[:-1], rings[1:]):
+        for k in range(m):
+            k2 = (k + 1) % m
+            bm.faces.new((a[k], a[k2], b[k2], b[k]))
+    last = rings[-1]
+    for k in range(m):
+        bm.faces.new((last[k], last[(k + 1) % m], stem))
+    bm.faces.new(list(reversed(rings[0])))                              # transom
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # crease the chine and sheer edges along the hull, and the transom edge
+    cl = bm.edges.layers.float.get("crease_edge") or bm.edges.layers.float.new("crease_edge")
+    for r, ci in zip(rings, creases):
+        pass
+    for i in range(len(rings) - 1):
+        for c in creases[i]:
+            e = bm.edges.get((rings[i][c], rings[i + 1][c]))
+            if e:
+                e[cl] = 1.0
+    for k in range(m):
+        e = bm.edges.get((rings[0][k], rings[0][(k + 1) % m]))
+        if e:
+            e[cl] = 0.9
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    sub = ob.modifiers.new("Smooth", "SUBSURF")
+    sub.levels = sub.render_levels = 2
+    for p in me.polygons:
+        p.use_smooth = True
+    return ob
+
+
+def cut_cockpit(hull_ob, lines):
+    """Cut the cockpit tub out of the solid hull: a rounded box, slightly tapered, so the rim and walls are moulded."""
+    a, e = lines.cockpit
+    x0, x1 = lines.x(a), lines.x(e)
+    w = lines.half_beam((a + e) / 2) * 2 * lines.cockpit_w
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    cut = bpy.context.active_object
+    cut.name = "CockpitCut"
+    depth = lines.cockpit_depth
+    cut.scale = (x1 - x0, w, depth + 0.6)
+    cut.location = ((x0 + x1) / 2, 0, lines.sheer_z(e) - depth + (depth + 0.6) / 2)
+    bv = cut.modifiers.new("Round", "BEVEL")
+    bv.width = min(w * 0.3, 0.32)
+    bv.segments = 8
+    bv.limit_method = "NONE"
+    bpy.context.view_layer.objects.active = cut
+    bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.object.modifier_apply(modifier="Round")
+    bpy.context.view_layer.objects.active = hull_ob
+    bpy.ops.object.modifier_apply(modifier="Smooth")
+    bo = hull_ob.modifiers.new("Cockpit", "BOOLEAN")
+    bo.object = cut
+    bo.operation = "DIFFERENCE"
+    bo.solver = "EXACT"
+    bpy.ops.object.modifier_apply(modifier="Cockpit")
+    bpy.data.objects.remove(cut, do_unlink=True)
+    for p in hull_ob.data.polygons:
+        p.use_smooth = True
+    # keep the creased look after the boolean: auto-smooth by angle
+    try:
+        bpy.ops.object.shade_auto_smooth(angle=math.radians(35))
+    except Exception:
+        pass
+    return hull_ob
