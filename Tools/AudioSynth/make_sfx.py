@@ -88,10 +88,13 @@ def _pump(N, strain):
     """Electro-hydraulic trim/tilt pump: DC motor whine + gear-pump ripple + oil flow.
     strain 0 = moving the motor, 1 = at the end stop (relief valve open, motor bogged)."""
     t = np.arange(N) / SR
-    f_motor = 205.0 * (1.0 - 0.18 * strain) * (1.0 + 0.01 * np.sin(2 * math.pi * 1.3 * t))
+    # owner recording of a hydraulic trim unit: ~116 Hz free running, ~94 Hz lifting under load (-19 %); strongest
+    # partials at 2-6x, with commutator lines at 16x and 20x
+    f_motor = 116.0 * (1.0 - 0.19 * strain) * (1.0 + 0.01 * np.sin(2 * math.pi * 1.3 * t))
     ph = 2 * math.pi * np.cumsum(f_motor) / SR
-    motor = np.sin(9 * ph) * 0.5 + 0.3 * np.sin(18 * ph) + 0.25 * np.tanh(3 * np.sin(ph))   # commutator + armature
-    brush = m.hp(RNG.standard_normal(N), 3000) * (0.25 + 0.2 * np.sin(ph) ** 2)
+    motor = (0.15 * np.sin(ph) + 0.6 * np.sin(2 * ph) + 0.35 * np.sin(3 * ph) + 0.5 * np.sin(4 * ph) + 0.55 * np.sin(5 * ph)
+             + 0.45 * np.sin(6 * ph) + 0.2 * np.sin(16 * ph) + 0.25 * np.sin(20 * ph))
+    brush = m.hp(RNG.standard_normal(N), 1200) * (0.9 + 0.6 * np.sin(ph) ** 2)   # brushes and gearbox: broad hiss above 1 kHz
     ripple = np.sin(7 * ph) * (0.4 + 0.6 * strain)                                           # 7-tooth gear pump
     oil = m.bp(RNG.standard_normal(N), 420, 5) * (1.2 + 1.2 * strain)
     relief = m.bp(RNG.standard_normal(N), 2600, 4) * 1.4 * strain                            # relief valve hiss
