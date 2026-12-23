@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include <atomic>
 #include "Sound/SoundWaveProcedural.h"
+#include "EnginePhysicsSim.h"
 #include "EngineSynthWave.generated.h"
 
 /** Character of one engine, taken from its catalog entry. Each fitted engine sounds different. */
@@ -28,6 +29,10 @@ struct FEngineVoice
 	 *  0 neutral, 1 raspy and aggressive (Apex, Tidewell, Velocita), 2 smooth and refined (Kaizen),
 	 *  3 deep, throaty "honk" (Riptide), 4 quiet, gear-whine forward (SouthernCross, Nordkraft). */
 	int32 House = 0;
+	/** true: the previous pulse-and-filter voice instead of the physical engine model (cvar bc.Audio.ClassicEngine) */
+	bool bClassicSynth = false;
+	/** cheaper physics for boats other than the player's */
+	bool bLowDetail = false;
 };
 
 /**
@@ -77,6 +82,8 @@ private:
 		float Lp1 = 0.0f, Lp2 = 0.0f, Res1 = 0.0f, Res1v = 0.0f, Res2 = 0.0f, Res2v = 0.0f, Rumble = 0.0f;
 	};
 	FEngineState Eng[MaxEngines];
+	FEnginePhysSim Phys[MaxEngines];   // physical engine model, one per engine
+	bool bPhys = false;
 	FEngineVoice V;
 	float Rpm = 0.0f, Load = 0.0f, Thr = 0.0f, ThrPrev = 0.0f;
 	double WhinePhase = 0.0, SuperPhase = 0.0, TurbinePhase = 0.0, TickPhase = 0.0, CompPhase = 0.0, InjPhase = 0.0;

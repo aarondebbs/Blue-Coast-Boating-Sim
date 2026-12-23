@@ -325,6 +325,7 @@ private:
 	struct FEngineVoice MakeEngineVoice();
 	UPROPERTY(Transient) TObjectPtr<class UEngineSynthWave> EngineSynth;
 	int32 EngineSynthModel = INDEX_NONE;
+	bool bSynthLowDetail = false;   // engine voice built in the cheaper mode (not the player's boat)
 
 	float ReadPedal(float Raw) const;
 

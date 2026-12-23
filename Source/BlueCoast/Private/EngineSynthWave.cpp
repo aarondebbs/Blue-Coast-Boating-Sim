@@ -63,6 +63,25 @@ void UEngineSynthWave::RebuildVoice()
 			Eng[e].CylAmp[c] = 1.0f;
 		}
 	}
+	// physical engine model (cylinder gas dynamics + exhaust waveguides), one per fitted engine
+	bPhys = !V.bClassicSynth && !V.bElectric;
+	if (bPhys)
+	{
+		for (int32 e = 0; e < MaxEngines; ++e)
+		{
+			FEnginePhysSpec P;
+			P.Cylinders = FMath::Clamp(V.Cylinders, 1, MaxCyl);
+			P.Stroke = V.Stroke == 2 ? 2 : 4;
+			P.bVee = V.bVee;
+			P.Kind = V.Kind;
+			P.Hp = V.Hp;
+			P.bDirectInjection = V.Stroke == 2 && !V.bCarbTwoStroke;
+			P.bCrossPlane = V.bVee && V.Stroke == 4 && V.Cylinders == 8 && V.Kind != 0;
+			P.Seed = V.Seed * 7919u + (uint32)e * 104729u;
+			Phys[e].Setup(P, (float)SynthRate);
+			Phys[e].SubSteps = V.bLowDetail ? 1 : 2;
+		}
+	}
 	// exhaust length: outboard midsection ~0.6 m, sterndrive / inboard risers and pipes 1.5-2.4 m (bigger = longer);
 	// round trip of a pressure wave at ~500 m/s in hot exhaust gas
 	const float SizeK = FMath::Clamp(FMath::Sqrt(V.Hp / 150.0f), 0.3f, 2.5f);
@@ -160,6 +179,8 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 			const float Cov = (0.06f + 0.22f * IdleK + (V.bCarbTwoStroke ? 0.15f * IdleK : 0.0f)) * (Ch == 4 ? 0.35f : (Ch == 1 ? 0.5f : (Ch == 2 ? 1.3f : 1.0f)));
 			const float MissP = (Ch == 1 || Ch == 4 ? 0.0f : (Ch == 2 ? 0.34f : (Ch == 3 ? 0.30f : (V.bCarbTwoStroke ? 0.28f : 0.02f)))) * IdleK + (bOverrun ? (V.Stroke == 2 ? 0.45f : 0.25f) : 0.0f) + 0.6f * LimiterCut;
 			float Mix = 0.0f;
+			if (!bPhys)
+			{
 			for (int32 e = 0; e < NEng; ++e)
 			{
 				FEngineState& G = Eng[e];
@@ -238,6 +259,21 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 				Mix += EngS;
 			}
 			S += Mix * EngNorm;
+			}
+			else
+			{
+				// outboards: at idle the exhaust is heard through the idle relief (in air), at speed it goes out
+				// under water through the prop hub; inboards and sterndrives: wet exhaust at the transom
+				const float AirShare = V.Kind == 0 ? FMath::Clamp(0.8f - 0.6f * Load, 0.2f, 0.8f) : 0.65f;
+				float PhysMix = 0.0f;
+				for (int32 e = 0; e < NEng; ++e)
+				{
+					FEngineState& G = Eng[e];
+					G.Drift += (Frand() * 0.004f - G.Drift) * 0.0002f;
+					PhysMix += Phys[e].Step(Rpm * (1.0f + G.Detune + G.Drift), Thr, Load, AirShare, LimiterCut);
+				}
+				S += 2.0f * PhysMix * EngNorm;
+			}
 			// wet exhaust: gas bubbling out under water - a gurgle that comes and goes, strongest at low speed
 			BubbleEnv += ((Frand() > 0.9996f ? 1.0f : 0.0f) - BubbleEnv) * 0.0015f;
 			Bubble += (Frand() - Bubble) * 0.05f;
@@ -288,7 +324,7 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 					ChirpEnv *= 0.9965f;
 				}
 			}
-			if ((Ch == 1 || Ch == 2) && V.Hp >= 150.0f)
+			if (!bPhys && (Ch == 1 || Ch == 2) && V.Hp >= 150.0f)   // (the physical model makes its own roar)
 			{
 				// big two-stroke at full throttle: the through-hub exhaust roar - a broad, low, raspy growl that
 				// follows the firing pulses and grows with load
@@ -303,7 +339,7 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 				// the roar follows the firing pulses (rasp), with only a little broadband rush under it
 				S += (0.12f * RoarLp2 + 0.45f * RaspLp) * LoadK * Big * Mid * (Ch == 2 ? 0.7f : 1.0f);
 			}
-			if (Ch == 4)
+			if (!bPhys && Ch == 4)
 			{
 				// refined four-stroke: induction hum through the intake silencer, under the cowl
 				SuperPhase = FMath::Fmod(SuperPhase + Rev * NCyl * 0.5f * Dt, 1.0);
@@ -313,7 +349,7 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 			// intake hiss rises with throttle and rpm; a throttle stab gives an induction gulp
 			NoiseLp += (Frand() - NoiseLp) * 0.35f;
 			const float Stab = FMath::Clamp((Thr - ThrPrev) * 4000.0f, 0.0f, 1.0f);
-			S += (0.05f * Thr + 0.08f * Stab) * NoiseLp * (Rev / 100.0f);
+			S += (bPhys ? 0.4f : 1.0f) * (0.05f * Thr + 0.08f * Stab) * NoiseLp * (Rev / 100.0f);
 			// gear whine (lower unit / drive): tied to prop shaft speed
 			WhinePhase = FMath::Fmod(WhinePhase + Rev * 13.0f / 2.0f * Dt, 1.0);
 			{

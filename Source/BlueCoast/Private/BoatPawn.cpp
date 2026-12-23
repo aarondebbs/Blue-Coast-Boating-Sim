@@ -2609,6 +2609,14 @@ FEngineVoice ABoatPawn::MakeEngineVoice()
 		Vc.IdleRpm = FMath::Max(600.0f, Spec.MaxRPM * 0.13f);
 		Vc.MaxRpm = Spec.MaxRPM;
 	}
+	{
+		// physical engine model by default; bc.Audio.ClassicEngine 1 brings back the previous voice
+		static TAutoConsoleVariable<int32> CVarClassic(TEXT("bc.Audio.ClassicEngine"), 0,
+			TEXT("1 = previous pulse-and-filter engine voice instead of the physical engine model (takes effect on the next engine change)"));
+		Vc.bClassicSynth = CVarClassic.GetValueOnGameThread() != 0;
+		Vc.bLowDetail = !IsPlayerControlled();   // other boats: one physics step per sample
+		bSynthLowDetail = Vc.bLowDetail;
+	}
 	return Vc;
 }
 
@@ -2632,7 +2640,7 @@ void ABoatPawn::UpdateAudio()
 	}
 	if (EngineSynth && EngineAudio->Sound == EngineSynth)
 	{
-		if (EngineSynthModel != Tuning.EngineModel)
+		if (EngineSynthModel != Tuning.EngineModel || bSynthLowDetail != !IsPlayerControlled())
 		{
 			EngineSynth->SetVoice(MakeEngineVoice()); // engine swapped in the garage
 			LoadSounds();                              // and its own starting sounds
