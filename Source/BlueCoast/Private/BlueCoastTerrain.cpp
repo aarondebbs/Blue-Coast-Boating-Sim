@@ -942,6 +942,8 @@ void ABlueCoastTerrain::BuildPorts()
 	BuildTowns();
 }
 
+static TAutoConsoleVariable<float> CVarTownCoastBand(TEXT("bc.TownCoastBandM"), 500.0f,
+	TEXT("Town buildings, roads and trees are only built within this many metres of the sea (0 = everywhere). Next map load."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTownDensity(TEXT("bc.TownDensity"), 1.0f,
 	TEXT("Fraction of town buildings, trees and farmhouses built (0.1-1). Applies on the next map load."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarTownDrawKm(TEXT("bc.TownDrawDistanceKm"), 5.0f,
@@ -1017,6 +1019,24 @@ void ABlueCoastTerrain::BuildTowns()
 	Bastion->SetCollisionProfileName(TEXT("BlockAll"));
 	PierM->SetCollisionProfileName(TEXT("BlockAll"));
 
+	const float CoastBandCm = CVarTownCoastBand.GetValueOnGameThread() * 100.0f;
+	auto NearSea = [this](float X, float Y, float R) -> bool
+	{
+		// sea (ground below sea level) within R in any of 8 directions, at R/2 and R
+		for (int32 d = 0; d < 8; ++d)
+		{
+			const float A = d * PI / 4.0f;
+			for (float F : { 0.5f, 1.0f })
+			{
+				float Z = 1.0f;
+				if (GetHeightAt(X + FMath::Cos(A) * R * F, Y + FMath::Sin(A) * R * F, Z) && Z < 0.0f)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	};
 	TArray<FTransform> T[16];
 	auto Put = [&T](int32 Slot, const FVector& C, const FVector& S, float Yaw, float Pitch = 0.0f)
 	{
@@ -1033,6 +1053,12 @@ void ABlueCoastTerrain::BuildTowns()
 		const float X = F[0], Y = F[1], Sx = F[2], Sy = F[3], Sz = F[4], Yaw = F[5];
 		// real buildings, roads, churches, bastions and piers are always built; trees and field walls thin out with density
 		if ((Type == 2 || Type == 5) && Rng.FRand() > Density)
+		{
+			continue;
+		}
+		// Only the coast is built up: houses, roads, trees and field walls inland (out of sight from the water) are
+		// skipped - far fewer instances to draw, shadow and keep in memory. Churches, bastions and piers stay.
+		if (CoastBandCm > 0.0f && (Type <= 2 || Type == 4 || Type == 5) && !NearSea(X, Y, CoastBandCm))
 		{
 			continue;
 		}
