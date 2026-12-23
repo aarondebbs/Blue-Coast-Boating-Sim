@@ -69,6 +69,15 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Input|Wheel") FName WheelMenuButton = TEXT("GenericUSBController_Button8");
 
 private:
+	// loading screen: shown from the start until the land, ports and towns around the player are built
+	void ShowLoading();
+	void UpdateLoading(float Dt);
+	TSharedPtr<SWidget> LoadingWidget;
+	float LoadingTime = 0.0f;
+	float LoadingShown = 0.0f;
+	float LoadingFade = 1.0f;
+	bool bLoadingDone = false;
+	void ToggleFreeFly();
 	void OpenWidget(TSharedRef<SWidget> Widget, bool bPauseGame);
 	void SendSelectedLoadout();
 

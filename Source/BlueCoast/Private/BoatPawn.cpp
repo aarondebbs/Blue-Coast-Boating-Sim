@@ -2,6 +2,7 @@
 #include "BlueCoastTerrain.h"
 #include "BlueCoastLocations.h"
 #include "EngineSynthWave.h"
+#include "HAL/IConsoleManager.h"
 #include "BlueCoastWheelFF.h"
 #include "ProceduralMeshComponent.h"
 #include "EngineCatalog.h"
@@ -13,6 +14,8 @@
 #include "BlueCoastGameInstance.h"
 #include "BlueCoastGameState.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Engine/Texture.h"
 #include "Net/UnrealNetwork.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
@@ -996,11 +999,46 @@ void ABoatPawn::Tick(float DeltaSeconds)
 
 // ---------------------------------------------------------------- Controls
 
+float ABoatPawn::MoveLever(float Dir, float Rate, float Dt)
+{
+	// A binnacle control lever: it stays where it is left; it clicks into detents at neutral and at the in-gear
+	// idle points (+-0.25 here: gear engaged, engine at idle) and needs a moment's push to come out of one.
+	if (FMath::IsNearlyZero(Dir))
+	{
+		return Throttle;
+	}
+	if (DetentHold > 0.0f)
+	{
+		DetentHold -= Dt;
+		return Throttle;
+	}
+	const float Prev = Throttle;
+	float Next = Prev + Dir * Rate * Dt;
+	if (!bManualGears)
+	{
+		const float Detents[] = { -0.25f, 0.0f, 0.25f };
+		for (float D : Detents)
+		{
+			if ((Prev < D && Next >= D) || (Prev > D && Next <= D))
+			{
+				if (!FMath::IsNearlyEqual(Prev, D, 1e-4f))
+				{
+					Next = D;
+					DetentHold = 0.22f;
+					PlayOneShot(SndNeutral, 0.3f);   // the detent clicks
+				}
+				break;
+			}
+		}
+	}
+	return Next;
+}
+
 void ABoatPawn::UpdateControls(float Dt)
 {
-	if (bAnalogThrottleEvent)
+	if (bAnalogThrottleEvent && !bHandThrottle)
 	{
-		Throttle = AnalogThrottle;
+		Throttle = AnalogThrottle;          // pedal style: the trigger is the throttle position
 		bAnalogThrottleEvent = false;
 	}
 	else if (bWheelPedalEvent)
@@ -1008,17 +1046,20 @@ void ABoatPawn::UpdateControls(float Dt)
 		Throttle = WheelThrottleValue - WheelReverseValue;
 		bWheelPedalEvent = false;
 	}
+	bAnalogThrottleEvent = false;
 
-	if (!FMath::IsNearlyZero(KeyThrottleInput))
+	if (bHandThrottle && !FMath::IsNearlyZero(AnalogThrottle, 0.05f))
 	{
-		const float Prev = Throttle;
-		Throttle += KeyThrottleInput * KeyboardThrottleRate * Dt;
-		// Neutral detent: stop at zero when the lever crosses it, like a real throttle.
-		if ((Prev > 0.0f && Throttle < 0.0f) || (Prev < 0.0f && Throttle > 0.0f))
-		{
-			Throttle = 0.0f;
-			KeyThrottleInput = 0.0f;
-		}
+		// triggers push the lever: the harder you pull, the faster it moves; it stays when you let go
+		Throttle = MoveLever(FMath::Sign(AnalogThrottle), 0.9f * FMath::Square(FMath::Abs(AnalogThrottle)) + 0.1f, Dt);
+	}
+	else if (!FMath::IsNearlyZero(KeyThrottleInput))
+	{
+		Throttle = MoveLever(FMath::Sign(KeyThrottleInput), KeyboardThrottleRate * FMath::Abs(KeyThrottleInput), Dt);
+	}
+	else
+	{
+		DetentHold = 0.0f;   // let go: a new push starts fresh
 	}
 	// With gear buttons the lever only sets power (no reverse half).
 	Throttle = FMath::Clamp(Throttle, bManualGears ? 0.0f : -1.0f, 1.0f);
@@ -2532,6 +2573,11 @@ FEngineVoice ABoatPawn::MakeEngineVoice()
 		else if (E.Stroke == 2 && E.Cylinders == 4)  Vc.Character = 2;   // two-stroke V4
 		else if (E.Stroke == 2 && E.Cylinders == 3)  Vc.Character = 3;   // inline-3 two-stroke
 		else if (E.Stroke == 4 && E.Kind == EEngineKind::Outboard) Vc.Character = 4;
+		const FString Brand(E.Brand);
+		if (Brand == TEXT("Apex") || Brand == TEXT("Tidewell") || Brand == TEXT("Velocita")) Vc.House = 1;
+		else if (Brand == TEXT("Kaizen")) Vc.House = 2;
+		else if (Brand == TEXT("Riptide")) Vc.House = 3;
+		else if (Brand == TEXT("SouthernCross") || Brand == TEXT("Nordkraft")) Vc.House = 4;
 	}
 	else
 	{
@@ -3231,8 +3277,10 @@ void ABoatPawn::BuildProps()
 			UpdateEngines();
 		}
 	}
-	// Diagnostic line (top left, 15 s): what the outboard fitting found, so a missing import is easy to spot.
-	if (GEngine)
+	// Diagnostic line (top left): only with the console variable bc.Debug.Engines 1, and only for the local player.
+	static IConsoleVariable* CVarDebugEngines = IConsoleManager::Get().RegisterConsoleVariable(TEXT("bc.Debug.Engines"), 0,
+		TEXT("1 = show what the outboard fitting found for each boat"), ECVF_Default);
+	if (GEngine && CVarDebugEngines && CVarDebugEngines->GetInt() != 0 && IsLocallyControlled())
 	{
 		GEngine->AddOnScreenDebugMessage(int32(GetUniqueID() & 0x7fffffff), 15.0f, FColor::Cyan, FString::Printf(
 			TEXT("Engines: hull %s | drive %s | SOCKET_Engine %s | outboards fitted %d of %d"),
@@ -3464,9 +3512,10 @@ namespace
 		{
 			// outboard cowlings: automotive paint with clear coat, colour by brand
 			static const TMap<FString, FLinearColor> Brands = {
-				{TEXT("Tidewell"), FLinearColor(0.85f, 0.86f, 0.87f)}, {TEXT("Kaizen"), FLinearColor(0.25f, 0.26f, 0.28f)},
-				{TEXT("Velocita"), FLinearColor(0.42f, 0.01f, 0.01f)}, {TEXT("Nordkraft"), FLinearColor(0.04f, 0.1f, 0.22f)},
-				{TEXT("Apex"), FLinearColor(0.015f, 0.015f, 0.017f)}, {TEXT("SouthernCross"), FLinearColor(0.02f, 0.08f, 0.04f)}};
+				{TEXT("Tidewell"), FLinearColor(0.16f, 0.17f, 0.18f)}, {TEXT("Kaizen"), FLinearColor(0.82f, 0.83f, 0.84f)},
+				{TEXT("Velocita"), FLinearColor(0.42f, 0.01f, 0.01f)}, {TEXT("Nordkraft"), FLinearColor(0.55f, 0.57f, 0.59f)},
+				{TEXT("Apex"), FLinearColor(0.012f, 0.012f, 0.014f)}, {TEXT("SouthernCross"), FLinearColor(0.86f, 0.86f, 0.86f)},
+				{TEXT("Riptide"), FLinearColor(0.85f, 0.86f, 0.87f)}};
 			FLinearColor C(0.85f, 0.86f, 0.87f);
 			for (const TPair<FString, FLinearColor>& B : Brands)
 			{
@@ -3497,8 +3546,27 @@ bool ABoatPawn::ApplySurfaceMaterials(UStaticMeshComponent* Comp)
 	}
 	const TArray<FName> Slots = Comp->GetMaterialSlotNames();
 	bool bAny = false;
+	UMaterialInterface* DecalBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastDecal.M_BlueCoastDecal"));
 	for (int32 i = 0; i < Slots.Num(); ++i)
 	{
+		const FString SlotName = Slots[i].ToString();
+		if (DecalBase && (SlotName.Contains(TEXT("Graphic")) || SlotName.Contains(TEXT("TransomName")) || SlotName.Contains(TEXT("Decal"))))
+		{
+			// printed graphics: keep the imported image, but cut out by its alpha (opaque import shows black)
+			if (UMaterialInterface* Imported = Comp->GetMaterial(i))
+			{
+				TArray<UTexture*> Textures;
+				Imported->GetUsedTextures(Textures, EMaterialQualityLevel::High, true, ERHIFeatureLevel::SM5, true);
+				if (Textures.Num() > 0 && Textures[0])
+				{
+					UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(DecalBase, this);
+					MID->SetTextureParameterValue(TEXT("Tex"), Textures[0]);
+					Comp->SetMaterial(i, MID);
+					bAny = true;
+					continue;
+				}
+			}
+		}
 		FBoatSurface Surf;
 		if (!SurfaceForSlot(Slots[i].ToString(), Loadout, Surf))
 		{
@@ -3587,6 +3655,7 @@ void ABoatPawn::ApplyPlayerOptions(const FBlueCoastPlayerOptions& Options)
 	StickLookSens = FMath::Clamp(Options.StickLookSensitivity, 0.1f, 5.0f);
 	StickDeadzone = FMath::Clamp(Options.StickDeadzone, 0.0f, 0.5f);
 	bInvertMouseY = Options.bInvertMouseY;
+	bHandThrottle = Options.bHandThrottle;
 	bInvertStickY = Options.bInvertStickY;
 	bMouseLookHold = Options.bMouseLookHold;
 	LookAutoCenterDelay = Options.CameraAutoCenterDelay <= 0.05f ? 1e9f : Options.CameraAutoCenterDelay;

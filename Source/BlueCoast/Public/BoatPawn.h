@@ -225,6 +225,15 @@ protected:
 
 	/** Keyboard throttle lever speed (full range per second). */
 	UPROPERTY(EditAnywhere, Category = "Boat|Input") float KeyboardThrottleRate = 0.6f;
+	bool bHandThrottle = true;
+	float DetentHold = 0.0f;       // lever resting in a detent: a moment's push is needed to move it out
+	float LeverMoveIntent = 0.0f;  // which way the lever is being pushed this frame
+	float MoveLever(float Dir, float Rate, float Dt);
+public:
+	/** Control-box lever angle, -1 (full astern) .. 0 (neutral) .. 1 (full ahead). */
+	float GetLever() const { return Throttle; }
+	bool IsLeverInDetent() const { return DetentHold > 0.0f; }
+protected:
 	UPROPERTY(EditAnywhere, Category = "Boat|Input") float KeyboardSteerRate = 1.2f;
 	UPROPERTY(EditAnywhere, Category = "Boat|Input") float LookSensitivity = 1.5f;
 	UPROPERTY(EditAnywhere, Category = "Boat|Input") float LookAutoCenterDelay = 2.5f;

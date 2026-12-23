@@ -61,16 +61,33 @@ def propeller(name, diameter_in, pitch_in, blades, mat, rotation=1, cupped=False
 
 
 # --- engine brands (fictional) -------------------------------------------------------------
+# Each fictional brand wears the general look of a real-world maker (colours, graphic style, lettering
+# style, shape of emblem) - never their names, logos or artwork.
 BRANDS = {
-    "Tidewell":     dict(shape="classic",  color=(0.85, 0.86, 0.87), accent=(0.05, 0.2, 0.55), text=(0.05, 0.08, 0.15)),
-    "Kaizen":       dict(shape="rounded",  color=(0.25, 0.26, 0.28), accent=(0.75, 0.1, 0.1),  text=(0.9, 0.9, 0.9)),
-    "Velocita":     dict(shape="sculpted", color=(0.42, 0.01, 0.01), accent=(0.9, 0.75, 0.2),  text=(0.95, 0.95, 0.95)),
-    "Nordkraft":    dict(shape="classic",  color=(0.04, 0.1, 0.22),  accent=(0.8, 0.8, 0.8),   text=(0.9, 0.9, 0.9)),
-    "Apex":         dict(shape="racing",   color=(0.015, 0.015, 0.017), accent=(1.0, 0.35, 0.0), text=(1.0, 0.35, 0.0)),
-    "SouthernCross": dict(shape="rounded", color=(0.02, 0.08, 0.04), accent=(0.95, 0.8, 0.1),  text=(0.95, 0.8, 0.1)),
+    # deep-black cowl, silver-grey upright lettering, red/grey stripes (an American performance maker's look)
+    "Apex":          dict(shape="racing",   color=(0.012, 0.012, 0.014), accent=(0.75, 0.04, 0.03), text=(0.72, 0.74, 0.76),
+                          style="stripes", italic=False, emblem="arrow"),
+    # charcoal-grey cowl, white text, red pinstripe (a classic American outboard family's look)
+    "Tidewell":      dict(shape="classic",  color=(0.16, 0.17, 0.18), accent=(0.7, 0.05, 0.04), text=(0.92, 0.92, 0.92),
+                          style="pinstripe", italic=False, emblem="ring"),
+    # pearl white cowl, deep blue lower band, dark blue lettering (a Japanese maker's modern look)
+    "Kaizen":        dict(shape="rounded",  color=(0.82, 0.83, 0.84), accent=(0.02, 0.07, 0.3), text=(0.02, 0.07, 0.3),
+                          style="band", italic=False, emblem="triad"),
+    # white cowl, slate-blue wraparound graphic, bold upright lettering (a North American two-stroke maker's look)
+    "Riptide":       dict(shape="boxy",     color=(0.85, 0.86, 0.87), accent=(0.1, 0.2, 0.42), text=(0.08, 0.12, 0.25),
+                          style="wrap", italic=False, emblem="shield"),
+    # white cowl, red swoosh, black italic lettering (a Japanese motorcycle-and-outboard maker's look)
+    "SouthernCross": dict(shape="rounded",  color=(0.86, 0.86, 0.86), accent=(0.78, 0.04, 0.05), text=(0.03, 0.03, 0.03),
+                          style="swoosh", italic=True, emblem="star"),
+    # light grey cowl, teal-blue graphics (a Japanese small-outboard maker's look)
+    "Nordkraft":     dict(shape="classic",  color=(0.55, 0.57, 0.59), accent=(0.0, 0.32, 0.48), text=(0.03, 0.12, 0.2),
+                          style="pinstripe", italic=False, emblem="wave"),
+    # Italian racing red with gold
+    "Velocita":      dict(shape="sculpted", color=(0.42, 0.01, 0.01), accent=(0.9, 0.75, 0.2), text=(0.95, 0.95, 0.95),
+                          style="swoosh", italic=True, emblem="star"),
 }
 BRAND_LABELS = {"Tidewell": "TIDEWELL", "Kaizen": "KAIZEN", "Velocita": "VELOCITA", "Nordkraft": "NORDKRAFT",
-                "Apex": "APEX", "SouthernCross": "SOUTHERN CROSS"}
+                "Apex": "APEX", "SouthernCross": "SOUTHERN CROSS", "Riptide": "RIPTIDE"}
 
 
 def _font(size, italic=True):
@@ -89,7 +106,7 @@ def decal_texture(brand, hp, out_dir):
     """Cowl side graphic (PNG with alpha): large brand name, a two-tone swept stripe and a boxed horsepower badge."""
     from PIL import Image, ImageDraw
     os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, f"T_Decal3_{brand}_{hp}.png")
+    path = os.path.join(out_dir, f"T_Decal5_{brand}_{hp}.png")
     if os.path.exists(path):
         return path
     W, H = 2048, 512
@@ -98,17 +115,40 @@ def decal_texture(brand, hp, out_dir):
     cfg = BRANDS[brand]
     acc, txt = _rgba(cfg["accent"]), _rgba(cfg["text"])
     dark = _rgba(tuple(c * 0.35 for c in cfg["accent"]))
-    # two-tone swept stripe running aft (left) to forward (right), thinning out
-    d.polygon([(0, 300), (W, 210), (W, 262), (0, 372)], fill=acc)
-    d.polygon([(0, 390), (W, 284), (W, 300), (0, 412)], fill=dark)
-    d.polygon([(0, 426), (W * 0.7, 350), (W * 0.7, 358), (0, 436)], fill=acc)
+    st = cfg.get("style", "stripes")
+    if st == "stripes":      # two-tone swept stripes running aft, thinning forward
+        d.polygon([(0, 300), (W, 210), (W, 262), (0, 372)], fill=acc)
+        d.polygon([(0, 390), (W, 284), (W, 300), (0, 412)], fill=dark)
+        d.polygon([(0, 426), (W * 0.7, 350), (W * 0.7, 358), (0, 436)], fill=acc)
+    elif st == "pinstripe":  # one fine straight line under the name
+        d.rectangle((60, 300, W - 60, 314), fill=acc)
+    elif st == "band":       # solid lower band across the whole cowl side
+        d.rectangle((0, 330, W, H), fill=acc)
+        d.rectangle((0, 318, W, 324), fill=dark)
+    elif st == "wrap":       # wide graphic that wraps up from the back, forward edge cut at an angle
+        d.polygon([(0, 260), (W * 0.42, 260), (W * 0.30, H), (0, H)], fill=acc)
+        d.polygon([(W * 0.44, 260), (W * 0.47, 260), (W * 0.35, H), (W * 0.32, H)], fill=acc)
+    else:                    # "swoosh": one curved sweep rising forward
+        pts = [(x, 420 - 170 * (x / W) ** 1.6) for x in range(0, W + 1, 64)]
+        pts += [(x, 470 - 150 * (x / W) ** 1.6) for x in range(W, -1, -64)]
+        d.polygon(pts, fill=acc)
     label = BRAND_LABELS[brand]
     size = 200
-    f = _font(size)
+    it = cfg.get("italic", True)
+    f = _font(size, it)
     while d.textlength(label, font=f) > W - 760 and size > 40:   # leave room for the hp badge
         size -= 8
-        f = _font(size)
-    d.text((90, 40 + (200 - size) // 2), label, font=f, fill=txt)
+        f = _font(size, it)
+    if it:
+        # slant the lettering by shearing it (works whatever fonts the machine has)
+        from PIL import Image as _I
+        lay = _I.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(lay).text((90, 40 + (200 - size) // 2), label, font=f, fill=txt)
+        k = 0.22
+        lay = lay.transform((W, H), _I.AFFINE, (1, k, -k * 240, 0, 1, 0), resample=_I.BICUBIC)
+        img.alpha_composite(lay)
+    else:
+        d.text((90, 40 + (200 - size) // 2), label, font=f, fill=txt)
     # horsepower badge: rounded box, accent outline, number + "HP"
     bx, by, bw, bh = W - 560, 30, 470, 190
     d.rounded_rectangle((bx, by, bx + bw, by + bh), radius=40, fill=_rgba(cfg["color"]), outline=acc, width=14)
@@ -122,7 +162,7 @@ def decal_texture(brand, hp, out_dir):
 def badge_texture(brand, out_dir):
     """Top-of-cowl badge: brand initial in a ring (square PNG with alpha)."""
     from PIL import Image, ImageDraw
-    path = os.path.join(out_dir, f"T_Badge_{brand}.png")
+    path = os.path.join(out_dir, f"T_Badge2_{brand}.png")
     if os.path.exists(path):
         return path
     os.makedirs(out_dir, exist_ok=True)
@@ -130,12 +170,40 @@ def badge_texture(brand, out_dir):
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     cfg = BRANDS[brand]
-    d.ellipse((16, 16, S - 16, S - 16), fill=_rgba(cfg["accent"]))
-    d.ellipse((56, 56, S - 56, S - 56), fill=_rgba(cfg["color"]))
-    f = _font(300, italic=False)
-    ch = BRAND_LABELS[brand][0]
-    bb = d.textbbox((0, 0), ch, font=f)
-    d.text(((S - bb[2] - bb[0]) / 2, (S - bb[3] - bb[1]) / 2), ch, font=f, fill=_rgba(cfg["text"]))
+    acc, col, txt = _rgba(cfg["accent"]), _rgba(cfg["color"]), _rgba(cfg["text"])
+    em = cfg.get("emblem", "ring")
+    c = S / 2
+    if em == "arrow":      # forward-pointing chevron in a rounded square
+        d.rounded_rectangle((24, 24, S - 24, S - 24), radius=90, fill=acc)
+        d.polygon([(130, 140), (390, c), (130, S - 140), (190, c)], fill=txt)
+    elif em == "triad":    # three overlapping rings (a fictional emblem)
+        for k in range(3):
+            a = math.radians(90 + 120 * k)
+            x, y = c + 85 * math.cos(a), c - 85 * math.sin(a)
+            d.ellipse((x - 120, y - 120, x + 120, y + 120), outline=acc, width=26)
+    elif em == "shield":
+        d.polygon([(60, 50), (S - 60, 50), (S - 60, 260), (c, S - 40), (60, 260)], fill=acc)
+        d.polygon([(110, 100), (S - 110, 100), (S - 110, 250), (c, S - 110), (110, 250)], fill=col)
+    elif em == "star":     # five-point star (Southern Cross / racing star)
+        pts = []
+        for k in range(10):
+            r = 230 if k % 2 == 0 else 95
+            a = math.radians(90 + 36 * k)
+            pts.append((c + r * math.cos(a), c - r * math.sin(a)))
+        d.polygon(pts, fill=acc)
+    elif em == "wave":
+        d.ellipse((16, 16, S - 16, S - 16), fill=acc)
+        for k in range(3):
+            y = 200 + k * 70
+            d.arc((70, y - 60, c, y + 60), 200, 340, fill=col, width=24)
+            d.arc((c, y - 60, S - 70, y + 60), 200, 340, fill=col, width=24)
+    else:                  # ring with the initial
+        d.ellipse((16, 16, S - 16, S - 16), fill=acc)
+        d.ellipse((56, 56, S - 56, S - 56), fill=col)
+        f = _font(300, italic=False)
+        ch = BRAND_LABELS[brand][0]
+        bb = d.textbbox((0, 0), ch, font=f)
+        d.text(((S - bb[2] - bb[0]) / 2, (S - bb[3] - bb[1]) / 2), ch, font=f, fill=txt)
     img.save(path)
     return path
 

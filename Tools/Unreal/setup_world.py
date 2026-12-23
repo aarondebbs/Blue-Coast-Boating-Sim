@@ -180,6 +180,93 @@ def make_boat_material(name, glass):
 make_boat_material("M_BlueCoastPBR", False)
 make_boat_material("M_BlueCoastGlass", True)
 
+# Town buildings (ABlueCoastTerrain): Maltese limestone facades drawn in world space, so every scaled box gets
+# windows a storey apart, stone courses, tone variation per block and green shutters - no texture files needed.
+FACADE_HLSL = r"""
+float3 n = normalize(Nrm);
+float3 p = WPos;
+float side = abs(n.z) < 0.5 ? 1.0 : 0.0;
+float h = abs(n.x) > abs(n.y) ? p.y : p.x;
+float fx = frac(h / 380.0);
+float fz = frac(p.z / 330.0);
+float cell = frac(sin(dot(floor(float2(h / 380.0, p.z / 330.0)), float2(12.9898, 78.233))) * 43758.5453);
+float blk = frac(sin(dot(floor(p.xy / 900.0), float2(39.346, 11.135))) * 24634.6345);
+float win = side * step(0.30, fx) * step(fx, 0.62) * step(0.32, fz) * step(fz, 0.82) * step(0.12, cell);
+float shut = side * step(0.62, fx) * step(fx, 0.71) * step(0.32, fz) * step(fz, 0.82) * step(0.45, cell);
+float sill = side * step(0.27, fx) * step(fx, 0.65) * step(0.28, fz) * step(fz, 0.32);
+float course = frac(p.z / 42.0) < 0.05 ? 0.86 : 1.0;
+float3 stone = Tint * course * (0.88 + 0.24 * blk);
+float3 c = lerp(stone, float3(0.035, 0.05, 0.065), win);
+c = lerp(c, float3(0.06, 0.24, 0.13), shut);
+c = lerp(c, stone * 1.08, sill);
+return c;
+"""
+
+def make_facade_material():
+    path = "/Game/World/M_Facade"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        log.append("kept existing M_Facade")
+        return
+    try:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Facade", "/Game/World", unreal.Material, unreal.MaterialFactoryNew())
+        tint = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, -200)
+        tint.set_editor_property("parameter_name", "Color")
+        tint.set_editor_property("default_value", unreal.LinearColor(0.75, 0.62, 0.42, 1.0))
+        wpos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -900, 0)
+        nrm = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -900, 150)
+        cu = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -500, 0)
+        cu.set_editor_property("code", FACADE_HLSL)
+        cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+        ins = []
+        for nm in ("Tint", "WPos", "Nrm"):
+            ci = unreal.CustomInput()
+            ci.set_editor_property("input_name", nm)
+            ins.append(ci)
+        cu.set_editor_property("inputs", ins)
+        mel.connect_material_expressions(tint, "", cu, "Tint")
+        mel.connect_material_expressions(wpos, "", cu, "WPos")
+        mel.connect_material_expressions(nrm, "", cu, "Nrm")
+        mel.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -500, 250)
+        r.set_editor_property("r", 0.82)
+        mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+        log.append("created M_Facade (limestone, windows, shutters)")
+    except Exception as e:
+        log.append(f"could not create M_Facade: {e}")
+
+make_facade_material()
+
+# Boat graphics (builder names on the topsides, transom names, outboard decals): the image's alpha cuts out the
+# letters. Interchange imports these as opaque materials (transparent parts turn black), so the game swaps them for
+# this masked material, with the same texture.
+def make_decal_material():
+    path = "/Game/Boats/M_BlueCoastDecal"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        log.append("kept existing M_BlueCoastDecal")
+        return
+    try:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_BlueCoastDecal", "/Game/Boats", unreal.Material, unreal.MaterialFactoryNew())
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("two_sided", True)
+        tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -600, 0)
+        tex.set_editor_property("parameter_name", "Tex")
+        mel.connect_material_property(tex, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+        mel.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+        r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -600, 300)
+        r.set_editor_property("r", 0.2)
+        mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+        log.append("created M_BlueCoastDecal (masked boat graphics)")
+    except Exception as e:
+        log.append(f"could not create M_BlueCoastDecal: {e}")
+
+make_decal_material()
+
 # Runtime terrain (ABlueCoastTerrain builds the land from Data/World/tiles): ground colour comes from the vertex
 # colours (sand / grass / forest / rock / snow by height and slope); a subtle world-space noise breaks up flat areas.
 def make_terrain_material():

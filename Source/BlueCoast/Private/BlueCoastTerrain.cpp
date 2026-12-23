@@ -456,8 +456,10 @@ UStaticMesh* ABlueCoastTerrain::BuildChunkMesh(const FChunk& Ch, int32 Lod) cons
 		{
 			const FVertexInstanceID V00 = Ids[b * (Q + 1) + a], V10 = Ids[b * (Q + 1) + a + 1];
 			const FVertexInstanceID V01 = Ids[(b + 1) * (Q + 1) + a], V11 = Ids[(b + 1) * (Q + 1) + a + 1];
-			Tri(V00, V10, V11);
-			Tri(V00, V11, V01);
+			// Unreal's front face is clockwise seen from the front (normal = (C-A)x(B-A)): this order faces up.
+			// The other order faced down, so the two-sided material lit the land from below - it rendered black.
+			Tri(V00, V11, V10);
+			Tri(V00, V01, V11);
 		}
 	}
 	// skirts hanging under the four edges hide the cracks between neighbouring chunks at different detail
@@ -470,8 +472,8 @@ UStaticMesh* ABlueCoastTerrain::BuildChunkMesh(const FChunk& Ch, int32 Lod) cons
 			const int32 a = a0 + da * k, b = b0 + db * k;
 			const FVertexInstanceID Top = Ids[b * (Q + 1) + a];
 			const FVertexInstanceID Bot = AddVertex(a, b, -SkirtCm);
-			Tri(PrevTop, PrevBot, Bot);
-			Tri(PrevTop, Bot, Top);
+			Tri(PrevTop, Bot, PrevBot);
+			Tri(PrevTop, Top, Bot);
 			PrevTop = Top;
 			PrevBot = Bot;
 		}
@@ -659,6 +661,19 @@ void ABlueCoastTerrain::SetLocations(const TArray<FBlueCoastLocation>& InLocatio
 	PendingLocations = InLocations;
 	bHaveLocations = true;
 	bPortsBuilt = false;
+}
+
+UMaterialInterface* ABlueCoastTerrain::FacadeMaterial(const FLinearColor& Color)
+{
+	// Limestone facades with windows and shutters (made by setup_world.py); plain colour if it isn't there yet
+	if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/M_Facade.M_Facade")))
+	{
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, this);
+		MID->SetVectorParameterValue(TEXT("Color"), Color);
+		PortMaterials.Add(MID);
+		return MID;
+	}
+	return SurfaceMaterial(Color);
 }
 
 UMaterialInterface* ABlueCoastTerrain::SurfaceMaterial(const FLinearColor& Color)
@@ -897,8 +912,8 @@ void ABlueCoastTerrain::BuildTowns()
 	const float Far = FMath::Clamp(CVarTownDrawKm.GetValueOnGameThread(), 1.0f, 50.0f) * 100000.0f;
 	// Maltese limestone in a few tones, green-painted wooden balconies are left to the textures later
 	UMaterialInterface* Stone[4] = {
-		SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(222, 199, 150))), SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(210, 184, 134))),
-		SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(232, 214, 176))), SurfaceMaterial(FLinearColor::FromSRGBColor(FColor(196, 170, 124))) };
+		FacadeMaterial(FLinearColor::FromSRGBColor(FColor(222, 199, 150))), FacadeMaterial(FLinearColor::FromSRGBColor(FColor(210, 184, 134))),
+		FacadeMaterial(FLinearColor::FromSRGBColor(FColor(232, 214, 176))), FacadeMaterial(FLinearColor::FromSRGBColor(FColor(196, 170, 124))) };
 	UHierarchicalInstancedStaticMeshComponent* Blocks[4];
 	for (int32 k = 0; k < 4; ++k)
 	{

@@ -360,7 +360,25 @@ void ABlueCoastHUD::DrawTach(const ABoatPawn* Boat, float CX, float CY, float R)
 	// gear letter + power bar
 	const int32 G = Boat->GetGear();
 	DrawTextC(G > 0 ? TEXT("F") : G < 0 ? TEXT("R") : TEXT("N"), CX + R * 0.75f, CY + R * 0.62f, G == 0 ? Amber : TextW, 1.4f, true);
-	DrawTextC(FString::Printf(TEXT("%.0f%%"), Boat->GetPower() * 100.0f), CX - R * 0.75f, CY + R * 0.7f, TextDim, 1.0f, false);
+	// control-box lever (not a percentage): a quarter-circle quadrant with R / N / F detents and the handle
+	{
+		const float QX = CX - R * 0.8f, QY = CY + R * 0.78f, QR = R * 0.34f;
+		DrawArc(QX, QY, QR, 200.0f, 340.0f, 2.0f, FLinearColor(1, 1, 1, 0.25f), 24);
+		auto Mark = [&](float Lever, const TCHAR* Label, const FLinearColor& C)
+		{
+			const float A = FMath::DegreesToRadians(270.0f + Lever * 70.0f);
+			DrawLine(FVector2D(QX + FMath::Cos(A) * QR * 0.85f, QY + FMath::Sin(A) * QR * 0.85f),
+				FVector2D(QX + FMath::Cos(A) * QR * 1.1f, QY + FMath::Sin(A) * QR * 1.1f), 2.0f, C);
+			DrawTextC(Label, QX + FMath::Cos(A) * QR * 1.38f, QY + FMath::Sin(A) * QR * 1.38f - 7.0f, C, 0.8f, false);
+		};
+		Mark(-1.0f, TEXT("R"), TextDim);
+		Mark(0.0f, TEXT("N"), Amber);
+		Mark(1.0f, TEXT("F"), TextDim);
+		const float Lv = FMath::Clamp(Boat->GetLever(), -1.0f, 1.0f);
+		const float A = FMath::DegreesToRadians(270.0f + Lv * 70.0f);
+		DrawLine(FVector2D(QX, QY), FVector2D(QX + FMath::Cos(A) * QR, QY + FMath::Sin(A) * QR), 4.0f, TextW);
+		DrawArc(QX + FMath::Cos(A) * QR, QY + FMath::Sin(A) * QR, 5.0f, 0.0f, 360.0f, 4.0f, Boat->IsLeverInDetent() ? Amber : TextW, 12);
+	}
 
 	// trim gauge: vertical bar left of the dial
 	const float TX = CX - R - 34.0f, TY = CY - R * 0.6f, TH = R * 1.2f;

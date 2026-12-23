@@ -1,4 +1,7 @@
 #include "UI/SBlueCoastMenus.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/SlateRenderer.h"
 
 #include "BlueCoastGameInstance.h"
 #include "BlueCoastWheelFF.h"
@@ -904,6 +907,7 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 	Ctrl->AddSlot().AutoHeight()[Section(LOCTEXT("CtrlS", "DRIVING"))];
 	Ctrl->AddSlot().AutoHeight()[FRow(LOCTEXT("SteerSens", "Steering sensitivity"), &FBlueCoastPlayerOptions::SteeringSensitivity, 0.3f, 2.0f, 0.05f, FText::GetEmpty())];
 	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("ManualGears", "Separate shift buttons (off = single-lever control box)"), &FBlueCoastPlayerOptions::bManualGears)];
+	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("HandThrottle", "Hand throttle: the lever stays where you leave it (off = triggers act like pedals)"), &FBlueCoastPlayerOptions::bHandThrottle)];
 	Ctrl->AddSlot().AutoHeight()[BRow(LOCTEXT("Rumble", "Controller vibration"), &FBlueCoastPlayerOptions::bRumble)];
 	Ctrl->AddSlot().AutoHeight()[FRow(LOCTEXT("RumbleStr", "Vibration strength"), &FBlueCoastPlayerOptions::RumbleStrength, 0.0f, 200.0f, 10.0f, LOCTEXT("pctV", "%"), 100.0f)];
 	Ctrl->AddSlot().AutoHeight()[Section(LOCTEXT("CamS", "CAMERA - MOUSE"))];
@@ -2256,8 +2260,11 @@ int32 SBlueCoastMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const F
 	const int32 L1 = LayerId + 1, L2 = LayerId + 2, L3 = LayerId + 3;
 	auto Inside = [&](const FVector2D& P) { return P.X >= O.X && P.Y >= O.Y && P.X <= O.X + Side && P.Y <= O.Y + Side; };
 
-	// places
+	// places: markers first, then labels placed without overlapping each other, the markers or the chart edge
 	const int32 HoverIdx = NearestPlace(Hover, Zoom * 0.04f);
+	TArray<FBox2D> Taken;
+	Taken.Add(FBox2D(O, O + FVector2D(Side, 36.0)));                 // header bar
+	TArray<int32> Order;
 	for (int32 i = 0; i < Places.Num(); ++i)
 	{
 		const FPlace& P = Places[i];
@@ -2269,10 +2276,45 @@ int32 SBlueCoastMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const F
 		const float R = i == HoverIdx ? 9.0f : 6.0f;
 		Box(S - FVector2D(R + 2.0f), FVector2D(2 * R + 4.0f), FLinearColor(0, 0, 0, 0.85f), L1);
 		Box(S - FVector2D(R), FVector2D(2 * R), BlueCoastMap::TypeColor(P.Type), L2);
-		const bool bLabel = i == HoverIdx || ((P.Type == TEXT("port") || P.Type == TEXT("marina")) && Zoom < 0.6f) || Zoom < 0.15f;
-		if (bLabel)
+		Taken.Add(FBox2D(S - FVector2D(R + 2.0f), S + FVector2D(R + 2.0f)));
+		Order.Add(i);
+	}
+	// most important first: the one under the cursor, ports and marinas, then the rest
+	auto Rank = [&](int32 i) { return i == HoverIdx ? 0 : ((Places[i].Type == TEXT("port") || Places[i].Type == TEXT("marina")) ? 1 : 2); };
+	Order.StableSort([&](int32 A, int32 B) { return Rank(A) < Rank(B); });
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	const float Scale = G.Scale > 0.0f ? G.Scale : 1.0f;
+	for (int32 i : Order)
+	{
+		const FPlace& P = Places[i];
+		const bool bWant = i == HoverIdx || ((P.Type == TEXT("port") || P.Type == TEXT("marina")) && Zoom < 0.6f) || Zoom < 0.2f;
+		if (!bWant)
 		{
-			Text(P.Name, S + FVector2D(12.0, -10.0), i == HoverIdx ? 14 : 11, FLinearColor::White, L3);
+			continue;
+		}
+		const int32 Size = i == HoverIdx ? 13 : 10;
+		const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", Size);
+		const FVector2D TS = Measure->Measure(P.Name, Font, Scale) / Scale;
+		const FVector2D S = ChartToLocal(P.Chart, O, Side);
+		const FVector2D Cand[] = { S + FVector2D(11.0, -TS.Y * 0.5), S + FVector2D(-11.0 - TS.X, -TS.Y * 0.5),
+			S + FVector2D(-TS.X * 0.5, -10.0 - TS.Y), S + FVector2D(-TS.X * 0.5, 10.0) };
+		for (const FVector2D& C : Cand)
+		{
+			const FBox2D B(C - FVector2D(2.0), C + TS + FVector2D(2.0));
+			const bool bIn = B.Min.X >= O.X && B.Min.Y >= O.Y && B.Max.X <= O.X + Side && B.Max.Y <= O.Y + Side;
+			bool bFree = bIn;
+			for (int32 t = 0; bFree && t < Taken.Num(); ++t)
+			{
+				bFree = !B.Intersect(Taken[t]) || (t > 0 && Taken[t].GetCenter().Equals(S, 0.5));   // its own marker is fine
+			}
+			if (bFree || i == HoverIdx)
+			{
+				Box(B.Min, B.GetSize(), FLinearColor(0.0f, 0.02f, 0.05f, 0.55f), L2);   // backing so it reads on land and sea
+				FSlateDrawElement::MakeText(Out, L3, G.ToPaintGeometry(TS + FVector2D(4.0), FSlateLayoutTransform(C)), P.Name,
+					Font, ESlateDrawEffect::None, FLinearColor::White);
+				Taken.Add(B);
+				break;
+			}
 		}
 	}
 

@@ -133,8 +133,32 @@ def clean_for_game(objs, sharp_deg=40.0, layer_mm=1.5):
     import bmesh
     from mathutils.kdtree import KDTree
     meshes = [o for o in objs if o.type == "MESH" and len(o.data.polygons)]
-    lim = math.radians(sharp_deg)
+    # bake each part's transform into its vertices first: many parts are unit cubes scaled to a few millimetres,
+    # and a lift along local normals would be divided by that scale (spiky, exploded gauges)
+    # world matrices first, for all of them: flattening a parent would otherwise drag its children (gauge
+    # lettering parented to the dial ended up offset and mangled)
+    worlds = {o.name: o.matrix_world.copy() for o in meshes}
     for o in meshes:
+        if o.parent is not None:
+            o.parent = None
+        o.matrix_world = worlds[o.name]
+    for o in meshes:
+        if o.data.users > 1:
+            o.data = o.data.copy()
+        mw = worlds[o.name]
+        o.data.transform(mw)
+        if mw.determinant() < 0:
+            o.data.flip_normals()
+        o.matrix_world = mathutils.Matrix.Identity(4)
+    lim = math.radians(sharp_deg)
+    LETTERING = ("_Num", "_Title", "_Logo", "Text", "Label", "Badge")
+    for o in meshes:
+        if any(k in o.name for k in LETTERING):
+            # lettering from fonts: its faces are n-gons with the holes of 0, 4, 8, A... bridged in; re-triangulating or
+            # merging them fills the holes (blobby numbers). Leave the geometry exactly as Blender made it, shade flat.
+            for f in o.data.polygons:
+                f.use_smooth = False
+            continue
         bm = bmesh.new()
         bm.from_mesh(o.data)
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=5e-5)
@@ -146,9 +170,6 @@ def clean_for_game(objs, sharp_deg=40.0, layer_mm=1.5):
         if ng:
             bmesh.ops.triangulate(bm, faces=ng, quad_method="BEAUTY", ngon_method="BEAUTY")
         bm.normal_update()
-        if any(k in o.name for k in ("_Num", "_Title", "Text", "Label", "Badge")):
-            for f in bm.faces:
-                f.smooth = False          # printed lettering is flat: no smoothing across glyph walls
         for e in bm.edges:
             lf = e.link_faces
             if len(lf) == 2 and e.smooth and lf[0].normal.length > 0.5 and lf[1].normal.length > 0.5 and lf[0].normal.angle(lf[1].normal) > lim:
@@ -162,6 +183,9 @@ def clean_for_game(objs, sharp_deg=40.0, layer_mm=1.5):
     centres, owner = [], []
     area = {}
     for i, o in enumerate(meshes):
+        if any(k in o.name for k in LETTERING):          # printing: already spaced off its face in parts.py
+            area[i] = 1e9
+            continue
         if "Glass" in o.name or "Windscreen" in o.name:   # see-through: never lifted, never a base
             area[i] = 1e9
             continue
@@ -170,19 +194,27 @@ def clean_for_game(objs, sharp_deg=40.0, layer_mm=1.5):
         a = 0.0
         for f in o.data.polygons:
             a += f.area
-            centres.append((mw @ f.center, (n3 @ f.normal).normalized(), i))
+            centres.append((mw @ f.center, (n3 @ f.normal).normalized(), i, 0.5 * math.sqrt(max(f.area, 1e-12))))
         area[i] = a
     kd = KDTree(len(centres))
-    for k, (c, _, _) in enumerate(centres):
+    for k, (c, _, _, _) in enumerate(centres):
         kd.insert(c, k)
     kd.balance()
     pairs = {}
-    for k, (c, n, i) in enumerate(centres):
-        for co, j, _ in kd.find_range(c, 0.02):
-            cj, nj, oj = centres[j]
-            if oj != i and j > k and n.dot(nj) > 0.98 and abs((cj - c).dot(n)) < 0.0005:
+    cn, cc = {}, {}                      # per part: sum and count of its touching faces' normals
+    for k, (c, n, i, rk) in enumerate(centres):
+        for co, j, _ in kd.find_range(c, 0.05):
+            cj, nj, oj, rj = centres[j]
+            dv = cj - c
+            gap = abs(dv.dot(n))
+            along = (dv - n * dv.dot(n)).length
+            # same plane, same facing, and really on top of each other (not two ticks side by side)
+            if oj != i and j > k and n.dot(nj) > 0.98 and gap < 0.0005 and along < 0.8 * max(rk, rj):
                 key = (min(i, oj), max(i, oj))
                 pairs[key] = pairs.get(key, 0) + 1
+                cn.setdefault(i, mathutils.Vector()); cn[i] += n
+                cn.setdefault(oj, mathutils.Vector()); cn[oj] += nj
+                cc[i] = cc.get(i, 0) + 1; cc[oj] = cc.get(oj, 0) + 1
     over = {}                            # overlay part -> parts it sits on
     for (a_, b_), cnt in pairs.items():
         if cnt >= 2:
@@ -197,9 +229,17 @@ def clean_for_game(objs, sharp_deg=40.0, layer_mm=1.5):
         if lv <= 0:
             continue
         o = meshes[i]
-        d = min(lv, 4) * layer_mm / 1000.0 / max(o.matrix_world.to_scale()[0], 1e-6)
-        for v in o.data.vertices:
-            v.co += v.normal * d
+        d = min(lv, 4) * layer_mm / 1000.0          # vertices are in world metres now
+        avg = cn.get(i, mathutils.Vector()) / max(cc.get(i, 1), 1)
+        if avg.length > 0.97:
+            # the touching faces all face one way (lettering, badges, ticks, flat trim): move the part as a whole,
+            # so thin lettering keeps its shape
+            off = avg.normalized() * d
+            for v in o.data.vertices:
+                v.co += off
+        else:
+            for v in o.data.vertices:            # curved trim (rub-rail insert): lift along its own normals
+                v.co += v.normal * d
         o.data.update()
         lifted += 1
     return lifted

@@ -24,6 +24,10 @@ struct FEngineVoice
 	 *  2 two-stroke V4 (deep rich growl, lumpy carb idle), 3 inline-3 two-stroke ("ring-ding" buzz),
 	 *  4 four-stroke outboard (smooth, muffled, intake and gear whine). */
 	int32 Character = 0;
+	/** Maker's "house sound" on top of the family (fictional brands, voiced after real-world makers' traits):
+	 *  0 neutral, 1 raspy and aggressive (Apex, Tidewell, Velocita), 2 smooth and refined (Kaizen),
+	 *  3 deep, throaty "honk" (Riptide), 4 quiet, gear-whine forward (SouthernCross, Nordkraft). */
+	int32 House = 0;
 };
 
 /**
@@ -73,6 +77,8 @@ private:
 	float Rpm = 0.0f, Load = 0.0f, Thr = 0.0f, ThrPrev = 0.0f;
 	double WhinePhase = 0.0, SuperPhase = 0.0, TurbinePhase = 0.0, TickPhase = 0.0, CompPhase = 0.0, InjPhase = 0.0;
 	float InjEnv = 0.0f, RingLp = 0.0f;
+	double ChirpPhase = 0.0, ChirpTone = 0.0;
+	float ChirpEnv = 0.0f, RoarLp = 0.0f, RoarLp2 = 0.0f, RaspLp = 0.0f;
 	float Lp3 = 0.0f, Hp1 = 0.0f, HpPrev = 0.0f, NoiseLp = 0.0f, Bubble = 0.0f, BubbleEnv = 0.0f, TickEnv = 0.0f;
 	float LimiterCut = 0.0f;
 	int32 PipeDelay = 120;

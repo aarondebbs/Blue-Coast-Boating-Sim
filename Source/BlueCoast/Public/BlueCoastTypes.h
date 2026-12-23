@@ -85,6 +85,9 @@ struct FBlueCoastPlayerOptions
 	/** false: single-lever control box (push forward from neutral = clunk into gear, further = throttle).
 	 *  true: separate gear buttons (F/N/B, A/X/B) and the throttle only sets power. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bManualGears = false;
+	/** Hand throttle: keys and triggers move the lever and it stays where you leave it (detents at neutral and
+	 *  in-gear idle). Off: triggers work like pedals (release = back to idle). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHandThrottle = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRumble = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RumbleStrength = 1.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bShowCaptain = true;

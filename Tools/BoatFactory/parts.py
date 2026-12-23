@@ -121,6 +121,18 @@ _SPOKE_COLOURS = {"stainless": None, "black": (0.03, 0.03, 0.035), "gold": (0.75
                   "carbon": (0.03, 0.03, 0.035)}
 
 
+# Instrument sets, each in the general look of a real-world family of marine gauges (no names or logos):
+# dial colour and bezel finish go together as a set.
+GAUGE_FAMILIES = [
+    dict(dial=(0.005, 0.005, 0.006), bezel="stainless"),   # black face, polished ring, (engine-maker digital-era sets)
+    dict(dial=(0.01, 0.012, 0.02), bezel="black"),       # black face, black bezel (Japanese engine-maker sets)
+    dict(dial=(0.85, 0.85, 0.82), bezel="stainless"),    # classic white face, chrome bezel
+    dict(dial=(0.02, 0.05, 0.14), bezel="stainless"),    # navy face, chrome bezel (yacht sets)
+    dict(dial=(0.12, 0.12, 0.13), bezel="black"),       # carbon-grey race set
+    dict(dial=(0.3, 0.02, 0.02), bezel="gold"),         # Italian red face, gold bezel
+]
+
+
 def helm_theme(boat_id):
     """A stable, different wheel and dash for every boat, picked from its id (same boat -> same look every export)."""
     import hashlib
@@ -138,8 +150,7 @@ def helm_theme(boat_id):
         "dish": ((h >> 20) % 4) * 0.012,          # how far the hub sits behind the rim
         "flat": (h >> 24) % 5 == 0,               # flat-bottomed (D-shaped) race rim
         "grips": (h >> 28) % 3 == 0,              # finger grips moulded round the rim
-        "dial": pick([(0.005, 0.005, 0.006), (0.85, 0.85, 0.82), (0.02, 0.05, 0.14), (0.12, 0.12, 0.13), (0.3, 0.02, 0.02)], 8),
-        "bezel": pick(["stainless", "black", "gold", "stainless"], 9),
+        **pick(GAUGE_FAMILIES, 8),
         "face": pick([(0.02, 0.02, 0.025), (0.06, 0.06, 0.065), (0.12, 0.08, 0.05), (0.02, 0.03, 0.07), (0.85, 0.85, 0.84)], 10),
         "accent": pick([(0.8, 0.05, 0.03), (0.05, 0.3, 0.8), (0.85, 0.6, 0.1), (0.1, 0.6, 0.3), (0.75, 0.75, 0.78)], 11),
     }

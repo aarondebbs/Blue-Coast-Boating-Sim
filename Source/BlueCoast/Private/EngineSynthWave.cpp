@@ -81,11 +81,19 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 	const float SizeK = FMath::Clamp(FMath::Sqrt(V.Hp / 150.0f), 0.3f, 2.5f);
 	// family voicing: resonance pitch, ring, brightness, roughness, exhaust level, bass
 	const int32 Ch = V.Character;
-	const float ResMul = Ch == 1 ? 1.35f : (Ch == 2 ? 0.75f : (Ch == 3 ? 1.6f : (Ch == 4 ? 0.9f : 1.0f)));
-	const float BrightAdd = Ch == 1 ? 0.06f : (Ch == 2 ? 0.01f : (Ch == 3 ? 0.10f : (Ch == 4 ? -0.04f : 0.0f)));
-	const float ExhLevel = Ch == 4 ? 0.7f : (Ch == 2 ? 1.15f : 1.0f);
-	const float BassMul = Ch == 2 ? 1.8f : (Ch == 3 ? 0.5f : (Ch == 1 ? 0.8f : 1.0f));
-	const float Res2Mul = Ch == 3 ? 2.4f : (Ch == 1 ? 1.6f : 1.0f);
+	const int32 Hs = V.House;
+	// house sound:            neutral raspy  smooth throaty quiet
+	static const float HRes[]    = { 1.0f, 1.08f, 1.0f,  0.82f, 1.05f };
+	static const float HBright[] = { 0.0f, 0.03f, -0.02f, -0.01f, -0.03f };
+	static const float HExh[]    = { 1.0f, 1.08f, 0.92f, 1.12f, 0.8f };
+	static const float HBass[]   = { 1.0f, 1.0f,  0.95f, 1.35f, 0.85f };
+	static const float HRes2[]   = { 1.0f, 1.25f, 0.8f,  1.1f, 0.9f };
+	const int32 Hi = FMath::Clamp(Hs, 0, 4);
+	const float ResMul = (Ch == 1 ? 1.35f : (Ch == 2 ? 0.75f : (Ch == 3 ? 1.6f : (Ch == 4 ? 0.9f : 1.0f)))) * HRes[Hi];
+	const float BrightAdd = (Ch == 1 ? 0.06f : (Ch == 2 ? 0.01f : (Ch == 3 ? 0.10f : (Ch == 4 ? -0.04f : 0.0f)))) + HBright[Hi];
+	const float ExhLevel = (Ch == 4 ? 0.7f : (Ch == 2 ? 1.15f : 1.0f)) * HExh[Hi];
+	const float BassMul = (Ch == 2 ? 1.8f : (Ch == 3 ? 0.5f : (Ch == 1 ? 0.8f : 1.0f))) * HBass[Hi];
+	const float Res2Mul = (Ch == 3 ? 2.4f : (Ch == 1 ? 1.6f : 1.0f)) * HRes2[Hi];
 	const float ResF1 = (V.Kind == 0 ? 420.0f : (V.Kind == 3 ? 300.0f : 180.0f)) / FMath::Sqrt(SizeK) * ResMul;
 	const float ResF2 = ResF1 * (V.Stroke == 2 ? 3.1f : 2.3f);
 	const float ResQ1 = V.Kind == 0 ? 0.05f : 0.025f, ResQ2 = Ch == 3 ? 0.025f : 0.06f;   // ring-ding: a narrow metallic ring
@@ -212,6 +220,35 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 				InjEnv *= 0.93f;
 				RingLp += (Frand() - RingLp) * 0.7f;
 				S += 0.07f * InjEnv * RingLp * (0.35f + IdleK);
+				// the compressor "chirp": the reed valves squeak once per compressor stroke - a short, bright,
+				// falling chirp, clear at idle and low speed, buried under the exhaust at speed
+				const double PrevChirp = ChirpPhase;
+				ChirpPhase = FMath::Fmod(ChirpPhase + Rev * 1.25 * Dt, 1.0);
+				if (ChirpPhase < PrevChirp)
+				{
+					ChirpEnv = 1.0f;
+					ChirpTone = 0.0;
+				}
+				if (ChirpEnv > 0.001f)
+				{
+					const float Age = 1.0f - ChirpEnv;
+					const float F = 3400.0f - 1400.0f * FMath::Min(Age * 3.0f, 1.0f);
+					ChirpTone = FMath::Fmod(ChirpTone + F * Dt, 1.0);
+					S += 0.09f * ChirpEnv * FMath::Sin(2.0f * PI * (float)ChirpTone) * (0.25f + 1.1f * IdleK) * (1.0f - 0.6f * Thr);
+					ChirpEnv *= 0.9965f;
+				}
+			}
+			if ((Ch == 1 || Ch == 2) && V.Hp >= 150.0f)
+			{
+				// big two-stroke at full throttle: the through-hub exhaust roar - a broad, low, raspy growl that
+				// follows the firing pulses and grows with load
+				const float LoadK = FMath::Clamp((Load - 0.35f) / 0.65f, 0.0f, 1.0f) * FMath::Clamp(Thr * 1.4f, 0.0f, 1.0f);
+				const float Firing = FMath::Clamp(Eng[0].Rumble * 2.0f, 0.0f, 2.0f);
+				RoarLp += (Frand() - RoarLp) * 0.08f;
+				RoarLp2 += (RoarLp - RoarLp2) * 0.08f;
+				RaspLp += (Frand() * Firing - RaspLp) * 0.25f;
+				const float Big = FMath::Clamp(V.Hp / 225.0f, 0.6f, 1.4f);
+				S += (0.55f * RoarLp2 + 0.12f * RaspLp) * LoadK * Big * (Ch == 2 ? 0.7f : 1.0f);
 			}
 			if (Ch == 4)
 			{

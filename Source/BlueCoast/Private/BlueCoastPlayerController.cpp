@@ -19,6 +19,13 @@
 #include "InputCoreTypes.h"
 #include "UI/SBlueCoastMenus.h"
 #include "Widgets/SWeakWidget.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/Notifications/SProgressBar.h"
+#include "Styling/CoreStyle.h"
+#include "BlueCoastTerrain.h"
 
 ABlueCoastPlayerController::ABlueCoastPlayerController()
 {
@@ -32,6 +39,7 @@ void ABlueCoastPlayerController::BeginPlay()
 	{
 		return;
 	}
+	ShowLoading();
 	UBlueCoastGameInstance* GI = GetGameInstance<UBlueCoastGameInstance>();
 	if (GI && GI->ShouldShowMainMenu() && GetNetMode() == NM_Standalone)
 	{
@@ -43,8 +51,114 @@ void ABlueCoastPlayerController::BeginPlay()
 	}
 }
 
+void ABlueCoastPlayerController::ShowLoading()
+{
+	if (!GEngine || !GEngine->GameViewport || LoadingWidget.IsValid())
+	{
+		return;
+	}
+	TWeakObjectPtr<ABlueCoastPlayerController> Self(this);
+	auto Progress = [Self]() -> TOptional<float>
+	{
+		const ABlueCoastTerrain* T = Self.IsValid() ? ABlueCoastTerrain::Get(Self->GetWorld()) : nullptr;
+		return T ? T->GetLoadProgress() : 0.02f;
+	};
+	auto Status = [Self]() -> FText
+	{
+		const ABlueCoastTerrain* T = Self.IsValid() ? ABlueCoastTerrain::Get(Self->GetWorld()) : nullptr;
+		const float P = T ? T->GetLoadProgress() : 0.0f;
+		return FText::FromString(P < 0.1f ? TEXT("Reading the charts...") : P < 0.45f ? TEXT("Raising the islands...")
+			: P < 0.9f ? TEXT("Shaping the coast...") : TEXT("Building harbours and towns..."));
+	};
+	auto Opacity = [Self]() -> FLinearColor { return FLinearColor(1, 1, 1, Self.IsValid() ? Self->LoadingFade : 0.0f); };
+	LoadingWidget =
+		SNew(SBorder)
+		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+		.BorderBackgroundColor_Lambda([Self]() { return FLinearColor(0.004f, 0.02f, 0.05f, Self.IsValid() ? Self->LoadingFade : 0.0f); })
+		.ColorAndOpacity_Lambda(Opacity)
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 6)
+			[
+				SNew(STextBlock).Text(FText::FromString(TEXT("BLUE COAST")))
+				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 64)).ColorAndOpacity(FLinearColor(0.85f, 0.93f, 1.0f))
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 40)
+			[
+				SNew(STextBlock).Text(FText::FromString(TEXT("MALTA  -  GOZO  -  COMINO")))
+				.Font(FCoreStyle::GetDefaultFontStyle("Regular", 16)).ColorAndOpacity(FLinearColor(0.35f, 0.62f, 0.85f))
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(SBox).WidthOverride(520.0f).HeightOverride(6.0f)
+				[
+					SNew(SProgressBar).Percent_Lambda(Progress).FillColorAndOpacity(FLinearColor(0.2f, 0.6f, 1.0f))
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 14, 0, 0)
+			[
+				SNew(STextBlock).Text_Lambda(Status)
+				.Font(FCoreStyle::GetDefaultFontStyle("Regular", 13)).ColorAndOpacity(FLinearColor(0.6f, 0.7f, 0.8f))
+			]
+		];
+	GEngine->GameViewport->AddViewportWidgetContent(LoadingWidget.ToSharedRef(), 1000);   // above menus and HUD
+	LoadingTime = 0.0f;
+	LoadingFade = 1.0f;
+	bLoadingDone = false;
+}
+
+void ABlueCoastPlayerController::UpdateLoading(float Dt)
+{
+	if (!LoadingWidget.IsValid())
+	{
+		return;
+	}
+	LoadingTime += Dt;
+	const ABlueCoastTerrain* T = ABlueCoastTerrain::Get(GetWorld());
+	// done when the world around us is built (at least 1.5 s so it never flashes); never more than 90 s
+	if (!bLoadingDone && LoadingTime > 1.5f && ((T && T->IsWorldReady()) || LoadingTime > 90.0f))
+	{
+		bLoadingDone = true;
+		if (APawn* P = GetPawn())
+		{
+			P->EnableInput(this);
+		}
+	}
+	if (!bLoadingDone)
+	{
+		if (APawn* P = GetPawn())
+		{
+			P->DisableInput(this);   // no driving off before the world is there
+		}
+		return;
+	}
+	LoadingFade = FMath::Max(LoadingFade - Dt / 0.6f, 0.0f);
+	if (LoadingFade <= 0.0f)
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			GEngine->GameViewport->RemoveViewportWidgetContent(LoadingWidget.ToSharedRef());
+		}
+		LoadingWidget.Reset();
+	}
+}
+
+void ABlueCoastPlayerController::ToggleFreeFly()
+{
+	// Free-fly camera to look round the whole map: WASD / mouse, E/Q up/down, mouse wheel = speed. F6 again to return.
+	// (Unreal's debug camera; available in editor and development builds.)
+	ConsoleCommand(TEXT("ToggleDebugCamera"));
+}
+
 void ABlueCoastPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (LoadingWidget.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(LoadingWidget.ToSharedRef());
+		LoadingWidget.Reset();
+	}
 	CloseMenus();
 	if (Showroom.IsValid())
 	{
@@ -62,6 +176,7 @@ void ABlueCoastPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::H, IE_Pressed, this, &ABlueCoastPlayerController::ToggleDash);
 	InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ABlueCoastPlayerController::ToggleHelp);
 	InputComponent->BindKey(EKeys::F3, IE_Pressed, this, &ABlueCoastPlayerController::ToggleTelemetry);
+	InputComponent->BindKey(EKeys::F6, IE_Pressed, this, &ABlueCoastPlayerController::ToggleFreeFly);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ABlueCoastPlayerController::OpenMap).bExecuteWhenPaused = true;
 	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ABlueCoastPlayerController::OpenDockyard);
 	InputComponent->BindKey(EKeys::Gamepad_LeftThumbstick, IE_Pressed, this, &ABlueCoastPlayerController::OpenDockyard);
@@ -199,6 +314,7 @@ void ABlueCoastPlayerController::OpenMap()
 void ABlueCoastPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	UpdateLoading(DeltaTime);
 	DockyardCheckTimer -= DeltaTime;
 	if (DockyardCheckTimer > 0.0f)
 	{

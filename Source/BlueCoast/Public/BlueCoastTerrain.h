@@ -35,6 +35,16 @@ public:
 	static ABlueCoastTerrain* GetOrSpawn(UWorld* World);
 
 	bool IsReady() const { return bGridReady; }
+	/** Land around the players built, ports and towns placed: the loading screen waits for this. */
+	bool IsWorldReady() const { return bGridReady && Chunks.Num() > 0 && BuildQueue.Num() == 0 && (bPortsBuilt || !bHaveLocations); }
+	/** 0..1 for the loading bar. */
+	float GetLoadProgress() const
+	{
+		if (!bGridReady) { return 0.05f; }
+		if (Chunks.Num() == 0) { return 0.4f; }
+		const float Built = 1.0f - FMath::Clamp((float)BuildQueue.Num() / FMath::Max(Chunks.Num(), 1), 0.0f, 1.0f);
+		return FMath::Clamp(0.45f + 0.45f * Built + (bPortsBuilt ? 0.1f : 0.0f), 0.0f, 1.0f);
+	}
 	/** Ground height (cm) at a world XY; false until loaded or outside the map. */
 	bool GetHeightAt(double X, double Y, float& OutZ) const;
 
@@ -63,6 +73,7 @@ private:
 
 	void StartLoading();
 	UMaterialInterface* SurfaceMaterial(const FLinearColor& Color);
+	UMaterialInterface* FacadeMaterial(const FLinearColor& Color);
 	UStaticMeshComponent* AddBox(const FVector& Center, const FVector& SizeCm, const FRotator& Rot, UMaterialInterface* Mat);
 	UStaticMeshComponent* AddShape(UStaticMesh* Mesh, const FVector& Center, const FVector& SizeCm, const FRotator& Rot, UMaterialInterface* Mat, bool bCollide);
 	/** Seaward direction and the water's edge near a shore location. */
