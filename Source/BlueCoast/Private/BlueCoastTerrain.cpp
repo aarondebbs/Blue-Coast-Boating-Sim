@@ -306,7 +306,7 @@ UMaterialInterface* ABlueCoastTerrain::ResolveMaterial()
 
 namespace
 {
-	FLinearColor GroundColour(float ZCm, float NormalZ, float Wobble)
+	FLinearColor GroundColour(float ZCm, float NormalZ, float Wobble, float Field = -1.0f)
 	{
 		const float H = ZCm / 100.0f; // m
 		auto C = [](uint8 R, uint8 G, uint8 B) { return FLinearColor::FromSRGBColor(FColor(R, G, B)); };
@@ -329,6 +329,15 @@ namespace
 			Col = FMath::Lerp(Col, Forest, FMath::Clamp((H - 60.0f) / 120.0f, 0.0f, 1.0f) * (0.6f + 0.4f * Wobble));
 			Col = FMath::Lerp(Col, Rock, FMath::Clamp((H - 450.0f) / 200.0f, 0.0f, 1.0f));
 			Col = FMath::Lerp(Col, Snow, FMath::Clamp((H - 760.0f) / 80.0f, 0.0f, 1.0f));
+		}
+		// Maltese countryside: small walled fields in a patchwork - red-brown terra rossa soil (ploughed), green crops,
+		// pale dry stubble and grey-green garrigue scrub - on gentle ground above the shore (Field: 0..1 per field)
+		if (Field >= 0.0f && H > 4.0f && NormalZ > 0.93f)
+		{
+			const FLinearColor Soil = C(146, 94, 60), Crop = C(98, 120, 54), Stubble = C(178, 162, 108), Scrub = C(116, 116, 82);
+			const FLinearColor F = Field < 0.3f ? Soil : (Field < 0.55f ? Crop : (Field < 0.8f ? Stubble : Scrub));
+			const float In = FMath::Clamp((H - 4.0f) / 6.0f, 0.0f, 1.0f) * FMath::Clamp((NormalZ - 0.93f) / 0.04f, 0.0f, 1.0f);
+			Col = FMath::Lerp(Col, F, 0.75f * In);
 		}
 		// steep ground is bare rock (cliffs), on land and under water
 		const float Steep = FMath::Clamp((0.86f - NormalZ) / 0.18f, 0.0f, 1.0f);
@@ -433,7 +442,10 @@ UStaticMesh* ABlueCoastTerrain::BuildChunkMesh(const FChunk& Ch, int32 Lod) cons
 		Tan[VI] = FVector3f(1.0f, 0.0f, Dzdx).GetSafeNormal();
 		BSign[VI] = 1.0f;
 		const float Wobble = 0.5f + 0.5f * FMath::Sin(I * 0.037f) * FMath::Cos(J * 0.041f);
-		const FLinearColor C = GroundColour(Z, Normal.Z, Wobble);
+		// field patchwork: fields of ~45 x 30 m, each its own crop
+		const double Xm = Fi * Cell, Ym = Fj * Cell;
+		const float Field = Hash01((int32)FMath::FloorToDouble(Xm / 4500.0), (int32)FMath::FloorToDouble(Ym / 3000.0), 17);
+		const FLinearColor C = GroundColour(Z, Normal.Z, Wobble, Field);
 		Col[VI] = FVector4f(C.R, C.G, C.B, 1.0f);
 		UVs.Set(VI, 0, FVector2f((float)(Fi * Cell / 1000.0), (float)(Fj * Cell / 1000.0)));
 		return VI;
