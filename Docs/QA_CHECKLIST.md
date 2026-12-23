@@ -59,3 +59,6 @@ screenshot, and send it back.
 
 - [ ] A friend joins and sees your boat, colours and engine; you see theirs moving smoothly.
 - [ ] Both see the same time of day.
+- [ ] On a dedicated server: boats (yours and your friend's) bump into piers, harbour walls and moored boats
+      instead of passing through. The server log shows `Harbour life (server): N moored boats for collision`,
+      and N matches the `Harbour life:` count on a player's machine.
