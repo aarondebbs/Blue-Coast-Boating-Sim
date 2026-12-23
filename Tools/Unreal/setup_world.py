@@ -593,4 +593,9 @@ msg = "\n".join(log)
 msg += "\n\nOcean: " + ("found" if has_ocean else "MISSING - add Water Body Ocean (see SETUP.md step 6)")
 msg += "\nTerrain: " + ("Landscape found (the game also builds its own land at runtime; delete the Landscape to avoid doubled land)" if has_land else "built automatically by the game at runtime from Data/World/tiles (no import needed)")
 unreal.log(msg)
+try:   # the same summary as a file: Saved/Logs/BlueCoastSetup.log
+    with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_log_dir()), "BlueCoastSetup.log"), "w") as f:
+        f.write(msg)
+except Exception:
+    pass
 unreal.EditorDialog.show_message("Blue Coast setup", msg, unreal.AppMsgType.OK)
