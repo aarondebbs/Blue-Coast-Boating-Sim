@@ -1149,7 +1149,7 @@ void ABoatPawn::UpdateEngine(float Dt)
 	{
 		// Cranking: the starter turns it over at ~250 rpm. Off: it runs down and stops.
 		EngineLoad = FMath::FInterpTo(EngineLoad, 0.0f, Dt, 4.0f);
-		EngineRPM = FMath::FInterpTo(EngineRPM, EngineState == EEngineState::Cranking ? 250.0f : 0.0f, Dt, EngineState == EEngineState::Cranking ? 6.0f : 3.0f);
+		EngineRPM = FMath::FInterpTo(EngineRPM, EngineState == EEngineState::Cranking ? CrankRPM : 0.0f, Dt, EngineState == EEngineState::Cranking ? 6.0f : 3.0f);
 		return;
 	}
 	EngineLoad = FMath::FInterpTo(EngineLoad, Power, Dt, 2.0f);
@@ -1203,8 +1203,7 @@ void ABoatPawn::UpdateHelm(float Dt)
 					SetEngineState(EEngineState::KeyOn);
 				}
 				CrankTime = 0.0f;
-				// Warm four-strokes catch in under a second; give every start a little variation.
-				CrankNeeded = FMath::FRandRange(0.6f, 1.4f) * (Spec.EnginePowerHP < 40.0f ? 1.3f : 1.0f);
+				SetupCrankProfile();   // cranking speed and time for this motor, cold or warm
 				SetEngineState(EEngineState::Cranking);
 			}
 		}
@@ -1369,12 +1368,13 @@ void ABoatPawn::UpdateHelmAudio(float Dt)
 	RunFade = FMath::FInterpConstantTo(RunFade, EngineState == EEngineState::Running ? 1.0f : 0.0f, Dt, EngineState == EEngineState::Running ? 2.5f : 1.6f);
 
 	// Starter motor while cranking.
-	if (EngineState == EEngineState::Cranking && SndStarterLoop)
+	if (EngineState == EEngineState::Cranking && SndStarterLoop && CrankRPM > 0.0f)   // electric motors: no starter
 	{
 		if (!StarterAudio->IsPlaying())
 		{
 			StarterAudio->SetSound(SndStarterLoop);
 			StarterAudio->SetVolumeMultiplier(0.9f * VolumeScale(false));
+			StarterAudio->SetPitchMultiplier(FMath::Clamp(CrankRPM / 250.0f, 0.75f, 1.4f));   // small motors spin faster
 			StarterAudio->Play();
 		}
 	}
@@ -2630,6 +2630,32 @@ void ABoatPawn::UpdateRumble(float Dt)
 	{
 		PC->PlayDynamicForceFeedback(SlamRumble * S, 0.13f, true, false, true, false); // large motors: impacts
 	}
+}
+
+void ABoatPawn::SetupCrankProfile()
+{
+	// How fast the starter turns each motor over, and how long it takes to catch (service manuals, owner videos):
+	//  - small motors spin quickly on the starter (~350 rpm), big V8s slowly (~200 rpm: heavy crank, high compression)
+	//  - carburetted two-strokes need the longest crank when cold (fuel has to be drawn up; primer bulb, choke)
+	//  - direct injection and EFI build fuel pressure, then catch quickly; electric motors have no starter at all
+	//  - warm (stopped less than 10 minutes ago): everything catches faster
+	float Rpm = 250.0f, TMin = 0.6f, TMax = 1.4f;
+	if (Tuning.EngineModel != INDEX_NONE)
+	{
+		const FEngineModel& E = EngineCatalog::Get(Tuning.EngineModel);
+		const bool bDI = E.Stroke == 2 && FString(E.Name).Contains(TEXT("DI"));
+		const float Hp = E.HP;
+		Rpm = FMath::Clamp(380.0f - 0.45f * Hp, 190.0f, 360.0f) * (E.Cylinders >= 8 ? 0.9f : 1.0f);
+		if (E.bElectric)                    { Rpm = 0.0f;  TMin = 0.05f; TMax = 0.1f; }
+		else if (E.Stroke == 2 && !bDI)     { TMin = 1.0f; TMax = 2.6f; }
+		else if (bDI)                       { TMin = 0.8f; TMax = 1.5f; }
+		else if (E.Cylinders >= 8)          { TMin = 1.0f; TMax = 1.8f; }
+		else                                { TMin = 0.7f; TMax = 1.4f; }
+	}
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+	const bool bWarm = LastStopTime >= 0.0f && Now - LastStopTime < 600.0f;
+	CrankRPM = Rpm;
+	CrankNeeded = FMath::FRandRange(TMin, TMax) * (bWarm ? 0.45f : 1.0f);
 }
 
 void ABoatPawn::SetupStartProfile()
