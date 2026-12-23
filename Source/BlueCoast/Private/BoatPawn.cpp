@@ -3328,12 +3328,10 @@ void ABoatPawn::BuildProps()
 			UpdateEngines();
 		}
 	}
-	// Diagnostic line (top left): only with the console variable bc.Debug.Engines 1, and only for the local player.
-	static IConsoleVariable* CVarDebugEngines = IConsoleManager::Get().RegisterConsoleVariable(TEXT("bc.Debug.Engines"), 0,
-		TEXT("1 = show what the outboard fitting found for each boat"), ECVF_Default);
-	if (GEngine && CVarDebugEngines && CVarDebugEngines->GetInt() != 0 && IsLocallyControlled())
+	// Diagnostic line: Output Log only, never on screen
+	if (!IsShowroom() && IsLocallyControlled())
 	{
-		GEngine->AddOnScreenDebugMessage(int32(GetUniqueID() & 0x7fffffff), 15.0f, FColor::Cyan, FString::Printf(
+		UE_LOG(LogTemp, Verbose, TEXT("%s"), *FString::Printf(
 			TEXT("Engines: hull %s | drive %s | SOCKET_Engine %s | outboards fitted %d of %d"),
 			Hull->GetStaticMesh() ? *Hull->GetStaticMesh()->GetName() : TEXT("none"),
 			*EngineCatalog::KindName(UBoatCatalog::DriveKind(Spec)),
