@@ -716,11 +716,22 @@ if lands:
         log.append(f"could not set up the terrain material: {e}")
 
 has_ocean = any(a.get_class().get_name() == "WaterBodyOcean" for a in existing)
-has_land = any(isinstance(a, unreal.LandscapeProxy) for a in existing)
+# An old hand-made Landscape doubles the land (the game builds the island itself at runtime from Data/World/tiles,
+# with the sea level, harbours and towns fitted to it): remove every Landscape actor and its streaming proxies.
+removed_land = 0
+for a in [a for a in actors.get_all_level_actors() if isinstance(a, unreal.LandscapeProxy)]:
+    try:
+        if actors.destroy_actor(a):
+            removed_land += 1
+    except Exception as e:
+        log.append(f"could not remove {a.get_name()}: {e}")
+if removed_land:
+    log.append(f"removed {removed_land} old Landscape actor(s): the game builds the island itself")
+has_land = any(isinstance(a, unreal.LandscapeProxy) for a in actors.get_all_level_actors())
 level.save_current_level()
 msg = "\n".join(log)
 msg += "\n\nOcean: " + ("found" if has_ocean else "MISSING - add Water Body Ocean (see SETUP.md step 6)")
-msg += "\nTerrain: " + ("Landscape found (the game also builds its own land at runtime; delete the Landscape to avoid doubled land)" if has_land else "built automatically by the game at runtime from Data/World/tiles (no import needed)")
+msg += "\nTerrain: " + ("an old Landscape is still in the level and could not be removed (World Partition: unload/lock?) - it doubles the land" if has_land else "built automatically by the game at runtime from Data/World/tiles (no import needed)")
 unreal.log(msg)
 try:   # the same summary as a file: Saved/Logs/BlueCoastSetup.log
     with open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_log_dir()), "BlueCoastSetup.log"), "w") as f:
