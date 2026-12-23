@@ -43,6 +43,7 @@
 #include "Sound/SoundBase.h"
 #include "Sound/SoundAttenuation.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Misc/SecureHash.h"
 #include "WaterBodyActor.h"
 #include "WaterBodyComponent.h"
 
@@ -2305,8 +2306,28 @@ void ABoatPawn::BuildHelmDetail()
 		Out = Hull->GetSocketTransform(N, RTS_Component).GetLocation();
 		return true;
 	};
-	UMaterialInterface* NeedleM = Mat(FLinearColor(1.0f, 0.28f, 0.02f), 0.4f, 0.0f);
-	UMaterialInterface* CapM = Mat(FLinearColor(0.02f, 0.02f, 0.02f), 0.3f, 0.6f);
+	// needle and centre cap match the boat's gauge set. The exporter picks the set from the boat id
+	// (Tools/BoatFactory/parts.py helm_theme: md5(id) >> 32, modulo the number of sets); the same pick here.
+	int32 GaugeSet = 0;
+	{
+		const FTCHARToUTF8 IdUtf8(*Spec.Id.ToString());
+		uint8 Digest[16];
+		FMD5 Md5;
+		Md5.Update(reinterpret_cast<const uint8*>(IdUtf8.Get()), IdUtf8.Length());
+		Md5.Final(Digest);
+		uint32 R = 0;
+		for (int32 k = 0; k < 12; ++k) R = (R * 256u + Digest[k]) % 6u;   // big-endian digest without its low 32 bits
+		GaugeSet = (int32)R;
+	}
+	// 0 black face / polished ring: red; 1 black / black (Japanese sets): white; 2 white face: black;
+	// 3 navy yacht set: red; 4 carbon race set: orange; 5 Italian red face / gold: cream-gold
+	static const FLinearColor NeedleCol[6] = {
+		FLinearColor(0.85f, 0.05f, 0.03f), FLinearColor(0.92f, 0.92f, 0.9f), FLinearColor(0.02f, 0.02f, 0.02f),
+		FLinearColor(0.85f, 0.06f, 0.04f), FLinearColor(1.0f, 0.28f, 0.02f), FLinearColor(0.92f, 0.78f, 0.38f) };
+	static const bool bChromeCap[6] = { true, false, true, true, false, true };
+	UMaterialInterface* NeedleM = Mat(NeedleCol[GaugeSet], 0.4f, 0.0f);
+	UMaterialInterface* CapM = bChromeCap[GaugeSet] ? Mat(FLinearColor(0.8f, 0.8f, 0.82f), 0.15f, 1.0f)
+	                                                : Mat(FLinearColor(0.02f, 0.02f, 0.02f), 0.3f, 0.6f);
 	UMaterialInterface* Steel = Mat(FLinearColor(0.8f, 0.8f, 0.82f), 0.15f, 1.0f);
 	UMaterialInterface* KnobM = Mat(FLinearColor(0.015f, 0.015f, 0.015f), 0.35f, 0.0f);
 
