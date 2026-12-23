@@ -28,16 +28,20 @@ def _graphic_png(path, lines, w, h, colour, accent):
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     y = 0
-    total = sum(frac * 1.15 for _, frac, _, _ in lines)
+    lines = [l if len(l) == 5 else (*l, None) for l in lines]
+    total = sum(frac * 1.15 for _, frac, _, _, _ in lines)
     y = int(h * (1 - total) / 2)
-    for text, frac, italic, col in lines:
+    for text, frac, italic, col, stroke in lines:
         size = int(h * frac)
         f = D._font(size, italic)
         while d.textlength(text, font=f) > w * 0.86 and size > 20:   # shrink to fit, with a margin each end
             size -= 6
             f = D._font(size, italic)
         tw = d.textlength(text, font=f)
-        d.text(((w - tw) / 2, y), text, font=f, fill=col)
+        if stroke:   # outlined racing lettering: thick outline colour round the fill
+            d.text(((w - tw) / 2, y), text, font=f, fill=col, stroke_width=max(4, size // 14), stroke_fill=stroke)
+        else:
+            d.text(((w - tw) / 2, y), text, font=f, fill=col)
         y += int(h * frac * 1.15)
     img.save(path)
     return path
@@ -77,13 +81,23 @@ def boat_graphics(bid, name, cat, decal_dir):
     light = sum(paint) / 3 > 0.35
     ink = (20, 28, 42, 255) if light else (240, 240, 238, 255)
     gold = (196, 160, 70, 255)
-    builder = "XLOKK MARINE" if bid.startswith("Xlokk") else BUILDERS.get(cat, "CORVANE")
+    builder = "LVANT MARINE" if bid.startswith("Lvant") else "XLOKK MARINE" if bid.startswith("Xlokk") else BUILDERS.get(cat, "CORVANE")
     model = re.sub(r"\s+(Bowrider|Sport Cuddy|Cuddy|Go-Fast|Offshore|Open|RIB|Sports|Speedster|Speedboat|Lancha|Fast Open|Race|Classic)$", "", name)
-    side_png = _graphic_png(os.path.join(decal_dir, f"T_Hull2_{bid}.png"), [(builder, 0.42, True, ink), (model.upper(), 0.3, True, gold)], 2048, 512, ink, gold)
-    tr_png = _graphic_png(os.path.join(decal_dir, f"T_Transom2_{bid}.png"), [(model.upper(), 0.5, False, ink), ("BLUE COAST", 0.3, False, gold)], 2048, 512, ink, gold)
+    if bid.startswith("Lvant"):
+        # Lvant Marine house style: big outlined italic wordmark with a small "powerboats" line under it, aft on the
+        # topsides; the model number as a bold italic mark with a swept underline, forward
+        red = (214, 38, 30, 255)
+        main = red if not light or sum(paint) > 2.0 else (240, 240, 238, 255)
+        side_png = _graphic_png(os.path.join(decal_dir, f"T_Hull2_{bid}.png"),
+                                [("LVANT", 0.56, True, main, ink if light else (20, 20, 22, 255)), ("powerboats", 0.28, False, ink)], 2048, 512, ink, gold)
+        num = re.sub(r"\D", "", bid)
+        tr_png = _graphic_png(os.path.join(decal_dir, f"T_Transom2_{bid}.png"), [("LV" + num, 0.6, True, ink, main), ("////////", 0.22, True, main)], 2048, 512, ink, gold)
+    else:
+        side_png = _graphic_png(os.path.join(decal_dir, f"T_Hull2_{bid}.png"), [(builder, 0.42, True, ink), (model.upper(), 0.3, True, gold)], 2048, 512, ink, gold)
+        tr_png = _graphic_png(os.path.join(decal_dir, f"T_Transom2_{bid}.png"), [(model.upper(), 0.5, False, ink), ("BLUE COAST", 0.3, False, gold)], 2048, 512, ink, gold)
     side_mat = D._decal_material(side_png, f"M_HullGraphic_{bid}")
     tr_mat = D._decal_material(tr_png, f"M_TransomName_{bid}")
-    t = 0.6
+    t = 0.33 if bid.startswith("Lvant") else 0.6     # Lvant: wordmark aft, under the cockpit
     zw = sp.waterline_z(t) + sp.boot_stripe + 0.05
     zs = sp.sheer_z(t) - 0.12
     # keep the logo clear of hull stripes: fit it between the boot stripe and the lowest stripe near this station
@@ -116,7 +130,9 @@ PAINT = {"Bowrider": (0.75, 0.04, 0.03), "Runabout": (0.25, 0.08, 0.02), "Offsho
          "CenterConsole": (0.0, 0.09, 0.35), "DayCruiser": (0.85, 0.86, 0.86), "SportCruiser": (0.85, 0.86, 0.86),
          "CabinCruiser": (0.05, 0.1, 0.2), "RIB": (0.3, 0.32, 0.35), "JetBoat": (0.9, 0.45, 0.02)}
 
-PAINT_BY_ID = {"Lampuka18": (0.85, 0.86, 0.86), "Xlokk26": (0.85, 0.86, 0.86), "Xlokk30": (0.02, 0.05, 0.12), "Xlokk35": (0.85, 0.86, 0.86),
+PAINT_BY_ID = {"Lvant17": (0.75, 0.03, 0.02), "Lvant19": (0.85, 0.86, 0.86), "Lvant21": (0.02, 0.02, 0.025), "Lvant23": (0.85, 0.86, 0.86),
+               "Lvant33": (0.02, 0.12, 0.55),
+               "Lampuka18": (0.85, 0.86, 0.86), "Xlokk26": (0.85, 0.86, 0.86), "Xlokk30": (0.02, 0.05, 0.12), "Xlokk35": (0.85, 0.86, 0.86),
                "Xlokk40": (0.2, 0.22, 0.25), "Xlokk45": (0.85, 0.86, 0.86), "Solent32": (0.85, 0.86, 0.86), "Solent36": (0.85, 0.86, 0.86),
                "Solent42": (0.85, 0.86, 0.86), "Baltic46": (0.85, 0.86, 0.86)}   # white hull, navy trim (Maltese style)
 
@@ -402,8 +418,10 @@ for bid, name, cat, L, B, H, mass, hp, n in rows:
     _parts.HELM.update(_parts.helm_theme(bid))
     hp_each = max(2.5, hp / n)
     import layouts
+    if bid.startswith("Lvant"):
+        cat = "SportClassic"            # its own hull and layout (the game still treats it as an Offshore-type boat)
     _, has_outboards = layouts.build(cat, L, B, H, n, int(hp_each), "Tidewell", os.path.join(out, "decals"),
-                                     PAINT_BY_ID.get(bid, PAINT.get(cat, (0.0, 0.09, 0.35))), "bracket" if L > 8.5 else "transom", variant=bid)
+                                     PAINT_BY_ID.get(bid, PAINT.get(cat, (0.0, 0.09, 0.35))), "bracket" if L > 8.5 and not bid.startswith("Lvant") else "transom", variant=bid)
     boat_graphics(bid, name, cat, os.path.join(out, "decals"))
     # Origin = hull keel, centred on the hull (not on the motors/T-top), so the game can seat it on its physics body.
     import mathutils

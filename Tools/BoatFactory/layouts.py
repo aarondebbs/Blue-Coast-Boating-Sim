@@ -41,6 +41,11 @@ HULLS = {
     "RIB":           dict(deadrise=24, cockpit=(0.04, 0.93), cockpit_depth=0.55, sheer_rise=0.05, rake=0.12, taper_start=0.45, sheer_round=0.05, bow_power=0.9),
     "JetBoat":       dict(deadrise=12, cockpit=(0.06, 0.82), cockpit_depth=0.5, sheer_rise=0.06, rake=0.1, taper_start=0.5, strakes=1, sheer_round=0.09, deck_crown=0.04, bow_power=0.85),
 }
+# classic Mediterranean single-outboard sport boat: very long fine pointed foredeck, low flat sheer with a crisp
+# hull-to-deck edge, small sunken cockpit set well aft, deep-V with strakes, notched transom for the jack plate
+HULLS["SportClassic"] = dict(deadrise=24, cockpit=(0.09, 0.44), cockpit_depth=0.75, sheer_rise=0.03, rake=0.2, taper_start=0.3,
+                             flare=0.05, strakes=2, transom_rake_deg=10, sheer_round=0.035, deck_crown=0.07, bow_power=0.7,
+                             keel_lift_start=0.55, keel_lift=0.55, waterline_rise=0.03)
 INBOARD_TYPES = ("Runabout", "SportCruiser", "CabinCruiser", "JetBoat")
 
 
@@ -538,6 +543,68 @@ def offshore(L, B, H, mats, variant=None, **kw):
     return spec
 
 
+SPORTCLASSICS = {
+    # upholstery, insert, windscreen, rows of seats (bench behind the buckets), screen tint
+    "Lvant17": dict(vinyl="1F1F22", insert="C9372C", screen=False, wheel_side=-1),
+    "Lvant19": dict(vinyl="C9372C", insert="8A8D91", screen=False, wheel_side=-1),
+    "Lvant21": dict(vinyl="C9372C", insert="1F1F22", screen=False, wheel_side=-1),
+    "Lvant23": dict(vinyl="ECE7DC", insert="ECE7DC", screen=False, wheel_side=-1),
+    "Lvant33": dict(vinyl="ECE7DC", insert="1E3A6B", screen=False, wheel_side=-1),
+}
+
+
+def sport_classic(L, B, H, mats, variant=None, **kw):
+    """Classic Med sport boat (the user's reference photos): long plain foredeck with a single deck light, a moulded
+    hump with a low smoked screen in front of the cockpit, two bucket seats and a padded rear bench, a short sun deck
+    over the transom notch where the outboard sits on a jack plate."""
+    v = SPORTCLASSICS.get(variant, SPORTCLASSICS["Lvant19"])
+    mats = upholstery(mats, v["vinyl"], v["insert"])
+    spec = _hull("SportClassic", L, B, H, mats)
+    tint = M.glass("M_ScreenTint", (0.02, 0.03, 0.05))
+    a, e = spec.cockpit
+    tc = e                                  # front of the cockpit
+    hw = spec.gunwale_y(tc)
+    floor = spec.sole_z(tc - 0.03)
+    zs = spec.sheer_z(tc)
+    # foredeck: one round deck light / vent and a bow cleat (the decks in the photos are bare and clean)
+    parts.rounded_box("DeckLight", (0.12, 0.12, 0.025), mats["stainless"], 0.05, 4, (spec.x(0.62), 0, spec.sheer_z(0.62) + spec.B * spec.deck_crown + 0.005))
+    # moulded hump (dash shroud) rising from the deck in front of the cockpit, low smoked screen on top
+    hump_l = max(0.7, spec.L * 0.09)
+    parts.rounded_box("Shroud", (hump_l, hw * 1.9, 0.1), mats["paint"], 0.05, 5, (spec.x(tc) + hump_l * 0.3, 0, zs + 0.01))
+    if v["screen"]:
+        ws = parts.windshield("Windshield", hw * 0.8, 0.22, 62, 0.35, dict(mats, glass=tint))
+        ws.location = (spec.x(tc) + 0.1, 0, zs + 0.12)
+    # dash under the shroud: gauges, wheel on the starboard side
+    xd = spec.x(tc - 0.02)
+    parts.rounded_box("Dash", (0.4, hw * 1.7, 0.55), mats["paint"], 0.08, 5, (xd, 0, floor + 0.3))
+    pod = parts.rounded_box("GaugePod", (0.05, hw * 1.2, 0.2), mats["dash"], 0.02, 3, (xd - 0.21, v["wheel_side"] * hw * 0.3, floor + 0.47))
+    pod.rotation_euler = (0, math.radians(25), 0)
+    parts.gauge_row("PodGauge", xd - 0.235, v["wheel_side"] * hw * 0.3, floor + 0.48, 25, hw * 1.0, 0.04, mats, count=4 if hw > 0.6 else 3)
+    wh = parts.steering_wheel("Wheel", "sport3", mats)
+    wh.location = (xd - 0.36, v["wheel_side"] * hw * 0.45, floor + 0.5)
+    wh.rotation_euler = (0, math.radians(-62), 0)
+    parts.smooth_tube("Throttle", [Vector((xd - 0.22, -v["wheel_side"] * hw * 0.05 + v["wheel_side"] * hw * 0.8, floor + 0.55)),
+                                   Vector((xd - 0.32, -v["wheel_side"] * hw * 0.05 + v["wheel_side"] * hw * 0.8, floor + 0.66))], 0.01, mats["stainless"])
+    # two low bucket seats side by side
+    for side in (1, -1):
+        st = parts.seat("Bucket", hw * 0.7, 0.55, 0.3, mats, style="bucket")
+        st.location = (xd - 0.85, side * hw * 0.45, floor)
+    # rear bench across the back of the cockpit (rolled, pleated cushions)
+    tb = a + 0.6 / spec.L
+    bench(spec, tb, mats, "RearBench", frac=1.8, depth=0.55, height=0.32)
+    # sun deck over the transom with a padded backrest roll facing the cockpit
+    sunpad(spec, 0.015, a - 0.01, mats, z_lift=0.0, name="SunDeck")
+    if spec.L > 8.0:   # the big one: twin bench rows and grab handles
+        bench(spec, tb + 1.1 / spec.L, mats, "MidBench", frac=1.75, depth=0.5, height=0.32)
+    for side in (1, -1):
+        y = side * spec.gunwale_y(a + 0.05) * 0.9
+        parts.tube_path("GrabHandle", [(spec.x(a + 0.04), y, spec.sheer_z(a) + 0.01), (spec.x(a + 0.05), y, spec.sheer_z(a) + 0.09),
+                                        (spec.x(a + 0.1), y, spec.sheer_z(a) + 0.09), (spec.x(a + 0.11), y, spec.sheer_z(a) + 0.01)], 0.011, mats["stainless"])
+    cleats(spec, mats, ts=(0.03, 0.95))
+    spec.mats = mats
+    return spec
+
+
 CONSOLES = {
     "Reefrunner30": dict(vinyl="E6E1D3", insert="3B5568", top="canvas", tower=False),
     "Gulf42":       dict(vinyl="D9D4C7", insert="1E2B45", top="hard", tower=True),
@@ -981,7 +1048,7 @@ def coaming_pads(spec, mats, t0, t1):
         parts.tube_path("GrabRail", [(gx0, gy, gz), (gx0 + 0.05, gy, gz + 0.12), (gx1 - 0.05, gy, gz + 0.12), (gx1, gy, gz)], 0.013, mats["stainless"])
 
 
-OPEN_COCKPIT = ("Bowrider", "Offshore", "DayCruiser", "SportCruiser", "JetBoat", "CenterConsole", "Runabout")
+OPEN_COCKPIT = ("SportClassic", "Bowrider", "Offshore", "DayCruiser", "SportCruiser", "JetBoat", "CenterConsole", "Runabout")
 
 
 def finish(cat, spec, mats):
@@ -990,7 +1057,7 @@ def finish(cat, spec, mats):
     if cat != "RIB":
         rub_rail(spec, mats)
         bow_eye(spec, mats)
-    nav_lights(spec, mats, stern_pole=cat not in ("CabinCruiser", "Offshore"))
+    nav_lights(spec, mats, stern_pole=cat not in ("CabinCruiser", "Offshore", "SportClassic"))
     if cat in OPEN_COCKPIT:
         a, e = spec.cockpit
         coaming_pads(spec, mats, a + 0.05, min(e - 0.04, a + 0.5))
@@ -998,7 +1065,7 @@ def finish(cat, spec, mats):
         trim_tabs(spec, mats)
 
 
-BUILDERS = {"CenterConsole": center_console, "Bowrider": bowrider, "Runabout": runabout, "Offshore": offshore, "DayCruiser": day_cruiser,
+BUILDERS = {"SportClassic": sport_classic, "CenterConsole": center_console, "Bowrider": bowrider, "Runabout": runabout, "Offshore": offshore, "DayCruiser": day_cruiser,
             "SportCruiser": sport_cruiser, "CabinCruiser": cabin_cruiser, "RIB": rib, "JetBoat": jet_boat}
 
 

@@ -1,0 +1,102 @@
+{
+ "SOCKET_Prop0": [
+  -336.18,
+  -0.0,
+  -13.64
+ ],
+ "SOCKET_Engine": [
+  -279.8,
+  -0.0,
+  81.2
+ ],
+ "SOCKET_Eye": [
+  -137.31,
+  39.0,
+  146.82
+ ],
+ "SOCKET_Gauge0_TRIM": [
+  -70.36,
+  58.51,
+  99.07
+ ],
+ "SOCKET_Gauge0_TRIM_N": [
+  -74.89,
+  58.51,
+  101.18
+ ],
+ "SOCKET_Gauge0_TRIM_U": [
+  -69.09,
+  58.51,
+  101.79
+ ],
+ "SOCKET_Gauge1_SPEED": [
+  -70.36,
+  36.84,
+  100.07
+ ],
+ "SOCKET_Gauge1_SPEED_N": [
+  -74.89,
+  36.84,
+  102.18
+ ],
+ "SOCKET_Gauge1_SPEED_U": [
+  -68.67,
+  36.84,
+  103.69
+ ],
+ "SOCKET_Gauge2_RPM": [
+  -70.36,
+  15.17,
+  100.07
+ ],
+ "SOCKET_Gauge2_RPM_N": [
+  -74.89,
+  15.17,
+  102.18
+ ],
+ "SOCKET_Gauge2_RPM_U": [
+  -68.67,
+  15.17,
+  103.69
+ ],
+ "SOCKET_Gauge3_TEMP": [
+  -70.36,
+  -6.5,
+  99.07
+ ],
+ "SOCKET_Gauge3_TEMP_N": [
+  -74.89,
+  -6.5,
+  101.18
+ ],
+ "SOCKET_Gauge3_TEMP_U": [
+  -69.09,
+  -6.5,
+  101.79
+ ],
+ "SOCKET_Wheel_lvant19": [
+  -82.32,
+  39.0,
+  101.82
+ ],
+ "SOCKET_Wheel_N": [
+  -91.14,
+  39.0,
+  106.51
+ ],
+ "SOCKET_Wheel_U": [
+  -77.62,
+  39.0,
+  110.65
+ ],
+ "SOCKET_Throttle0": [
+  -68.31,
+  65.01,
+  106.82
+ ],
+ "SOCKET_Throttle0_T": [
+  -78.32,
+  65.01,
+  117.82
+ ]
+}
