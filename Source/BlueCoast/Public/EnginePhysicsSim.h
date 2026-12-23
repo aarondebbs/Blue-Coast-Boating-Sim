@@ -59,7 +59,11 @@ public:
 			if (S.Stroke == 4 && S.Kind == 0)
 			{
 				KInt *= 2.0f;
-				KBright *= 0.4f;
+				// presence by size class, from owner recordings: small and mid engines (40 I3, 115 I4, 200 V6) are
+				// dull; the big-block 150 I4 (3 l) and the 300 hp class are bright
+				const bool bBigI4 = S.Cylinders == 4 && S.Hp >= 140.0f;
+				const bool bBigVee = S.Cylinders >= 6 && S.Hp >= 250.0f;
+				KBright *= bBigI4 ? 2.0f : (bBigVee ? 1.5f : 0.4f);
 			}
 			// water-jacketed exhaust with cooling-water spray and an expansion chamber in the midsection: very lossy,
 			// so its resonances are broad (a lightly damped pipe makes the pitch hop between harmonics in the mid range)
