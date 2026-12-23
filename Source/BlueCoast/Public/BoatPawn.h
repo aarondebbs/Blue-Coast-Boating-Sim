@@ -417,6 +417,10 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> PropComps;
 	/** Separate outboard models (when the hull has a SOCKET_Engine): they trim, tilt and steer; props ride on them. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> EngineComps;
+public:
+	/** fitted outboard meshes (empty for inboards, sterndrives and jets); origin at the bracket bolt line */
+	const TArray<TObjectPtr<UStaticMeshComponent>>& GetOutboardComps() const { return EngineComps; }
+private:
 	void UpdateEngines();
 	float PropAngle = 0.0f;
 	int32 PropsPerEngine = 1;

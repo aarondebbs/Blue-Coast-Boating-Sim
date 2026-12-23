@@ -28,7 +28,7 @@ public:
 
 	/** Overall amount of spray (1 = realistic). */
 	UPROPERTY(EditAnywhere, Category = "Spray") float Intensity = 1.0f;
-	UPROPERTY(EditAnywhere, Category = "Spray") int32 MaxParticles = 1400;
+	UPROPERTY(EditAnywhere, Category = "Spray") int32 MaxParticles = 2400;
 
 private:
 	struct FParticle
@@ -56,6 +56,8 @@ private:
 	float BowAccum = 0.0f;
 	float WashAccum = 0.0f;
 	float FoamAccum = 0.0f;
+	float WashFoamAccum = 0.0f;
+	float TellAccum = 0.0f;
 	float SlapCooldown = 0.0f;
 	float PrevBowGap = 0.0f;
 	bool bReady = false;

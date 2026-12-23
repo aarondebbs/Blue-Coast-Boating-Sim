@@ -2,6 +2,7 @@
 
 #include "BoatPawn.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
@@ -129,7 +130,8 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 		{
 			const float Side = FMath::RandBool() ? 1.0f : -1.0f;
 			const FVector Pos = BowPt + Right * Side * Beam * FMath::FRandRange(0.38f, 0.5f) + Fwd * FMath::FRandRange(-0.08f, 0.08f) * Len;
-			const FVector V = Vel * 0.55f
+			// spray leaves the hull as a thin sheet: it keeps only part of the boat's speed (it is water, not boat)
+			const FVector V = Vel * 0.25f
 				+ Right * Side * FMath::FRandRange(120.0f, 220.0f + AbsSpeed * 22.0f * TrimWet)
 				+ Up * FMath::FRandRange(80.0f, 140.0f + AbsSpeed * 14.0f * (1.0f - 0.5f * Plane));
 			Emit(FVector(Pos.X, Pos.Y, Wz + 5.0f), V, FMath::FRandRange(0.12f, 0.28f) * SizeScale * (0.7f + 0.6f * Plane), FMath::FRandRange(0.6f, 1.2f), false, Wz);
@@ -175,17 +177,53 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 		});
 	}
 
-	// --- foam trail: two lines off the chines plus the prop wash in the middle, left lying on the water
+	// --- wake: the two diverging arms of the V, laid from the chines and spreading outward. Their half-angle is the
+	// Kelvin 19.5 deg at displacement speed and closes up as the boat goes faster (Rabaud & Moisy 2013:
+	// tan a ~ 1 / (2 sqrt(2 pi) Fr), Fr = U / sqrt(g L)), so a planing boat leaves a narrow V.
 	if (AbsSpeed > 1.0f)
 	{
-		const float Rate = FMath::Clamp(AbsSpeed * 2.5f, 4.0f, 40.0f);
+		const float Fr = AbsSpeed / FMath::Sqrt(9.81f * FMath::Max(S.LengthM, 2.0f));
+		const float TanA = FMath::Min(FMath::Tan(FMath::DegreesToRadians(19.47f)), 1.0f / (2.0f * FMath::Sqrt(2.0f * PI) * FMath::Max(Fr, 0.05f)));
+		const float Rate = FMath::Clamp(AbsSpeed * 5.0f, 6.0f, 90.0f) * SizeScale;
 		EmitRate(FoamAccum, Rate, Dt, [&]()
 		{
-			const float Lane = FMath::RandRange(-1, 1);
-			const FVector Pos = Stern + Right * Lane * Beam * 0.42f * FMath::Lerp(1.0f, TrimWet, Plane) + Fwd * FMath::FRandRange(-0.05f, 0.1f) * Len;
-			const float Size = Beam / 100.0f * FMath::FRandRange(0.35f, 0.6f) * (Lane == 0 ? (0.6f + Power) : 1.0f);
-			Emit(FVector(Pos.X, Pos.Y, SternWz), Right * Lane * FMath::FRandRange(20.0f, 60.0f) * TrimWet, Size, FMath::FRandRange(5.0f, 9.0f) * (0.6f + 0.4f * Plane), true, SternWz);
+			const float Side = FMath::RandBool() ? 1.0f : -1.0f;
+			const FVector Pos = Stern + Right * Side * Beam * 0.45f * FMath::Lerp(1.0f, TrimWet, Plane) + Fwd * FMath::FRandRange(-0.05f, 0.15f) * Len;
+			// the arm's crest moves outward at U tan(a) relative to the water; foam rides it, then slows
+			const FVector Drift = Right * Side * AbsSpeed * 100.0f * TanA * FMath::FRandRange(0.8f, 1.1f);
+			const float Size = Beam / 100.0f * FMath::FRandRange(0.25f, 0.45f);
+			Emit(FVector(Pos.X, Pos.Y, SternWz), Drift, Size, FMath::FRandRange(6.0f, 10.0f) * (0.6f + 0.4f * Plane), true, SternWz);
 		});
+		// --- prop wash: a white, churned band straight behind the drive, dense under power, spreading as it ages
+		const float WashRate = (8.0f + 70.0f * Power) * FMath::Clamp(AbsSpeed / 4.0f, 0.3f, 1.0f) * SizeScale;
+		EmitRate(WashFoamAccum, WashRate, Dt, [&]()
+		{
+			const FVector Pos = Stern + Right * FMath::FRandRange(-0.18f, 0.18f) * Beam - Fwd * FMath::FRandRange(0.0f, 0.15f) * Len;
+			const float Size = Beam / 100.0f * FMath::FRandRange(0.3f, 0.55f) * (0.6f + 0.8f * Power);
+			Emit(FVector(Pos.X, Pos.Y, SternWz), Right * FMath::FRandRange(-40.0f, 40.0f), Size, FMath::FRandRange(4.0f, 8.0f) * (0.5f + 0.5f * Power), true, SternWz);
+		});
+	}
+
+	// --- tell-tale ("pee stream"): every running outboard squirts cooling water from the back of its lower cowl,
+	// a thin jet that arcs down into the sea; it stops when the engine stops
+	if (Boat->GetEngineState() == EEngineState::Running)
+	{
+		const float RpmK = FMath::Clamp(Boat->GetRPM() / 3000.0f, 0.4f, 1.6f);   // more pump flow with rpm
+		for (const TObjectPtr<UStaticMeshComponent>& E : Boat->GetOutboardComps())
+		{
+			if (!E)
+			{
+				continue;
+			}
+			const FVector Outlet = E->GetComponentLocation() - Fwd * 34.0f + Up * 16.0f - Right * 9.0f;
+			const float OutWz = Boat->GetWaterHeightAt(Outlet);
+			EmitRate(TellAccum, 70.0f, Dt, [&]()
+			{
+				const FVector V = Vel - Fwd * FMath::FRandRange(260.0f, 320.0f) * FMath::Sqrt(RpmK) - Right * FMath::FRandRange(20.0f, 50.0f)
+					+ Up * FMath::FRandRange(10.0f, 40.0f);
+				Emit(Outlet + FMath::VRand() * 0.6f, V, FMath::FRandRange(0.018f, 0.03f), 1.2f, false, OutWz);
+			});
+		}
 	}
 
 	// --- simulate
@@ -213,7 +251,7 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 		{
 			// Foam floats: drift sideways, follow the waves (sampled a few per frame), spread and fade.
 			P.P += P.V * Dt;
-			P.V *= FMath::Max(0.0f, 1.0f - 0.8f * Dt);
+			P.V *= FMath::Max(0.0f, 1.0f - 0.25f * Dt);   // wake arms keep spreading for several seconds
 			const int32 First = FoamSampleCursor;
 			if ((i - First + Num) % Num < FoamSamples)
 			{
@@ -237,7 +275,7 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 				X.SetScale3D(FVector::ZeroVector);
 				continue;
 			}
-			const float Grow = 1.0f + 1.2f * A;        // spray mists out as it flies
+			const float Grow = P.Size < 0.04f ? 1.0f : 1.0f + 1.2f * A;   // spray mists out as it flies (the tell-tale jet stays thin)
 			const float Fade = A < 0.7f ? 1.0f : 1.0f - (A - 0.7f) / 0.3f;
 			X.SetLocation(P.P);
 			X.SetScale3D(FVector(P.Size * Grow * Fade));

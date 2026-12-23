@@ -475,7 +475,8 @@ def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, sh
     pr.parent = root
     # steering arm & trim rams
     for side in (1, -1):
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.025, depth=0.28, vertices=16, location=(-0.03, side * 0.11 * s, -0.25), rotation=(0, math.radians(15), 0))
+        # inside the clamp bracket (its plates are at +-0.11 s, 0.022 thick): clear of the plates
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.025, depth=0.28, vertices=16, location=(-0.03, side * 0.07 * s, -0.25), rotation=(0, math.radians(15), 0))
         ram = bpy.context.active_object
         ram.data.materials.append(brand_mats["stainless"])
         bpy.ops.object.shade_smooth()
@@ -509,21 +510,28 @@ def outboard(name, brand, hp, brand_mats, prop_cfg, out_dir, shaft_len=0.635, sh
         bpy.ops.object.shade_smooth()
         boot.parent = root
     # loose wires bundled beside the hose (red battery positive, black negative, yellow trim, grey harness) with zip ties
+    # they run along the hose's underside and go into the transom grommet with it (before, they ran on past the
+    # grommet beside the hose and cut through its boot and the transom)
     for j, colname in enumerate(("wire_red", "wire_black", "wire_yellow", "wire_grey")):
         m = brand_mats.get(colname) or _wire_mat(colname)
-        off = _V((0.0, -0.035 * s - 0.009 * j, -0.01))
-        smooth_tube(name + f"_Wire{j}", [p_ + off for p_ in hose[1:]], 0.0045, m).parent = root
+        off = _V((0.0, (-0.012 + 0.008 * j) * s, -0.024 * s - 0.006))
+        pts = [hose[1] + off, hose[1].lerp(hose[2], 0.55) + off, hose[2] + off * 0.25]
+        smooth_tube(name + f"_Wire{j}", pts, 0.0045, m).parent = root
     for k in range(3):
-        pnt = hose[1].lerp(hose[3], 0.15 + 0.35 * k) + _V((0, -0.047 * s, -0.01))
+        pnt = hose[1].lerp(hose[2], 0.15 + 0.3 * k) + _V((0, 0, -0.012 * s))
         bpy.ops.mesh.primitive_torus_add(major_radius=0.022 * s, minor_radius=0.002, major_segments=12, minor_segments=4, location=pnt)
         tie = bpy.context.active_object
-        tie.rotation_euler = (hose[3] - hose[1]).normalized().to_track_quat("Z", "Y").to_euler()
+        tie.rotation_euler = (hose[2] - hose[1]).normalized().to_track_quat("Z", "Y").to_euler()
         tie.data.materials.append(dark)
         tie.parent = root
     # hydraulic steering lines from the ram ends up over the transom
     for side in (1, -1):
-        smooth_tube(name + f"_HydLine{side}", [_V((0.02, side * 0.11 * s, -0.12)), _V((0.1, side * 0.1 * s, 0.0)),
-                                               _V((0.12, side * 0.09 * s, 0.3)), _V((0.34, side * 0.06 * s, 0.42))],
+        # from the ram's top end (x +0.006, z -0.115), up inside the bracket plates and clear of the tilt tube, above
+        # the bracket top (the transom top, z 0.06) and only then forward over it into the boat; they used to start
+        # inside the bracket plate and run forward through the transom below its top
+        smooth_tube(name + f"_HydLine{side}", [_V((0.006, side * 0.07 * s, -0.115)), _V((0.012, side * 0.08 * s, 0.0)),
+                                               _V((0.02, side * 0.085 * s, 0.13)), _V((0.12, side * 0.08 * s, 0.26)),
+                                               _V((0.34, side * 0.06 * s, 0.42))],
                     0.006, dark).parent = root
     return root
 
