@@ -587,11 +587,18 @@ def sport_classic(L, B, H, mats, variant=None, **kw):
                                    Vector((xd - 0.32, -v["wheel_side"] * hw * 0.05 + v["wheel_side"] * hw * 0.8, floor + 0.66))], 0.01, mats["stainless"])
     # two low bucket seats side by side
     for side in (1, -1):
-        st = parts.seat("Bucket", hw * 0.72, 0.52, 0.26, mats, style="lowbucket")
+        st = parts.seat("Bucket", hw * 0.74, 0.55, 0.24, mats, style="racing")
         st.location = (xd - 0.85, side * hw * 0.45, floor)
     # rear bench across the back of the cockpit (rolled, pleated cushions)
     tb = a + 0.6 / spec.L
-    bench(spec, tb, mats, "RearBench", frac=1.8, depth=0.55, height=0.32)
+    # rear row: three matching racing buckets side by side where the cockpit is wide enough, else a padded bench
+    rw = 2 * min(spec.inner_half_width(tb, spec.sole_z(tb) + 0.05), spec.inner_half_width(tb, spec.sole_z(tb) + 0.5))
+    if rw / 3 >= 0.42:
+        for k in (-1, 0, 1):
+            st = parts.seat("RearBucket", rw / 3 * 0.97, 0.52, 0.24, mats, style="racing")
+            st.location = (spec.x(tb), k * rw / 3, spec.sole_z(tb))
+    else:
+        bench(spec, tb, mats, "RearBench", frac=1.8, depth=0.55, height=0.32)
     # sun deck over the transom with a padded backrest roll facing the cockpit
     sunpad(spec, 0.015, a - 0.01, mats, z_lift=0.0, name="SunDeck")
     if spec.L > 8.0:   # the big one: twin bench rows and grab handles

@@ -90,6 +90,19 @@ def seat(name, width, depth, height, mats, style="bucket", back=True):
         parts.append(rounded_box(name + "_StitchS", (depth * 0.8, 0.004, 0.004), stitch, 0.001, 1, (0.01, sy * width * 0.285, height + 0.013)))
     for sx in (-1, 1):
         parts.append(rounded_box(name + "_StitchF", (0.004, width * 0.57, 0.004), stitch, 0.001, 1, (0.01 + sx * depth * 0.405, 0, height + 0.013)))
+    if style == "racing":
+        # racing bucket: one moulded shell - tall rounded back with a headrest bulge, deep side bolsters running the
+        # full length of the seat, thigh bolsters at the front edge, contrasting centre panel
+        parts.append(rounded_box(name + "_Shell", (0.14, width * 1.0, 0.62), mats["vinyl"], 0.065, 8, (-depth / 2 + 0.07, 0, height + 0.28)))
+        parts.append(rounded_box(name + "_BackPanel", (0.03, width * 0.5, 0.36), mats["accent"], 0.012, 3, (-depth / 2 + 0.145, 0, height + 0.24)))
+        for k in range(4):   # pleats across the centre panel
+            parts.append(rounded_box(name + "_Pleat", (0.035, width * 0.5, 0.008), mats["stitch"], 0.002, 1, (-depth / 2 + 0.16, 0, height + 0.1 + k * 0.08)))
+        parts.append(rounded_box(name + "_SeatPanel", (depth * 0.6, width * 0.5, 0.02), mats["accent"], 0.008, 2, (0.03, 0, height + 0.005)))
+        for sy in (-1, 1):
+            parts.append(rounded_box(name + "_SideBolster", (depth * 0.95, width * 0.2, 0.36), mats["vinyl"], 0.07, 8, (0.0, sy * width * 0.41, height + 0.12)))
+            parts.append(rounded_box(name + "_BackBolster", (0.16, width * 0.2, 0.5), mats["vinyl"], 0.07, 8, (-depth / 2 + 0.12, sy * width * 0.41, height + 0.3)))
+            parts.append(rounded_box(name + "_Thigh", (0.18, width * 0.24, 0.1), mats["vinyl"], 0.045, 6, (depth / 2 - 0.08, sy * width * 0.3, height + 0.04)))
+        back = False
     if style == "lowbucket":
         # low, deeply rounded sport bucket: wraparound back that curves round the sides (classic Med sport boats)
         parts.append(rounded_box(name + "_Wrap", (0.32, width * 1.02, 0.5), mats["vinyl"], 0.14, 8, (-depth / 2 + 0.12, 0, height + 0.2)))
