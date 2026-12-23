@@ -258,7 +258,7 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 				// both loudest at idle and low speed where the exhaust is quiet - the signature of these engines
 				// single-cylinder piston compressor, belt driven: a soft mechanical knock each stroke under the cowl
 				const double PrevComp = CompPhase;
-				CompPhase = FMath::Fmod(CompPhase + Rev * 1.25f * Dt, 1.0);
+				CompPhase = FMath::Fmod(CompPhase + Rev * Dt, 1.0);   // 1:1 with the crank (service manual)
 				if (CompPhase < PrevComp) CompEnv = 1.0f;
 				CompEnv *= 0.992f;
 				CompLp += (Frand() * CompEnv - CompLp) * 0.12f;
@@ -272,7 +272,7 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 				// the compressor "chirp": the reed valves squeak once per compressor stroke - a short, bright,
 				// falling chirp, clear at idle and low speed, buried under the exhaust at speed
 				const double PrevChirp = ChirpPhase;
-				ChirpPhase = FMath::Fmod(ChirpPhase + Rev * 1.25 * Dt, 1.0);
+				ChirpPhase = FMath::Fmod(ChirpPhase + Rev * Dt, 1.0);   // the compressor reeds: once per crank turn
 				if (ChirpPhase < PrevChirp)
 				{
 					ChirpEnv = 1.0f;
@@ -298,8 +298,10 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 				RoarLp2 += (RoarLp - RoarLp2) * 0.08f;
 				RaspLp += (Frand() * Firing - RaspLp) * 0.25f;
 				const float Big = FMath::Clamp(V.Hp / 225.0f, 0.6f, 1.4f);
+				// owners: quiet at idle, loudest through the mid-range and when accelerating
+				const float Mid = Ch == 1 ? 1.0f + 0.5f * FMath::Exp(-FMath::Square((Rpm / MaxR - 0.55f) / 0.18f)) + 0.6f * FMath::Clamp((TRpm - Rpm) / 800.0f, 0.0f, 1.0f) : 1.0f;
 				// the roar follows the firing pulses (rasp), with only a little broadband rush under it
-				S += (0.12f * RoarLp2 + 0.45f * RaspLp) * LoadK * Big * (Ch == 2 ? 0.7f : 1.0f);
+				S += (0.12f * RoarLp2 + 0.45f * RaspLp) * LoadK * Big * Mid * (Ch == 2 ? 0.7f : 1.0f);
 			}
 			if (Ch == 4)
 			{
