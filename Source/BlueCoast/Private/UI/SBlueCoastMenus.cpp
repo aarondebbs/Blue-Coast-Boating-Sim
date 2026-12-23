@@ -835,7 +835,6 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 	Gfx->AddSlot().AutoHeight()[BRow(LOCTEXT("Flares", "Lens flares"), &FBlueCoastPlayerOptions::bLensFlares)];
 	Gfx->AddSlot().AutoHeight()[BRow(LOCTEXT("Grain", "Film grain"), &FBlueCoastPlayerOptions::bFilmGrain)];
 	Gfx->AddSlot().AutoHeight()[BRow(LOCTEXT("Clouds", "Volumetric clouds"), &FBlueCoastPlayerOptions::bVolumetricClouds)];
-	Gfx->AddSlot().AutoHeight()[BRow(LOCTEXT("HWRT", "Hardware ray tracing (Lumen)"), &FBlueCoastPlayerOptions::bHardwareRayTracing)];
 
 	// ---- Display
 	TArray<FIntPoint> Res;

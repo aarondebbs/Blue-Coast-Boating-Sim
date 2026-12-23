@@ -127,7 +127,7 @@ struct FBlueCoastPlayerOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bAmbientOcclusion = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bLensFlares = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bFilmGrain = false;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHardwareRayTracing = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHardwareRayTracing = false;   // unused: ray tracing is not in the project (kept so old settings files load)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bVolumetricClouds = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Brightness = 2.2f;
 	/** 0 = unlimited */

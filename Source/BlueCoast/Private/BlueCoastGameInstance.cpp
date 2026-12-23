@@ -150,9 +150,9 @@ void UBlueCoastGameInstance::ApplyOptions()
 	CVar(TEXT("r.AmbientOcclusionLevels"), O.bAmbientOcclusion ? -1 : 0);
 	CVar(TEXT("r.LensFlareQuality"), O.bLensFlares ? 2 : 0);
 	CVar(TEXT("r.FilmGrain"), O.bFilmGrain ? 1 : 0);
-	CVar(TEXT("r.Lumen.HardwareRayTracing"), O.bHardwareRayTracing ? 1 : 0);
-	// with hardware ray tracing off, build no ray-tracing scene at all: no GPU memory for it, no budget warning
-	CVar(TEXT("r.RayTracing.Enable"), O.bHardwareRayTracing ? 1 : 0);
+	// hardware ray tracing is not in this project (r.RayTracing=False): always software Lumen, no ray-tracing scene
+	CVar(TEXT("r.Lumen.HardwareRayTracing"), 0);
+	CVar(TEXT("r.RayTracing.Enable"), 0);
 	CVar(TEXT("r.VolumetricCloud"), O.bVolumetricClouds ? 1 : 0);
 	CVarF(TEXT("bc.TownDensity"), FMath::Clamp(O.TownDensity, 0.1f, 1.0f));
 	if (IConsoleVariable* BD = IConsoleManager::Get().FindConsoleVariable(TEXT("bc.BoatDetail")))
