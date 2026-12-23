@@ -84,6 +84,7 @@ private:
 	FEngineState Eng[MaxEngines];
 	FEnginePhysSim Phys[MaxEngines];   // physical engine model, one per engine
 	bool bPhys = false;
+	float TickLp = 0.0f, TickLp2 = 0.0f, TickLp3 = 0.0f, Bubble2 = 0.0f;
 	FEngineVoice V;
 	float Rpm = 0.0f, Load = 0.0f, Thr = 0.0f, ThrPrev = 0.0f;
 	double WhinePhase = 0.0, SuperPhase = 0.0, TurbinePhase = 0.0, TickPhase = 0.0, CompPhase = 0.0, InjPhase = 0.0;

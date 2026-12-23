@@ -24,6 +24,10 @@ struct FEnginePhysSpec
 	bool bDirectInjection = false;  // two-stroke DI: stratified, clean idle
 	bool bCrossPlane = false;       // V8 cross-plane crank (inboard / sterndrive): uneven pulses per bank
 	uint32_t Seed = 1;
+	/** maker's house sound, as physical differences: 0 neutral, 1 raspy (Mercury / Mariner style: short sharp
+	 *  passages, wide exhaust ports), 2 smooth (Yamaha style: longer passages, intake-forward), 3 throaty
+	 *  (Evinrude / Johnson style: long midsection, deep resonance), 4 quiet (Suzuki / Tohatsu style: well damped) */
+	int House = 0;
 };
 
 class FEnginePhysSim
@@ -37,6 +41,20 @@ public:
 	{
 		Spec = S;
 		Fs = SampleRate;
+		{
+			static const float HRun[5]    = {1.0f, 0.85f, 1.1f, 1.25f, 1.05f};
+			static const float HMid[5]    = {1.0f, 0.9f, 1.05f, 1.3f, 1.1f};
+			static const float HPort[5]   = {1.0f, 1.15f, 0.95f, 1.05f, 0.9f};
+			static const float HLoss[5]   = {0.85f, 0.92f, 0.8f, 0.78f, 0.72f};
+			static const float HTurb[5]   = {0.6f, 0.75f, 0.55f, 0.6f, 0.45f};
+			static const float HBright[5] = {5.0f, 6.0f, 4.5f, 4.5f, 4.0f};
+			static const float HInt[5]    = {1.0f, 0.9f, 1.4f, 1.1f, 0.8f};
+			static const float HStr[5]    = {1.0f, 1.2f, 0.8f, 1.1f, 0.8f};
+			static const float HWat[5]    = {0.18f, 0.22f, 0.16f, 0.14f, 0.14f};
+			const int h = std::min(std::max(S.House, 0), 4);
+			KRun = HRun[h]; KMid = HMid[h]; KPort = HPort[h]; KLoss = HLoss[h]; KBright = HBright[h];
+			KInt = HInt[h]; KStr = HStr[h]; KWat = HWat[h]; KTurb = HTurb[h];
+		}
 		Rng = 2654435761u * (S.Seed | 1u);
 		const int N = std::max(1, std::min(S.Cylinders, 12));
 		NCyl = N;
@@ -69,7 +87,7 @@ public:
 			TrOpen = 120.0f;                                     // transfer duration ~120 deg (touring outboard)
 			XExh = PistonX(ExhOpen);
 			XTr = PistonX(TrOpen);
-			WExh = 0.65f * Bore;
+			WExh = 0.65f * Bore * KPort;
 			WTr = 0.95f * Bore;
 			VccMax = Vd * 1.45f / 0.45f;                          // crankcase compression ratio 1.45
 			ReedA = 0.35f * Apist;
@@ -115,7 +133,7 @@ public:
 		const float Cs = 520.0f;   // speed of sound in hot exhaust
 		auto Samples = [&](float L) { return std::max(2, (int)std::lround(L / Cs * Fs)); };
 		const float Scale = std::sqrt(std::max(DispL, 0.2f) / 2.0f);
-		const float RunnerL = (S.Kind == 0 ? 0.22f : 0.45f) * (0.8f + 0.2f * Scale);
+		const float RunnerL = (S.Kind == 0 ? 0.22f : 0.45f) * (0.8f + 0.2f * Scale) * KRun;
 		for (int i = 0; i < N; ++i)
 		{
 			const float L = RunnerL * (1.0f + 0.05f * Frand());
@@ -131,8 +149,8 @@ public:
 			Banks[b].Back.Init(Samples(BankL * (1.0f + 0.03f * b)));
 		}
 		// outboard midsection: the exhaust drops through the driveshaft housing to the prop hub
-		Mid.Fwd.Init(Samples(0.55f * (0.85f + 0.15f * Scale)));
-		Mid.Back.Init(Samples(0.55f * (0.85f + 0.15f * Scale)));
+		Mid.Fwd.Init(Samples(0.55f * (0.85f + 0.15f * Scale) * KMid));
+		Mid.Back.Init(Samples(0.55f * (0.85f + 0.15f * Scale) * KMid));
 		RadPrev = 0.0f;
 		for (float& v : Block) v = 0.0f;
 	}
@@ -148,7 +166,7 @@ public:
 		const float CycleDeg = Spec.Stroke == 2 ? 360.0f : 720.0f;
 		// throttle: two-stroke reed intake area / four-stroke manifold pressure (idle ~0.35 bar)
 		const float Thr = std::min(std::max(Throttle, 0.0f), 1.0f);
-		const float Idle0 = Spec.Stroke == 2 ? (Spec.bDirectInjection ? 0.08f : IdleOpenCarb) : 0.035f;
+		const float Idle0 = Spec.Stroke == 2 ? (Spec.bDirectInjection ? IdleOpenDI : IdleOpenCarb) : 0.035f;
 		const float Open = Idle0 + (1.0f - Idle0) * Thr * Thr;   // idle stop: the throttle is never fully shut
 		const float Pman = Patm * (0.33f + 0.67f * std::sqrt(Thr));
 		const float IdleK = std::min(std::max(1.0f - (Rpm - 600.0f) / 900.0f, 0.0f), 1.0f);
@@ -206,7 +224,10 @@ public:
 				// gas exchange
 				P = (Gam - 1.0f) * C.U / V;
 				const float Tc = std::min(std::max(C.U / (C.M * Cv()), 250.0f), 3200.0f);
-				const float Phead = Patm + C.Out + C.Back.Peek(); // approximate pressure at the runner head
+				// pressure in the small port volume behind the valve/port: it fills from the pipe waves over a
+				// fraction of a millisecond (without it the explicit cylinder-pipe coupling rings at Nyquist)
+				C.PortP += (C.Out + C.Back.Peek() - C.PortP) * 0.12f;
+				const float Phead = Patm + C.PortP;
 				float Aex = 0.0f, Ain = 0.0f;
 				if (Spec.Stroke == 2)
 				{
@@ -297,7 +318,17 @@ public:
 				C.Fresh = std::min(std::max(C.Fresh, 0.0f), C.M);
 				// flow into the runner -> acoustic wave (rho c u = Z q); losses at the head
 				const float Rho = std::max(Phead, 2e4f) / (Rg * 800.0f);
-				C.Qacc += MdotEx / Rho;
+				float Qv = MdotEx / Rho;
+				if (Aex > 0.0f && MdotEx > 0.0f)
+				{
+					// turbulent jet through the port: the blowdown jet is turbulent, its flow fluctuates by a fraction
+					// that grows with jet velocity (shear-layer noise) - this is the exhaust's rasp and crackle
+					const float U = Qv / (Aex * 0.7f);
+					C.TurbLp += (Frand() - C.TurbLp) * 0.35f;    // shear-layer eddies: energy mostly below ~4 kHz
+					C.TurbLp2 += (C.TurbLp - C.TurbLp2) * 0.35f;
+					Qv *= 1.0f + KTurb * 2.0f * C.TurbLp2 * std::min((Spec.Stroke == 4 ? 0.35f : 0.1f) + U / 250.0f, 1.6f);
+				}
+				C.Qacc += Qv;
 				// block: structure-borne combustion noise follows the rate of pressure rise
 				const float Pn = (Gam - 1.0f) * C.U / V;
 				DbgPeakP = std::max(DbgPeakP, Pn);
@@ -318,8 +349,8 @@ public:
 			const float Q = C.Qacc / Sub;
 			C.Qacc = 0.0f;
 			// pipes lose the highs (wall friction, heat transfer): one-pole loss on each trip
-			C.BackLp += (Back - C.BackLp) * 0.45f;
-			C.QLp += (Q - C.QLp) * 0.5f;
+			C.BackLp += (Back - C.BackLp) * KLoss;
+			C.QLp = Q;
 			C.Out = 0.985f * C.BackLp + Zr * C.QLp;     // closed-ish runner head reflects, plus what the port pushes in
 			C.Fwd.Write(C.Out);
 			if (i == 0) { DbgOutMin = std::min(DbgOutMin, C.Out); DbgOutMax = std::max(DbgOutMax, C.Out); }
@@ -362,14 +393,19 @@ public:
 		}
 		// radiated pressure: the pulsating part of the outlet flow, with a little of its rate of change
 		// (radiation rises with frequency) - the mean flow is not heard
-		const float Dr = 0.75f * Rad + 2.0f * (Rad - RadPrev);
+		// radiation from an open pipe end rises with frequency up to ~ka = 1 (a few kHz for an outlet this size),
+		// then levels off; air absorbs and the cowl / hull shade the top octaves
+		PresLo += (Rad - PresLo) * 0.08f;                 // ~650 Hz
+		PresHi += (Rad - PresHi) * 0.55f;                 // ~6 kHz
+		const float Dr = Rad + KBright * 0.35f * (PresHi - PresLo);
+		AirLp += (Dr - AirLp) * 0.7f;                     // top-octave roll-off (~9 kHz)
 		RadPrev = Rad;
 		// in air (idle relief, dry outlet) vs through the water at the hub (dull, bubbly)
-		WaterLp1 += (Dr - WaterLp1) * 0.05f;
-		WaterLp2 += (WaterLp1 - WaterLp2) * 0.05f;
+		WaterLp1 += (Dr - WaterLp1) * KWat;     // through the water at the hub: ~1.2-1.8 kHz roll-off
+		WaterLp2 += (WaterLp1 - WaterLp2) * KWat;
 		BubLp += (Frand() - BubLp) * 0.02f;
-		const float Water = WaterLp2 * (1.0f + 0.9f * BubLp) * 3.0f;
-		const float Air = Dr;
+		const float Water = WaterLp2 * (1.0f + 0.9f * BubLp) * 1.6f;
+		const float Air = AirLp;
 		float Out = AirShare * Air + (1.0f - AirShare) * Water;
 		DbgE[0] += Air * Air; DbgE[1] += Water * Water;
 		// intake: reed / throttle-body flow pulsing through the airbox (an honk at the box resonance)
@@ -377,7 +413,7 @@ public:
 		const float Id = If - IntakePrev;
 		IntakePrev = If;
 		IntakeRes = Resonate(IntakeRes, IntakeResV, Id, Spec.Stroke == 2 ? 240.0f : 380.0f, 0.12f);
-		Out += IntakeRes * (Spec.Stroke == 2 ? 0.9f : 0.5f) * 6.0e6f;   // calibrated: intake ~ -6 dB under the exhaust at full throttle
+		Out += IntakeRes * (Spec.Stroke == 2 ? 0.9f : 0.5f) * 6.0e6f * KInt;   // calibrated: intake ~ -6 dB under the exhaust at full throttle
 		DbgE[2] += IntakeRes * IntakeRes * 3.6e13f; DbgE[4] += Rad * Rad;
 		// block: structure-borne combustion knock through the powerhead's modes
 		static const float ModeF[3] = {850.0f, 2100.0f, 4300.0f};
@@ -387,8 +423,9 @@ public:
 			Block[k] = Resonate(Block[k], BlockV[k], StructSum, ModeF[k], 0.04f);
 			Struct += Block[k];
 		}
-		Out += Struct * 0.5f * (Spec.bDirectInjection ? 1.6f : 1.0f);   // calibrated: block ~ -10 dB under the exhaust
+		Out += Struct * 0.5f * KStr * (Spec.bDirectInjection ? 1.6f : 1.0f);   // calibrated: block ~ -10 dB under the exhaust
 		DbgE[3] += Struct * Struct * 0.25f;
+		DbgS[0] = Air; DbgS[1] = Water; DbgS[2] = IntakeRes * 6.0e6f; DbgS[3] = Struct * 0.5f; DbgS[4] = Rad; DbgS[5] = Cyl[0].Out;
 		(void)Load; (void)IdleK;
 		// remove DC and sub-audio drift (two one-pole high-passes at ~25 Hz)
 		const float Kh = 1.0f - 2.0f * 3.14159265f * 25.0f / Fs;
@@ -419,7 +456,7 @@ private:
 		float Mcc = 0.0f, Ucc = 0.0f, VccPrev = 0.0f;
 		bool bBurning = false;
 		float Qcycle = 0.0f, Burned = 0.0f, FreshAtSpark = 0.0f, BurnSpeed = 1.0f;
-		float Qacc = 0.0f, Out = 0.0f, Pprev = 0.0f, RisePrev = 0.0f, BackLp = 0.0f, QLp = 0.0f;
+		float Qacc = 0.0f, Out = 0.0f, Pprev = 0.0f, RisePrev = 0.0f, BackLp = 0.0f, QLp = 0.0f, PortP = 0.0f, TurbLp = 0.0f, TurbLp2 = 0.0f;
 		FDelay Fwd, Back;
 	};
 	struct FRunner { float A = 1e-3f; };
@@ -481,19 +518,29 @@ private:
 		if (Pd > Pu) { std::swap(Pu, Pd); std::swap(Tu, Td); Sign = -1.0f; }
 		float Pr = Pd / std::max(Pu, 1.0f);
 		Pr = std::max(Pr, 0.537f);   // choked
+		// very small pressure differences: viscous (linear) flow - the inviscid formula's infinite slope at
+		// equal pressures would make the cylinder / exhaust coupling numerically unstable
+		constexpr float PrLam = 0.99f;
+		float LamK = 1.0f;
+		if (Pr > PrLam) { LamK = (1.0f - Pr) / (1.0f - PrLam); Pr = PrLam; }
 		const float Fk = std::min((Pr - 0.537f) / (1.0f - 0.537f), 1.0f) * 256.0f;
 		const int Ik = std::min((int)Fk, 255);
 		const float Psi = PsiTab[Ik] + (PsiTab[Ik + 1] - PsiTab[Ik]) * (Fk - Ik);
-		return Sign * A * Pu / std::sqrt(Rg * std::max(Tu, 200.0f)) * Psi;
+		return Sign * LamK * A * Pu / std::sqrt(Rg * std::max(Tu, 200.0f)) * Psi;
 	}
 	static constexpr float Cv() { return Rg / (Gam - 1.0f); }
 	static constexpr float Cp() { return Gam * Rg / (Gam - 1.0f); }
 	float OutGain() const { return GainK; }
 public:
-	float GainK = 1.6e-5f;
-	float IdleOpenCarb = 0.008f;
-	int SubSteps = 2;   // idle airflow ~2 g/s for a 115 hp V4
-	float DbgPeakP = 0.0f; int DbgFires = 0, DbgMiss = 0; double DbgE[5] = {0,0,0,0,0}; float DbgOutMin = 0, DbgOutMax = 0; float DbgFresh = 0.0f, DbgPcc = 0.0f, DbgPcyl = 0.0f, DbgPhead = 0.0f, DbgTrans = 0.0f;     // overall level (set by the owner after calibration)
+	float GainK = 1.6e-5f;           // overall level (calibrated)
+	float IdleOpenCarb = 0.005f;     // carb two-stroke idle stop: ~15-20 % of cycles misfire (the "four-stroking" lope)
+	float IdleOpenDI = 0.015f;       // DI idle: lean stratified charge, ~14 bar peak
+	int SubSteps = 2;
+private:
+	float PresLo = 0, PresHi = 0, AirLp = 0;
+	float KRun = 1, KMid = 1, KPort = 1, KLoss = 0.75f, KBright = 4, KInt = 1, KStr = 1, KWat = 0.18f, KTurb = 0.45f;
+public:
+	float DbgPeakP = 0.0f; int DbgFires = 0, DbgMiss = 0; double DbgE[5] = {0,0,0,0,0}; float DbgS[6] = {}; float DbgOutMin = 0, DbgOutMax = 0; float DbgFresh = 0.0f, DbgPcc = 0.0f, DbgPcyl = 0.0f, DbgPhead = 0.0f, DbgTrans = 0.0f;   // diagnostics
 private:
 	float Frand() { Rng = Rng * 1664525u + 1013904223u; return (float)((Rng >> 8) & 0xFFFF) / 32768.0f - 1.0f; }
 	float Frand01() { return 0.5f * (Frand() + 1.0f); }

@@ -78,6 +78,7 @@ void UEngineSynthWave::RebuildVoice()
 			P.bDirectInjection = V.Stroke == 2 && !V.bCarbTwoStroke;
 			P.bCrossPlane = V.bVee && V.Stroke == 4 && V.Cylinders == 8 && V.Kind != 0;
 			P.Seed = V.Seed * 7919u + (uint32)e * 104729u;
+			P.House = V.House;
 			Phys[e].Setup(P, (float)SynthRate);
 			Phys[e].SubSteps = V.bLowDetail ? 1 : 2;
 		}
@@ -264,7 +265,7 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 			{
 				// outboards: at idle the exhaust is heard through the idle relief (in air), at speed it goes out
 				// under water through the prop hub; inboards and sterndrives: wet exhaust at the transom
-				const float AirShare = V.Kind == 0 ? FMath::Clamp(0.8f - 0.6f * Load, 0.2f, 0.8f) : 0.65f;
+				const float AirShare = V.Kind == 0 ? FMath::Clamp(0.85f - 0.4f * Load, 0.45f, 0.85f) : 0.7f;   // on board you hear the powerhead and exhaust in air too
 				float PhysMix = 0.0f;
 				for (int32 e = 0; e < NEng; ++e)
 				{
@@ -277,7 +278,8 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 			// wet exhaust: gas bubbling out under water - a gurgle that comes and goes, strongest at low speed
 			BubbleEnv += ((Frand() > 0.9996f ? 1.0f : 0.0f) - BubbleEnv) * 0.0015f;
 			Bubble += (Frand() - Bubble) * 0.05f;
-			S += (V.Kind <= 1 ? 0.10f : 0.05f) * Bubble * (0.3f + BubbleEnv * 3.0f) * (0.4f + 0.6f * IdleK) * (V.Kind == 3 ? 0.3f : 1.0f);
+			Bubble2 += (Bubble - Bubble2) * 0.08f;   // second stage: water slap has no hiss above a few kHz
+			S += (V.Kind <= 1 ? 0.10f : 0.05f) * (bPhys ? 2.2f * Bubble2 : Bubble) * (0.3f + BubbleEnv * 3.0f) * (0.4f + 0.6f * IdleK) * (V.Kind == 3 ? 0.3f : 1.0f);
 			// valve train (four-strokes): a light tick at cam speed, heard mostly at idle
 			if (V.Stroke == 4)
 			{
@@ -286,7 +288,16 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 				TickPhase = FMath::Fmod(TickPhase + TickHz * Dt, 1.0);
 				if (TickPhase < PrevTick) TickEnv = 1.0f;
 				TickEnv *= 0.985f;
-				S += 0.02f * TickEnv * Frand() * (0.3f + IdleK);
+				const float Tn = Frand();
+				if (!bPhys) S += 0.02f * TickEnv * Tn * (0.3f + IdleK);
+				else
+				{
+					// valve-train / injector tick: a short metallic click in the 2-5 kHz band, not broadband hiss
+					TickLp += (Tn - TickLp) * 0.38f;
+					TickLp2 += (TickLp - TickLp2) * 0.38f;      // two poles at ~3.6 kHz
+					TickLp3 += (TickLp2 - TickLp3) * 0.2f;      // minus the part below ~1.6 kHz
+					S += 0.045f * TickEnv * (TickLp2 - TickLp3) * (0.3f + IdleK);
+				}
 			}
 			if (Ch == 1)
 			{
