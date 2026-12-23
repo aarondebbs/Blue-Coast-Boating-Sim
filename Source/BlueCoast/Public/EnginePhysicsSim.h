@@ -54,6 +54,12 @@ public:
 			const int h = std::min(std::max(S.House, 0), 4);
 			KRun = HRun[h]; KMid = HMid[h]; KPort = HPort[h]; KLoss = HLoss[h]; KBright = HBright[h];
 			KInt = HInt[h]; KStr = HStr[h]; KWat = HWat[h]; KTurb = HTurb[h];
+			// water-jacketed exhaust with cooling-water spray and an expansion chamber in the midsection: very lossy,
+			// so its resonances are broad (a lightly damped pipe makes the pitch hop between harmonics in the mid range)
+			KHead = 0.8f; KJunc = 0.85f; KEnd = S.Kind == 0 ? 0.4f : 0.55f;
+			// the throb's level relative to the exhaust falls with engine size (measured: ~ displacement^-0.6), so it is
+			// normalised to sit at a constant share of the sound for every engine
+			KTq = TqShare * (S.Stroke == 2 ? 3.0f : 2.5f) * 11.0f * std::pow(std::max(S.Hp / (S.Stroke == 2 ? 72.0f : 62.0f), 0.05f) / 2.0f, -0.6f);
 		}
 		Rng = 2654435761u * (S.Seed | 1u);
 		const int N = std::max(1, std::min(S.Cylinders, 12));
@@ -171,7 +177,7 @@ public:
 		const float Pman = Patm * (0.33f + 0.67f * std::sqrt(Thr));
 		const float IdleK = std::min(std::max(1.0f - (Rpm - 600.0f) / 900.0f, 0.0f), 1.0f);
 		float IntakeFlow = 0.0f;
-		float StructSum = 0.0f;
+		float StructSum = 0.0f, TorqueSum = 0.0f;
 		for (int sub = 0; sub < (int)Sub; ++sub)
 		{
 			CrankDeg += DegPerS * H;
@@ -332,6 +338,8 @@ public:
 				// block: structure-borne combustion noise follows the rate of pressure rise
 				const float Pn = (Gam - 1.0f) * C.U / V;
 				DbgPeakP = std::max(DbgPeakP, Pn);
+				// crank torque from this cylinder: gas force times the piston's lever arm (dx/dtheta)
+				TorqueSum += (Pn - Patm) * Apist * (PistonX(A + 1.0f) - PistonX(A - 1.0f)) * 28.65f;
 				const float Rise = Pn - C.Pprev;
 				C.Pprev = Pn;
 				StructSum += (Rise - C.RisePrev);
@@ -351,7 +359,7 @@ public:
 			// pipes lose the highs (wall friction, heat transfer): one-pole loss on each trip
 			C.BackLp += (Back - C.BackLp) * KLoss;
 			C.QLp = Q;
-			C.Out = 0.985f * C.BackLp + Zr * C.QLp;     // closed-ish runner head reflects, plus what the port pushes in
+			C.Out = KHead * C.BackLp + Zr * C.QLp;     // closed-ish runner head reflects, plus what the port pushes in
 			C.Fwd.Write(C.Out);
 			if (i == 0) { DbgOutMin = std::min(DbgOutMin, C.Out); DbgOutMax = std::max(DbgOutMax, C.Out); }
 			Arrive[i] = C.Fwd.ReadAhead();
@@ -364,9 +372,9 @@ public:
 			float Sum = BankBack;
 			for (int i = 0; i < NCyl; ++i) if (Cyl[i].Bank == b) { Sum += Arrive[i]; ++K; }
 			const float Pj = 2.0f * Sum / K;
-			for (int i = 0; i < NCyl; ++i) if (Cyl[i].Bank == b) Cyl[i].Back.Write(0.99f * (Pj - Arrive[i]));
+			for (int i = 0; i < NCyl; ++i) if (Cyl[i].Bank == b) Cyl[i].Back.Write(KJunc * (Pj - Arrive[i]));
 			const float ToPipe = Pj - BankBack;
-			Banks[b].Fwd.Write(0.99f * ToPipe);
+			Banks[b].Fwd.Write(KJunc * ToPipe);
 			BankOut[b] = Banks[b].Fwd.ReadAhead();
 		}
 		float Rad = 0.0f;
@@ -378,17 +386,17 @@ public:
 			float Sum = MidBack;
 			for (int b = 0; b < NBank; ++b) Sum += BankOut[b];
 			const float Pj = 2.0f * Sum / K;
-			for (int b = 0; b < NBank; ++b) Banks[b].Back.Write(0.99f * (Pj - BankOut[b]));
-			Mid.Fwd.Write(0.99f * (Pj - MidBack));
+			for (int b = 0; b < NBank; ++b) Banks[b].Back.Write(KJunc * (Pj - BankOut[b]));
+			Mid.Fwd.Write(KJunc * (Pj - MidBack));
 			const float End = Mid.Fwd.ReadAhead();
-			Rad = OpenEnd(End, Mid, 0.75f);
+			Rad = OpenEnd(End, Mid, KEnd);
 		}
 		else
 		{
 			for (int b = 0; b < NBank; ++b)
 			{
 				const float End = BankOut[b];
-				Rad += OpenEnd(End, Banks[b], 0.8f);
+				Rad += OpenEnd(End, Banks[b], KEnd);
 			}
 		}
 		// radiated pressure: the pulsating part of the outlet flow, with a little of its rate of change
@@ -412,9 +420,19 @@ public:
 		const float If = IntakeFlow * Fs;
 		const float Id = If - IntakePrev;
 		IntakePrev = If;
-		IntakeRes = Resonate(IntakeRes, IntakeResV, Id, Spec.Stroke == 2 ? 240.0f : 380.0f, 0.12f);
-		Out += IntakeRes * (Spec.Stroke == 2 ? 0.9f : 0.5f) * 6.0e6f * KInt;   // calibrated: intake ~ -6 dB under the exhaust at full throttle
+		// airbox / plenum: a broad, well-damped resonance (silencer foam, large volume) - a narrow one would pick out
+		// whichever engine harmonic sits on it and make the pitch jump through the rev range
+		const float BoxF = (Spec.Stroke == 2 ? 240.0f : 380.0f) * std::pow(200.0f / std::max(Spec.Hp, 20.0f), 0.2f);
+		IntakeRes = Resonate(IntakeRes, IntakeResV, Id, BoxF, 0.45f);
+		Out += IntakeRes * (Spec.Stroke == 2 ? 0.9f : 0.5f) * 3.0e6f * KInt;   // calibrated: intake ~ -6 dB under the exhaust at full throttle
 		DbgE[2] += IntakeRes * IntakeRes * 3.6e13f; DbgE[4] += Rad * Rad;
+		// mounts and transom: the crank torque surges once per firing; through the engine mounts and the hull this is
+		// the low throb heard (and felt) at the helm, always at the firing frequency
+		const float Tq = TorqueSum / Sub;
+		TqLp1 += (Tq - TqLp1) * 0.045f;   // ~350 Hz: hull and mounts pass only the low part
+		TqLp2 += (TqLp1 - TqLp2) * 0.045f;
+		Out += TqLp2 * KTq;
+		DbgS[6] = TqLp2 * KTq;
 		// block: structure-borne combustion knock through the powerhead's modes
 		static const float ModeF[3] = {850.0f, 2100.0f, 4300.0f};
 		float Struct = 0.0f;
@@ -537,10 +555,11 @@ public:
 	float IdleOpenDI = 0.015f;       // DI idle: lean stratified charge, ~14 bar peak
 	int SubSteps = 2;
 private:
+	float TqLp1 = 0, TqLp2 = 0, KTq = 50.0f, TqShare = 1.0f;   // firing throb: 3x (two-stroke) / 2.5x (four-stroke) the exhaust - keeps the firing pitch steady through the rev range
 	float PresLo = 0, PresHi = 0, AirLp = 0;
-	float KRun = 1, KMid = 1, KPort = 1, KLoss = 0.75f, KBright = 4, KInt = 1, KStr = 1, KWat = 0.18f, KTurb = 0.45f;
+	float KRun = 1, KMid = 1, KPort = 1, KLoss = 0.75f, KBright = 4, KInt = 1, KStr = 1, KWat = 0.18f, KTurb = 0.45f, KHead = 0.8f, KJunc = 0.85f, KEnd = 0.4f;
 public:
-	float DbgPeakP = 0.0f; int DbgFires = 0, DbgMiss = 0; double DbgE[5] = {0,0,0,0,0}; float DbgS[6] = {}; float DbgOutMin = 0, DbgOutMax = 0; float DbgFresh = 0.0f, DbgPcc = 0.0f, DbgPcyl = 0.0f, DbgPhead = 0.0f, DbgTrans = 0.0f;   // diagnostics
+	float DbgPeakP = 0.0f; int DbgFires = 0, DbgMiss = 0; double DbgE[5] = {0,0,0,0,0}; float DbgS[7] = {}; float DbgOutMin = 0, DbgOutMax = 0; float DbgFresh = 0.0f, DbgPcc = 0.0f, DbgPcyl = 0.0f, DbgPhead = 0.0f, DbgTrans = 0.0f;   // diagnostics
 private:
 	float Frand() { Rng = Rng * 1664525u + 1013904223u; return (float)((Rng >> 8) & 0xFFFF) / 32768.0f - 1.0f; }
 	float Frand01() { return 0.5f * (Frand() + 1.0f); }
