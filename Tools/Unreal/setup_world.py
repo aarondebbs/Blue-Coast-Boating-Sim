@@ -84,9 +84,17 @@ import os
 import glob
 audio_src = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Audio", "Source")
 sounds_added = 0
+# re-import a sound when its WAV changed since the last run (e.g. a retuned trim pump after git pull)
+import json as _json
+snd_stamp_path = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "BlueCoastSoundImports.json")
+try:
+    snd_stamps = _json.load(open(snd_stamp_path))
+except Exception:
+    snd_stamps = {}
 for wav in sorted(glob.glob(os.path.join(audio_src, "*.wav"))):
     name = os.path.splitext(os.path.basename(wav))[0]
-    if unreal.EditorAssetLibrary.does_asset_exist("/Game/Audio/" + name):
+    stamp = "%d:%d" % (os.path.getsize(wav), int(os.path.getmtime(wav)))
+    if unreal.EditorAssetLibrary.does_asset_exist("/Game/Audio/" + name) and snd_stamps.get(name) == stamp:
         continue
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", wav)
@@ -101,7 +109,13 @@ for wav in sorted(glob.glob(os.path.join(audio_src, "*.wav"))):
         try_set(snd, "looping", "Loop" in name)
         unreal.EditorAssetLibrary.save_loaded_asset(snd)
         sounds_added += 1
-log.append(f"imported {sounds_added} sounds (engine + key, starter, trim pump, gears)" if sounds_added else "sounds already imported")
+        snd_stamps[name] = stamp
+try:
+    with open(snd_stamp_path, "w") as f:
+        _json.dump(snd_stamps, f, indent=1)
+except Exception:
+    pass
+log.append(f"imported {sounds_added} sounds (engine + key, starter, trim pump, gears)" if sounds_added else "sounds up to date")
 
 # Master paint material: hull gelcoat colour, accent, antifouling and prop finishes all use it (Color/Metallic/Roughness).
 if unreal.EditorAssetLibrary.does_asset_exist("/Game/Boats/M_BlueCoastPaint"):
