@@ -299,7 +299,7 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 					S += 0.045f * TickEnv * (TickLp2 - TickLp3) * (0.3f + IdleK);
 				}
 			}
-			if (Ch == 1)
+			if (Ch == 1 && !V.bCarbTwoStroke)
 			{
 				// direct injection: belt-driven air compressor whine (~2.5x crank) and the injectors' clatter,
 				// both loudest at idle and low speed where the exhaust is quiet - the signature of these engines

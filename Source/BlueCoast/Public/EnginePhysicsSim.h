@@ -405,7 +405,10 @@ public:
 		// then levels off; air absorbs and the cowl / hull shade the top octaves
 		PresLo += (Rad - PresLo) * 0.08f;                 // ~650 Hz
 		PresHi += (Rad - PresHi) * 0.55f;                 // ~6 kHz
-		const float Dr = Rad + KBright * 0.35f * (PresHi - PresLo);
+		// carb / EFI two-strokes at idle are dull and bassy (owner recording of a racing 2.5 L V6 on the hose: the
+		// 1.2-5 kHz band ~18 dB under the firing note); the crack comes in as the throttle opens
+		const float BrightK = (Spec.Stroke == 2 && !Spec.bDirectInjection) ? 0.2f + 0.8f * std::min(Thr * 1.5f, 1.0f) : 1.0f;
+		const float Dr = Rad + KBright * BrightK * 0.35f * (PresHi - PresLo);
 		AirLp += (Dr - AirLp) * 0.7f;                     // top-octave roll-off (~9 kHz)
 		RadPrev = Rad;
 		// in air (idle relief, dry outlet) vs through the water at the hub (dull, bubbly)
