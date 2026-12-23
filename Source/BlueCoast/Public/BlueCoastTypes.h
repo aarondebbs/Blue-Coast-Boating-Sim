@@ -120,7 +120,7 @@ struct FBlueCoastPlayerOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ShadingQuality = -1;
 	/** 0 Off, 1 FXAA, 2 TAA, 3 TSR */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 AntiAliasing = 3;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ResolutionScale = 100.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ResolutionScale = 75.0f;   // TSR upscales from 75 %: near-native look, ~40 % fewer pixels shaded
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bMotionBlur = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bDepthOfField = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bBloom = true;
@@ -143,7 +143,7 @@ struct FBlueCoastPlayerOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 BoatDetail = 2;
 	/** AI boats cruising round the islands (host / single player). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float AIBoatCount = 10.0f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TownDrawDistanceKm = 8.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TownDrawDistanceKm = 5.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString LastJoinAddress = TEXT("127.0.0.1");
 };
 

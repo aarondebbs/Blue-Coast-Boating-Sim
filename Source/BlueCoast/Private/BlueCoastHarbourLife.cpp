@@ -23,8 +23,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogHarbourLife, Log, All);
 
 namespace HarbourLife
 {
-	constexpr float MotionRangeCm = 80000.0f;     // moored boats ride the waves within 800 m of the camera
-	constexpr float SmoothRangeCm = 40000.0f;     // ... and are moved every frame within 400 m (else 10 times a second)
+	constexpr float MotionRangeCm = 50000.0f;     // moored boats ride the waves within 500 m of the camera
+	constexpr float SmoothRangeCm = 15000.0f;     // ... and are moved every frame within 150 m (else 10 times a second)
 	constexpr float BoatDrawCm = 200000.0f;       // drawn out to 2 km
 	constexpr float GullRangeCm = 250000.0f;      // gulls fly (and are drawn) within 2.5 km of the camera
 	constexpr float LampLightRangeCm = 60000.0f;  // the nearest lamps within 600 m cast real light at night

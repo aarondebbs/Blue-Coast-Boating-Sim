@@ -916,7 +916,7 @@ void ABlueCoastTerrain::BuildPorts()
 
 static TAutoConsoleVariable<float> CVarTownDensity(TEXT("bc.TownDensity"), 1.0f,
 	TEXT("Fraction of town buildings, trees and farmhouses built (0.1-1). Applies on the next map load."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarTownDrawKm(TEXT("bc.TownDrawDistanceKm"), 8.0f,
+static TAutoConsoleVariable<float> CVarTownDrawKm(TEXT("bc.TownDrawDistanceKm"), 5.0f,
 	TEXT("How far away buildings are drawn, in km (trees and roads: half of this)."), ECVF_Default);
 
 UHierarchicalInstancedStaticMeshComponent* ABlueCoastTerrain::AddInstancer(UStaticMesh* Mesh, UMaterialInterface* Mat, float CullCm, bool bShadows)

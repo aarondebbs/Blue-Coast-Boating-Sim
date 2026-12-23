@@ -2726,7 +2726,21 @@ void ABoatPawn::UpdateAudio()
 	{
 		return;
 	}
-	if (RunFade <= 0.001f)
+	// other boats far from the listener: the procedural engine voice costs CPU on the audio thread whether or not
+	// it can be heard, so it is stopped beyond ~800 m (restarted inside ~700 m)
+	bool bFar = false;
+	if (!IsLocallyControlled())
+	{
+		if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+		{
+			if (PC->PlayerCameraManager)
+			{
+				const float D = FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(), GetActorLocation());
+				bFar = D > (EngineAudio->IsPlaying() ? 80000.0f : 70000.0f);
+			}
+		}
+	}
+	if (RunFade <= 0.001f || bFar)
 	{
 		if (EngineAudio->IsPlaying())
 		{
