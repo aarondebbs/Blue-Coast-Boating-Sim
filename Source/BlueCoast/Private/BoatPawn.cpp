@@ -2528,6 +2528,10 @@ FEngineVoice ABoatPawn::MakeEngineVoice()
 		Vc.IdleRpm = E.IdleRPM;
 		Vc.MaxRpm = FMath::Max(E.RatedRPM * 1.04f, Spec.MaxRPM);
 		Vc.bCarbTwoStroke = E.Stroke == 2 && !FString(E.Name).Contains(TEXT("DI"));
+		if (E.Stroke == 2 && E.Cylinders == 6)       Vc.Character = 1;   // two-stroke V6: direct-injection voice
+		else if (E.Stroke == 2 && E.Cylinders == 4)  Vc.Character = 2;   // two-stroke V4
+		else if (E.Stroke == 2 && E.Cylinders == 3)  Vc.Character = 3;   // inline-3 two-stroke
+		else if (E.Stroke == 4 && E.Kind == EEngineKind::Outboard) Vc.Character = 4;
 	}
 	else
 	{
