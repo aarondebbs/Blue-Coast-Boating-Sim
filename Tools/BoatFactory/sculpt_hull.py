@@ -30,21 +30,21 @@ class Lines:
         if t < 0.27:
             return b * (0.9 + 0.1 * math.sin(t / 0.27 * math.pi / 2))
         u = (t - 0.27) / 0.73
-        return b * max(1.0 - u ** 1.55, 0.0)
+        return max(b * (1.0 - u ** 1.55), 0.16 * (1.0 - u ** 8))   # rounded snub nose, ~0.3 m wide (front photo)
 
     def keel_z(self, t):
-        u = max((t - 0.55) / 0.45, 0.0)
-        return 0.62 * self.D * u ** 1.8           # forefoot sweeps up to the stem
+        u = max((t - 0.45) / 0.55, 0.0)
+        return 0.78 * self.D * u ** 2.0           # long forefoot curve sweeping up to a raked stem (side photo)
 
     def sheer_z(self, t):
-        return self.D * (1.0 + 0.04 * t)          # nearly flat, a touch higher at the bow
+        return self.D * (1.0 + 0.2 * t ** 1.4)    # deck rises toward the bow (side photo: bow tip well above the stern)
 
     def crown(self, t):
         return 0.075 * self.half_beam(t) * 2 + 0.02   # foredeck camber
 
     def chine(self, t):
         b = self.half_beam(t)
-        yc = 0.84 * b
+        yc = (0.84 - 0.2 * max((t - 0.4) / 0.6, 0.0) ** 1.2) * b   # chine tucks in forward: flared bow (front photo)
         zk = self.keel_z(t)
         zc = zk + yc * math.tan(self.deadrise)
         # forward the chine rises toward the sheer and meets the stem about 40 % up
@@ -62,9 +62,9 @@ class Lines:
             (0.45 * yc, zk + 0.45 * yc * math.tan(self.deadrise) * 0.98),   # 1 bottom
             (yc, zc),                                          # 2 chine (crease)
             (yc + 0.02 * b, zc + 0.012),                       # 3 chine flat (spray rail lip)
-            (0.97 * b, zc + 0.45 * (zs - zc)),                 # 4 topside
+            ((0.995 - 0.1 * max((t - 0.4) / 0.6, 0.0)) * b, zc + 0.5 * (zs - zc)),   # 4 topside: straight aft, flared forward
             (b, zs),                                           # 5 sheer (crease)
-            (0.9 * b, zs + 0.35 * self.crown(t)),              # 6 deck edge
+            (0.96 * b, zs + 0.2 * self.crown(t)),              # 6 deck edge (tight radius: crisp shoulder)
             (0.45 * b, zs + 0.85 * self.crown(t)),             # 7 deck
             (0.0, zs + self.crown(t)),                         # 8 deck centreline
         ]
@@ -90,7 +90,7 @@ def build(lines, name="Hull", stations=28):
         n = len(half)
         creases.append([n - 1 - c for c in cidx] + [n + c - 1 for c in cidx])
     # stem: the bow tip
-    stem = bm.verts.new((lines.x(1.0), 0.0, lines.sheer_z(1.0) + 0.01))
+    stem = bm.verts.new((lines.x(1.0) + 0.05, 0.0, lines.sheer_z(1.0) - 0.08))   # nose tip, tucked under the deck edge
     m = len(rings[0])
     for a, b in zip(rings[:-1], rings[1:]):
         for k in range(m):
@@ -155,8 +155,10 @@ def cut_cockpit(hull_ob, lines):
     for p in hull_ob.data.polygons:
         p.use_smooth = True
     # keep the creased look after the boolean: auto-smooth by angle
-    try:
-        bpy.ops.object.shade_auto_smooth(angle=math.radians(35))
-    except Exception:
-        pass
+    for op in ("shade_smooth_by_angle", "shade_auto_smooth"):
+        try:
+            getattr(bpy.ops.object, op)(angle=math.radians(28))
+            break
+        except Exception:
+            continue
     return hull_ob
