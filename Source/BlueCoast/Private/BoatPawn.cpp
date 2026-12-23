@@ -1210,7 +1210,7 @@ void ABoatPawn::UpdateHelm(float Dt)
 	}
 	if (EngineState == EEngineState::Cranking)
 	{
-		CrankTime += Dt;
+		CrankTime += Dt;   // (also drives the starter's battery sag in UpdateHelmAudio)
 		if (CrankTime >= CrankNeeded)
 		{
 			SetEngineState(EEngineState::Running);
@@ -1373,10 +1373,31 @@ void ABoatPawn::UpdateHelmAudio(float Dt)
 		if (!StarterAudio->IsPlaying())
 		{
 			StarterAudio->SetSound(SndStarterLoop);
-			StarterAudio->SetVolumeMultiplier(0.9f * VolumeScale(false));
-			StarterAudio->SetPitchMultiplier(FMath::Clamp(CrankRPM / 250.0f, 0.75f, 1.4f));   // small motors spin faster
 			StarterAudio->Play();
+			CrankPhase = 0.0f;
 		}
+		// Every motor's starter sounds its own: the starter speed (size), a fixed per-boat pitch (no two starters, gears
+		// or batteries alike), the battery sagging the longer it cranks, and the compression rhythm - the whir labours
+		// each time a cylinder comes up on compression ("rur-rur-rur"), at cylinders x crank speed / (60 or 120).
+		int32 Cyl = 4, Stroke = 4;
+		if (Tuning.EngineModel != INDEX_NONE)
+		{
+			const FEngineModel& E = EngineCatalog::Get(Tuning.EngineModel);
+			Cyl = FMath::Max(E.Cylinders, 1);
+			Stroke = E.Stroke == 2 ? 2 : 4;
+		}
+		FRandomStream R((int32)(GetTypeHash(GetName()) ^ 0x5A17));
+		const float Own = R.FRandRange(0.92f, 1.08f);
+		const float Depth = R.FRandRange(0.22f, 0.4f) * (Cyl <= 2 ? 1.3f : (Cyl >= 6 ? 0.75f : 1.0f));   // few cylinders: lumpier
+		const float Sag = FMath::Max(1.0f - 0.06f * CrankTime, 0.82f);
+		const float Spin = CrankRPM * Sag;
+		const float CompHz = Spin / 60.0f * Cyl * (Stroke == 2 ? 1.0f : 0.5f);
+		CrankPhase = FMath::Fmod(CrankPhase + Dt * CompHz, 1.0f);
+		// the rhythm is applied once a frame: fade it out where the frame rate is too low to draw it cleanly (no warble)
+		const float Clean = FMath::Clamp((0.35f - CompHz * Dt) / 0.1f, 0.0f, 1.0f);
+		const float Labour = (0.5f + 0.5f * FMath::Cos(2.0f * PI * CrankPhase)) * Clean + 0.5f * (1.0f - Clean);   // 1 at each compression
+		StarterAudio->SetPitchMultiplier(FMath::Clamp(Spin / 250.0f * Own * (1.0f - 0.07f * Depth * Labour), 0.6f, 1.5f));
+		StarterAudio->SetVolumeMultiplier(0.9f * VolumeScale(false) * (1.0f - Depth * 0.5f + Depth * Labour));
 	}
 	else if (StarterAudio->IsPlaying())
 	{

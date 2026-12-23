@@ -514,6 +514,7 @@ private:
 	float StepRepeat = 0.0f;
 	void StepThrottle(int32 Dir);
 	float CrankRPM = 250.0f;       // starter speed for this motor (SetupCrankProfile)
+	float CrankPhase = 0.0f;       // compression rhythm of the starter whir
 	void SetupCrankProfile();
 	/** Start-up behaviour of this engine: how high it flares when it catches, how fast it settles, its fast idle. */
 	void SetupStartProfile();
