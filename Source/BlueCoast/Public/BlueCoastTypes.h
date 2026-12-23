@@ -74,7 +74,7 @@ struct FBlueCoastPlayerOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MasterVolume = 1.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float EngineVolume = 1.0f;
 	/** 0 Low .. 4 Cinematic (UE scalability). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 GraphicsQuality = 3;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 GraphicsQuality = 2;   // High by default (Epic costs ~30-40 % more GPU for little visible gain)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bFullscreen = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bVSync = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float FieldOfView = 80.0f;
