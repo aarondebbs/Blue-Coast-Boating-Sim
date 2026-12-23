@@ -337,15 +337,18 @@ def ob_shape(brand, cls):
 def export_outboards(folder):
     import drives
     os.makedirs(folder, exist_ok=True)
-    for brand in drives.BRANDS:
-        for cls, hp in OB_CLASSES:
+    jobs = [(b, c, hp, ob_shape(b, c), "") for b in drives.BRANDS for c, hp in OB_CLASSES]
+    # the Apex classic carb V6s (175, 200: class XXL) keep the tall boxy two-stroke hood: an extra "_Boxy" mesh
+    jobs.append(("Apex", "XXL", 200, "boxy", "_Boxy"))
+    for brand, cls, hp, shape, suffix in jobs:
+        if True:
             R.reset_scene()
             mats = boats.make_materials(brand=brand)
             import materials as Mt
             bm = dict(paint=mats["engine"], stainless=mats["stainless"], prop=mats["prop"], dark=mats["grip"],
                       accent=Mt.gelcoat("M_EngineAccent_" + brand, drives.BRANDS[brand]["accent"]))
             root = drives.outboard("OB", brand, hp, bm, (14, 19, 3, 1), os.path.join(folder, "decals"),
-                                   shaft_len=0.508 if hp <= 25 else (0.635 if hp < 200 else 0.762), shape=ob_shape(brand, cls))
+                                   shaft_len=0.508 if hp <= 25 else (0.635 if hp < 200 else 0.762), shape=shape)
             prop = bpy.data.objects["OB_Prop"]
             bpy.context.view_layer.update()
             hub = prop.matrix_world.translation.copy()
@@ -363,7 +366,7 @@ def export_outboards(folder):
             ob = bpy.context.active_object
             bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
             bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-            tag = f"SM_OB_{brand}_{cls}"
+            tag = f"SM_OB_{brand}_{cls}{suffix}"
             ob.name = tag
             e = bpy.data.objects.new("SOCKET_Prop", None)
             bpy.context.scene.collection.objects.link(e)

@@ -3384,7 +3384,17 @@ void ABoatPawn::BuildProps()
 			const FString Name = FString::Printf(TEXT("SM_OB_%s_%s"), *B, Cls);
 			return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Outboards/%s.%s"), *Name, *Name));
 		};
-		UStaticMesh* ObMesh = LoadOb(Brand);
+		UStaticMesh* ObMesh = nullptr;
+		// an engine with its own hood shape (e.g. the Apex classic carb V6s: tall boxy hood) uses that variant if exported
+		if (Tuning.EngineModel != INDEX_NONE && FString(EngineCatalog::Get(Tuning.EngineModel).Cowling) == TEXT("boxy"))
+		{
+			const FString Name = FString::Printf(TEXT("SM_OB_%s_%s_Boxy"), *Brand, Cls);
+			ObMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Outboards/%s.%s"), *Name, *Name));
+		}
+		if (!ObMesh)
+		{
+			ObMesh = LoadOb(Brand);
+		}
 		if (!ObMesh)
 		{
 			ObMesh = LoadOb(TEXT("Tidewell"));

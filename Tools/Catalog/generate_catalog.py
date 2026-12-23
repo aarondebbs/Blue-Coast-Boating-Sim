@@ -79,6 +79,26 @@ TWO_STROKE_BRANDS = {
     "Apex":      ("USA", "di", [25, 40, 60, 75, 90, 115, 150, 175, 200, 225, 250, 300],
                   "racing", "Direct-injection two-strokes: two-stroke punch, cleaner and quieter idle."),
 }
+# Apex classic carburetted V6 two-strokes (an American 1980s-90s loop-charged V6 family's feel: tall boxy black hood,
+# raspy and loud), plus the later race-bred Pro carb V6s: id, hp, displacement, weight, rpm band, idle, ratio, cowling, name
+APEX_CARB_V6 = [
+    ("OB_Apex_150_2S", 150, 2.5, 175, (5000, 5600), 700, 1.87, "boxy", "Apex 150 Classic two-stroke"),
+    ("OB_Apex_175_2S", 175, 2.5, 180, (5000, 5600), 700, 1.87, "boxy", "Apex 175 Classic two-stroke"),
+    ("OB_Apex_200_2S", 200, 2.5, 184, (5250, 5750), 700, 1.87, "boxy", "Apex 200 Classic two-stroke"),
+    ("OB_Apex_225_Pro", 225, 2.5, 190, (5300, 5800), 750, 1.75, "racing", "Apex 225 Pro two-stroke"),
+    ("OB_Apex_300_Pro", 300, 2.5, 195, (5750, 6250), 750, 1.62, "racing", "Apex 300 Pro two-stroke"),
+]
+
+
+def apex_carb_v6():
+    return [dict(id=i, brand="Apex", origin="USA", type="outboard", name=n, hp=hp, layout="V6", cylinders=6,
+                 displacement_l=d, stroke=2, fuel_system="carb", carbureted=True, weight_kg=w, rpm_min=r[0], rpm_max=r[1],
+                 idle_rpm=idle, gear_ratio=g, exhaust="through_hub", cowling=c, tiller=False, shafts_in=[20, 25, 30],
+                 description="Carburetted loop-charged V6 two-strokes: raspy, loud, lumpy idle, hard-hitting.",
+                 trim_range_deg=[-6, 16], tilt_max_deg=70, power_trim=True, power_trim_rate_dps=3.0, tilt_rate_dps=12.0)
+            for i, hp, d, w, r, idle, g, c, n in APEX_CARB_V6]
+
+
 # electric outboards: hp-equivalent -> weight kg, battery kWh typical
 ELECTRIC = {"Voltara": ("Norway", {3: (18, 1.0), 6: (30, 2.0), 9.9: (55, 5.0), 25: (80, 10.0), 40: (120, 30.0), 80: (180, 60.0), 180: (300, 120.0)})}
 
@@ -168,6 +188,7 @@ def engines():
                 trim_range_deg=[-6, 16], tilt_max_deg=70, power_trim=hp >= 40,
                 power_trim_rate_dps=3.0 if hp >= 40 else 0.0, tilt_rate_dps=12.0 if hp >= 40 else 0.0,
             ))
+    out.extend(apex_carb_v6())
     for brand, (origin, table) in ELECTRIC.items():
         for hp, (wt, kwh) in table.items():
             out.append(dict(id=f"OB_{brand}_{hp}_EL", brand=brand, origin=origin, type="outboard", electric=True,
