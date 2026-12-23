@@ -1,4 +1,5 @@
 #include "BlueCoastGameMode.h"
+#include "BlueCoastHarbourLife.h"
 
 #include "BlueCoastGameInstance.h"
 #include "BlueCoastGameState.h"
@@ -81,7 +82,13 @@ void ABlueCoastGameMode::SpawnTraffic()
 		const FBlueCoastLocation* L = Starts[Rng.RandRange(0, Starts.Num() - 1)];
 		// spread out round the spot, away from where players start
 		const float A = Rng.FRandRange(0.0f, 2.0f * PI);
-		const FVector Where = L->Spawn + FVector(FMath::Cos(A), FMath::Sin(A), 0.0f) * Rng.FRandRange(4000.0f, 15000.0f) + FVector(0, 0, 50.0f);
+		FVector Where = L->Spawn + FVector(FMath::Cos(A), FMath::Sin(A), 0.0f) * Rng.FRandRange(4000.0f, 15000.0f) + FVector(0, 0, 50.0f);
+		// never on top of a boat moored at a berth
+		for (int32 Try = 0; Try < 10 && ABlueCoastHarbourLife::IsNearMooring(GetWorld(), Where, 1200.0f); ++Try)
+		{
+			const float A2 = Rng.FRandRange(0.0f, 2.0f * PI);
+			Where = L->Spawn + FVector(FMath::Cos(A2), FMath::Sin(A2), 0.0f) * Rng.FRandRange(6000.0f, 20000.0f) + FVector(0, 0, 50.0f);
+		}
 		const FTransform T(FRotator(0.0f, Rng.FRandRange(0.0f, 360.0f), 0.0f), Where);
 		if (ABoatPawn* Boat = SpawnBoat(Rng.RandRange(0, UBoatCatalog::NumBoats() - 1), T))
 		{

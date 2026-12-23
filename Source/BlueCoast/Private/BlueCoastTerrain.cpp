@@ -1,4 +1,5 @@
 #include "BlueCoastTerrain.h"
+#include "BlueCoastHarbourLife.h"
 
 #include "Async/Async.h"
 #include "Components/SceneComponent.h"
@@ -801,6 +802,34 @@ void ABlueCoastTerrain::BuildPorts()
 			const FVector Root = Edge + Side * Off - Sea * 300.0f;
 			const FVector Mid = Root + Sea * (Len * 0.5f);
 			AddBox(Mid + FVector(0, 0, Deck), FVector(Len, bPort ? 600.0f : 300.0f, 30.0f), Rot, bPort ? Concrete : Wood);
+			// quay lamps every 20 m along the pier, alternating sides, on the deck's edge
+			if (bPort || bMarina || bDine)
+			{
+				int32 n = 0;
+				for (float s = 800.0f; s < Len - 300.0f; s += 2000.0f, ++n)
+				{
+					const float Half = bPort ? 300.0f : 150.0f;
+					LampSpots.Add(Root + Sea * s + Side * ((n % 2 ? 1.0f : -1.0f) * (Half - 40.0f)) + FVector(0, 0, Deck + 15.0f));
+				}
+			}
+			// ports: boats moored stern-to along both sides of each pier (the Mediterranean way). Slots 4.6 m apart;
+			// the fairway between piers keeps ~7.8 m clear
+			if (bPort)
+			{
+				for (float s = 1200.0f; s < Len - 900.0f; s += 460.0f)
+				{
+					for (int32 sd = -1; sd <= 1; sd += 2)
+					{
+						FHarbourBerth B;
+						B.Anchor = Root + Sea * s + Side * (sd * 360.0f);   // 60 cm off the pier edge (fenders)
+						B.Out = Side * (float)sd;
+						B.MaxLengthCm = 1000.0f;
+						B.MaxBeamCm = 400.0f;
+						B.bSternTo = true;
+						Berths.Add(B);
+					}
+				}
+			}
 			// pilings every 6 m down to the sea floor
 			for (float s = 300.0f; s < Len; s += 600.0f)
 			{
@@ -822,9 +851,23 @@ void ABlueCoastTerrain::BuildPorts()
 					for (int32 sd = -1; sd <= 1; sd += 2)
 					{
 						AddBox(Root + Sea * s + Side * (sd * 600.0f) + FVector(0, 0, 40.0f), FVector(100.0f, 900.0f, 25.0f), Rot, Wood);
+						// berth between this finger and the next: 10 m wide less the fingers and fenders; bow 20 cm off the pier
+						if (s + 1100.0f < Len - 600.0f)
+						{
+							FHarbourBerth B;
+							B.Anchor = Root + Sea * (s + 550.0f) + Side * (sd * 170.0f);
+							B.Out = Side * (float)sd;
+							B.MaxLengthCm = 1000.0f;   // stern ends in the fairway, 3.5 m from the next pier's fingers
+							B.MaxBeamCm = 380.0f;
+							Berths.Add(B);
+						}
 					}
 				}
 			}
+		}
+		if (bPort || bMarina || bDine)
+		{
+			HarbourCentres.Add(Edge + Sea * (Len * 0.5f));
 		}
 		if (bPort || bMarina)
 		{
@@ -862,6 +905,14 @@ void ABlueCoastTerrain::BuildPorts()
 		++Built;
 	}
 	UE_LOG(LogBlueCoastTerrain, Log, TEXT("Terrain: built quays/piers at %d locations"), Built);
+	// moored boats, quay lamps and gulls (visual only: nothing a dedicated server needs)
+	if (UWorld* World = GetWorld())
+	{
+		FActorSpawnParameters P;
+		P.Owner = this;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		World->SpawnActor<ABlueCoastHarbourLife>(ABlueCoastHarbourLife::StaticClass(), FTransform::Identity, P);
+	}
 	BuildCoastDetail();
 	BuildTowns();
 }

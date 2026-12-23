@@ -17,6 +17,17 @@ class UMaterialInterface;
  * quays and piers at the ports, marinas, slipways and fuel docks.
  * Spawned automatically on every machine (not replicated).
  */
+/** A place where a boat lies moored: the boat's bow (marina, bow-in) or stern (port, stern-to) sits at Anchor and the
+ *  boat extends along Out; it must be at most MaxLengthCm long and MaxBeamCm wide to fit without touching anything. */
+struct FHarbourBerth
+{
+	FVector Anchor = FVector::ZeroVector;
+	FVector Out = FVector::ForwardVector;
+	float MaxLengthCm = 900.0f;
+	float MaxBeamCm = 340.0f;
+	bool bSternTo = false;
+};
+
 UCLASS()
 class BLUECOAST_API ABlueCoastTerrain : public AActor
 {
@@ -35,6 +46,11 @@ public:
 	static ABlueCoastTerrain* GetOrSpawn(UWorld* World);
 
 	bool IsReady() const { return bGridReady; }
+	bool ArePortsBuilt() const { return bPortsBuilt; }
+	/** Harbour layout recorded while building the ports, for the harbour life (moored boats, lamps, gulls). */
+	const TArray<FHarbourBerth>& GetBerths() const { return Berths; }
+	const TArray<FVector>& GetLampSpots() const { return LampSpots; }       // foot of each quay lamp post (top of the deck)
+	const TArray<FVector>& GetHarbourCentres() const { return HarbourCentres; }
 	/** Land around the players built, ports and towns placed: the loading screen waits for this. */
 	bool IsWorldReady() const { return bGridReady && Chunks.Num() > 0 && BuildQueue.Num() == 0 && (bPortsBuilt || !bHaveLocations); }
 	/** 0..1 for the loading bar. */
@@ -105,6 +121,9 @@ private:
 	TSharedPtr<struct FBlueCoastTerrainLoad, ESPMode::ThreadSafe> LoadState;
 	bool bGridReady = false;
 	bool bPortsBuilt = false;
+	TArray<FHarbourBerth> Berths;
+	TArray<FVector> LampSpots;
+	TArray<FVector> HarbourCentres;
 
 	TArray<FChunk> Chunks;
 	TArray<int32> BuildQueue;

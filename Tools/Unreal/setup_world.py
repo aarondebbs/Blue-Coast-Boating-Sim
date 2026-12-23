@@ -267,6 +267,34 @@ def make_decal_material():
 
 make_decal_material()
 
+# Quay lamp globes (ABlueCoastHarbourLife): glow at night with Color x Intensity as emissive light.
+def make_lamp_material():
+    path = "/Game/World/M_Lamp"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        log.append("kept existing M_Lamp")
+        return
+    try:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Lamp", "/Game/World", unreal.Material, unreal.MaterialFactoryNew())
+        col = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -600, 0)
+        col.set_editor_property("parameter_name", "Color")
+        col.set_editor_property("default_value", unreal.LinearColor(1.0, 0.72, 0.42, 1.0))
+        inten = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -600, 250)
+        inten.set_editor_property("parameter_name", "Intensity")
+        inten.set_editor_property("default_value", 40.0)
+        mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, 100)
+        mel.connect_material_expressions(col, "", mul, "A")
+        mel.connect_material_expressions(inten, "", mul, "B")
+        mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+        log.append("created M_Lamp (glowing quay lamps)")
+    except Exception as e:
+        log.append(f"could not create M_Lamp: {e}")
+
+make_lamp_material()
+
 # Runtime terrain (ABlueCoastTerrain builds the land from Data/World/tiles): ground colour comes from the vertex
 # colours (sand / grass / forest / rock / snow by height and slope); a subtle world-space noise breaks up flat areas.
 def make_terrain_material():

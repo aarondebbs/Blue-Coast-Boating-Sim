@@ -3580,6 +3580,65 @@ namespace
 
 bool ABoatPawn::ApplySurfaceMaterials(UStaticMeshComponent* Comp)
 {
+	return ApplySurfacesTo(Comp, Loadout, this);
+}
+
+void ABoatPawn::DressStaticBoat(UStaticMeshComponent* HullComp, const FBoatSpec& BoatSpec, const FBoatLoadout& Look, const FString& Brand,
+	AActor* Owner, TArray<UStaticMeshComponent*>& OutParts)
+{
+	if (!HullComp || !Owner)
+	{
+		return;
+	}
+	ApplySurfacesTo(HullComp, Look, Owner);
+	if (BoatSpec.bJetDrive || UBoatCatalog::DriveKind(BoatSpec) != EEngineKind::Outboard || !HullComp->DoesSocketExist(TEXT("SOCKET_Engine")))
+	{
+		return;   // inboards / sterndrives / jets: the drive is part of the hull model
+	}
+	// same outboard class and shaft as a driven boat of this power (see BuildEngines)
+	const int32 N = FMath::Clamp(BoatSpec.EngineCount, 1, 4);
+	const float Hp = FMath::Max(BoatSpec.EnginePowerHP / N, 2.5f);
+	const TCHAR* Cls = Hp <= 10.0f ? TEXT("S") : Hp <= 40.0f ? TEXT("M") : Hp <= 90.0f ? TEXT("L") : Hp <= 160.0f ? TEXT("XL")
+		: Hp <= 250.0f ? TEXT("XXL") : Hp <= 375.0f ? TEXT("V8") : TEXT("V12");
+	const float ShaftCm = Hp <= 40.0f ? 50.8f : Hp < 200.0f ? 63.5f : 76.2f;
+	auto LoadOb = [Cls](const FString& B) -> UStaticMesh*
+	{
+		const FString Name = FString::Printf(TEXT("SM_OB_%s_%s"), *B, Cls);
+		return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Outboards/%s.%s"), *Name, *Name));
+	};
+	UStaticMesh* ObMesh = LoadOb(Brand);
+	if (!ObMesh)
+	{
+		ObMesh = LoadOb(TEXT("Tidewell"));
+	}
+	if (!ObMesh)
+	{
+		return;
+	}
+	// in the hull model's own space: the mount socket, engines side by side, the hull origin is the keel
+	const FVector Mount = HullComp->GetSocketTransform(TEXT("SOCKET_Engine"), RTS_Component).GetLocation();
+	const float MeshYaw = DefaultMeshYaw();
+	const float Spacing = FMath::Min(78.0f, BoatSpec.BeamM * 100.0f * 0.72f / N);
+	for (int32 e = 0; e < N; ++e)
+	{
+		UStaticMeshComponent* E = NewObject<UStaticMeshComponent>(Owner);
+		E->SetupAttachment(HullComp);
+		E->SetMobility(EComponentMobility::Movable);
+		E->SetStaticMesh(ObMesh);
+		E->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		E->SetGenerateOverlapEvents(false);
+		E->bDisallowNanite = true;
+		E->SetRelativeLocation(FVector(Mount.X, (e - (N - 1) * 0.5f) * Spacing, ShaftCm + 5.0f));
+		E->SetRelativeRotation(FRotator(0.0f, -MeshYaw, 0.0f));   // a driven boat's outboards face the boat, not the model
+		E->RegisterComponent();
+		Owner->AddInstanceComponent(E);
+		ApplySurfacesTo(E, Look, Owner);
+		OutParts.Add(E);
+	}
+}
+
+bool ABoatPawn::ApplySurfacesTo(UStaticMeshComponent* Comp, const FBoatLoadout& Loadout, UObject* Outer)
+{
 	if (!Comp)
 	{
 		return false;
@@ -3610,7 +3669,7 @@ bool ABoatPawn::ApplySurfaceMaterials(UStaticMeshComponent* Comp)
 				Imported->GetUsedTextures(Textures, EMaterialQualityLevel::High, true, ERHIFeatureLevel::SM5, true);
 				if (Textures.Num() > 0 && Textures[0])
 				{
-					UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(DecalBase, this);
+					UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(DecalBase, Outer);
 					MID->SetTextureParameterValue(TEXT("Tex"), Textures[0]);
 					Comp->SetMaterial(i, MID);
 					bAny = true;
@@ -3624,7 +3683,7 @@ bool ABoatPawn::ApplySurfaceMaterials(UStaticMeshComponent* Comp)
 			continue;
 		}
 		UMaterialInterface* Parent = (Surf.Opacity < 1.0f && Glass) ? Glass : Opaque;
-		if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Parent, this))
+		if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Parent, Outer))
 		{
 			MID->SetVectorParameterValue(TEXT("Color"), Surf.Color);
 			MID->SetScalarParameterValue(TEXT("Metallic"), Surf.Metallic);

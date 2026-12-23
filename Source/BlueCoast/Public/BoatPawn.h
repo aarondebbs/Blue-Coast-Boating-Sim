@@ -280,6 +280,18 @@ private:
 	void ApplyLoadoutVisuals();
 	/** Gives every factory material slot of a mesh a real surface (gloss gelcoat, chrome, glass, vinyl ...). */
 	bool ApplySurfaceMaterials(class UStaticMeshComponent* Comp);
+public:
+	/** Real surfaces (paint, upholstery, decals) on any boat-factory model, coloured by Look. */
+	/** Class defaults other systems need (moored boats): sea level without a water body, design draft, model yaw. */
+	static float DefaultSeaLevelZ() { return GetDefault<ABoatPawn>()->FallbackSeaLevelZ; }
+	static float DefaultDraftFraction() { return GetDefault<ABoatPawn>()->DesignDraftFraction; }
+	static float DefaultMeshYaw() { return GetDefault<ABoatPawn>()->MeshYawDeg; }
+	static bool ApplySurfacesTo(class UStaticMeshComponent* Comp, const FBoatLoadout& Look, UObject* Outer);
+	/** Dresses a static (moored) boat model like a driven one: surfaces, and outboards of the given brand at its
+	 *  engine mount. The parts made are attached to Hull and returned in OutParts. */
+	static void DressStaticBoat(class UStaticMeshComponent* Hull, const FBoatSpec& Spec, const FBoatLoadout& Look, const FString& Brand,
+		AActor* Owner, TArray<class UStaticMeshComponent*>& OutParts);
+private:
 	void ApplyWind();
 
 	/** Stock boat + loadout -> Spec and Tuning (length, power, prop). */
