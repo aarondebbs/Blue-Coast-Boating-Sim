@@ -154,6 +154,22 @@ void UBlueCoastGameInstance::ApplyOptions()
 	CVar(TEXT("r.Lumen.HardwareRayTracing"), 0);
 	CVar(TEXT("r.RayTracing.Enable"), 0);
 	CVar(TEXT("r.VolumetricCloud"), O.bVolumetricClouds ? 1 : 0);
+	// NVIDIA DLSS: only when the plugin is installed (its console variables exist) - without it, TSR as before.
+	// DLSS upscales from a fixed share of the screen per mode, which replaces the render-resolution slider.
+	if (IConsoleManager::Get().FindConsoleVariable(TEXT("r.NGX.DLSS.Enable")))
+	{
+		static const float DlssPct[] = { 100.0f, 66.7f, 58.0f, 50.0f, 33.3f, 100.0f };
+		const int32 M = FMath::Clamp(O.DLSSMode, 0, 5);
+		CVar(TEXT("r.NGX.Enable"), M > 0 ? 1 : 0);
+		CVar(TEXT("r.NGX.DLSS.Enable"), (M >= 1 && M <= 4) ? 1 : 0);
+		CVar(TEXT("r.NGX.DLAA.Enable"), M == 5 ? 1 : 0);
+		if (M > 0)
+		{
+			CVar(TEXT("r.AntiAliasingMethod"), 4);   // DLSS takes over the temporal anti-aliasing pass
+			CVarF(TEXT("r.ScreenPercentage"), DlssPct[M]);
+		}
+		CVar(TEXT("r.Streamline.DLSSG.Enable"), (M > 0 && O.bFrameGeneration) ? 1 : 0);   // no-op on cards without it
+	}
 	CVarF(TEXT("bc.TownDensity"), FMath::Clamp(O.TownDensity, 0.1f, 1.0f));
 	if (IConsoleVariable* BD = IConsoleManager::Get().FindConsoleVariable(TEXT("bc.BoatDetail")))
 	{

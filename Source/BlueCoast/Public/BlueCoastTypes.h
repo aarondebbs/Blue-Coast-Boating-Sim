@@ -120,6 +120,10 @@ struct FBlueCoastPlayerOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ShadingQuality = -1;
 	/** 0 Off, 1 FXAA, 2 TAA, 3 TSR */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 AntiAliasing = 3;
+	/** NVIDIA DLSS (needs the DLSS plugin in Plugins/): 0 Off, 1 Quality, 2 Balanced, 3 Performance, 4 Ultra Performance, 5 DLAA. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 DLSSMode = 1;
+	/** DLSS Frame Generation (RTX 40/50 series only; needs the plugin's Streamline part). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bFrameGeneration = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ResolutionScale = 75.0f;   // TSR upscales from 75 %: near-native look, ~40 % fewer pixels shaded
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bMotionBlur = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bDepthOfField = true;

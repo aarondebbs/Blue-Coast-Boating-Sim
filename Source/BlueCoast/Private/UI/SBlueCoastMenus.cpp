@@ -1,3 +1,4 @@
+#include "HAL/IConsoleManager.h"
 #include "UI/SBlueCoastMenus.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -826,6 +827,12 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 	Gfx->AddSlot().AutoHeight()[Section(LOCTEXT("GfxAA", "IMAGE"))];
 	Gfx->AddSlot().AutoHeight()[ListRow(LOCTEXT("AA", "Anti-aliasing"), &FBlueCoastPlayerOptions::AntiAliasing,
 		{ LOCTEXT("AA0", "Off"), LOCTEXT("AA1", "FXAA"), LOCTEXT("AA2", "TAA"), LOCTEXT("AA3", "TSR (best)") })];
+	Gfx->AddSlot().AutoHeight()[ListRow(LOCTEXT("DLSS", "NVIDIA DLSS"), &FBlueCoastPlayerOptions::DLSSMode,
+		{ LOCTEXT("D0", "Off"), LOCTEXT("D1", "Quality"), LOCTEXT("D2", "Balanced"), LOCTEXT("D3", "Performance"), LOCTEXT("D4", "Ultra Performance"), LOCTEXT("D5", "DLAA (native)") })];
+	Gfx->AddSlot().AutoHeight()[BRow(LOCTEXT("FG", "DLSS Frame Generation (RTX 40/50)"), &FBlueCoastPlayerOptions::bFrameGeneration)];
+	Gfx->AddSlot().AutoHeight()[Note(IConsoleManager::Get().FindConsoleVariable(TEXT("r.NGX.DLSS.Enable"))
+		? LOCTEXT("DlssOn", "DLSS on replaces anti-aliasing and render resolution. RTX 2070: Quality or Balanced. Frame Generation only on RTX 40/50, best above 50 FPS.")
+		: LOCTEXT("DlssOff", "DLSS plugin not installed: TSR and the render-resolution slider are used."))];
 	Gfx->AddSlot().AutoHeight()[FRow(LOCTEXT("ResScale", "Render resolution"), &FBlueCoastPlayerOptions::ResolutionScale, 30.0f, 100.0f, 5.0f, LOCTEXT("pctR", "%"))];
 	Gfx->AddSlot().AutoHeight()[FRow(LOCTEXT("Bright", "Brightness (gamma)"), &FBlueCoastPlayerOptions::Brightness, 1.5f, 3.2f, 0.1f, FText::GetEmpty())];
 	Gfx->AddSlot().AutoHeight()[BRow(LOCTEXT("MBlur", "Motion blur"), &FBlueCoastPlayerOptions::bMotionBlur)];
