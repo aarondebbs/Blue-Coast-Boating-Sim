@@ -154,6 +154,27 @@ void UBlueCoastGameInstance::ApplyOptions()
 	CVar(TEXT("r.Lumen.HardwareRayTracing"), 0);
 	CVar(TEXT("r.RayTracing.Enable"), 0);
 	CVar(TEXT("r.VolumetricCloud"), O.bVolumetricClouds ? 1 : 0);
+	// "Low" is a real low-end mode for weak PCs (integrated graphics, old GTX cards): no Lumen (sky light only), no
+	// virtual shadow maps (classic cascaded shadows, short range), screen-space reflections off, no volumetric fog or
+	// clouds, fewer town pieces, 60 % render resolution. Medium and up use the normal pipeline.
+	const bool bPotato = FMath::Clamp(O.GraphicsQuality, 0, 4) == 0;
+	CVar(TEXT("r.DynamicGlobalIlluminationMethod"), bPotato ? 0 : 1);
+	CVar(TEXT("r.ReflectionMethod"), bPotato ? 0 : 1);
+	CVar(TEXT("r.Shadow.Virtual.Enable"), bPotato ? 0 : 1);
+	CVarF(TEXT("r.Shadow.DistanceScale"), bPotato ? 0.4f : 1.0f);
+	CVar(TEXT("r.Shadow.CSM.MaxCascades"), bPotato ? 2 : 4);
+	CVar(TEXT("r.VolumetricFog"), bPotato ? 0 : 1);
+	if (bPotato)
+	{
+		CVar(TEXT("r.VolumetricCloud"), 0);
+		CVarF(TEXT("bc.TownDensity"), FMath::Min(FMath::Clamp(O.TownDensity, 0.1f, 1.0f), 0.4f));
+		CVarF(TEXT("bc.TownCoastBandM"), 250.0f);
+		CVarF(TEXT("r.ScreenPercentage"), FMath::Min(FMath::Clamp(O.ResolutionScale, 30.0f, 100.0f), 60.0f));
+	}
+	else
+	{
+		CVarF(TEXT("bc.TownCoastBandM"), 500.0f);
+	}
 	// NVIDIA DLSS: only when the plugin is installed (its console variables exist) - without it, TSR as before.
 	// DLSS upscales from a fixed share of the screen per mode, which replaces the render-resolution slider.
 	if (IConsoleManager::Get().FindConsoleVariable(TEXT("r.NGX.DLSS.Enable")))
@@ -170,7 +191,7 @@ void UBlueCoastGameInstance::ApplyOptions()
 		}
 		CVar(TEXT("r.Streamline.DLSSG.Enable"), (M > 0 && O.bFrameGeneration) ? 1 : 0);   // no-op on cards without it
 	}
-	CVarF(TEXT("bc.TownDensity"), FMath::Clamp(O.TownDensity, 0.1f, 1.0f));
+	CVarF(TEXT("bc.TownDensity"), bPotato ? FMath::Min(FMath::Clamp(O.TownDensity, 0.1f, 1.0f), 0.4f) : FMath::Clamp(O.TownDensity, 0.1f, 1.0f));
 	if (IConsoleVariable* BD = IConsoleManager::Get().FindConsoleVariable(TEXT("bc.BoatDetail")))
 	{
 		BD->Set(FMath::Clamp(O.BoatDetail, 0, 2), ECVF_SetByGameSetting);

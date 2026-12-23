@@ -765,7 +765,7 @@ void SBlueCoastSettings::Construct(const FArguments& InArgs)
 	auto Apply = [W]() { if (W.IsValid()) { W->ApplyOptions(); W->SaveAll(); } };
 	TSharedRef<int32> Tab = MakeShared<int32>(0);
 
-	static const TCHAR* QNames[] = { TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Epic"), TEXT("Cinematic") };
+	static const TCHAR* QNames[] = { TEXT("Low (weak PCs)"), TEXT("Medium"), TEXT("High"), TEXT("Epic"), TEXT("Cinematic") };
 	auto Section = [](const FText& T) -> TSharedRef<SWidget>
 	{
 		return SNew(SBox).Padding(FMargin(0, 14, 0, 4))[SNew(STextBlock).Text(T).Font(BlueCoastUI::Font(14, true)).ColorAndOpacity(FSlateColor(Accent))];
