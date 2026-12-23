@@ -38,13 +38,13 @@ def save(name, x, loop_xfade_s=0.0):
     print("wrote", path, f"{len(x) / SR:.2f}s")
 
 
-def key_on():
+def key_on(CFG=CFG):
     N = int(3.0 * SR)
     x, _ = m.key_on(CFG, N)
     return x
 
 
-def starter_loop():
+def starter_loop(CFG=CFG):
     # long crank, keep the steady middle part as a loop
     N = int(5.0 * SR)
     x, _, _, i2 = m.starter(CFG, N, 0.0, 4.0, seed=1)
@@ -52,14 +52,14 @@ def starter_loop():
     return x[a:b]
 
 
-def starter_engage():
+def starter_engage(CFG=CFG):
     # solenoid click + pinion engage, the first moments of cranking
     N = int(1.0 * SR)
     x, _, _, i2 = m.starter(CFG, N, 0.0, 0.6, seed=1)
     return x[: i2 + int(0.3 * SR)]
 
 
-def engine_catch():
+def engine_catch(CFG=CFG):
     # last weak fires, catch and rpm flare settling to idle (the idle loop takes over under it)
     full = m.startup_and_idle(CFG, seconds=8.0, seed=2)
     crank_s = 1.4
@@ -72,7 +72,7 @@ def engine_catch():
     return seg
 
 
-def engine_stop():
+def engine_stop(CFG=CFG):
     # key off: idle dies away over ~0.7 s, last compression thumps
     N = int(1.6 * SR)
     t = np.arange(N) / SR
@@ -132,6 +132,19 @@ def lanyard():
     return m.modal(imp, [(2900, 60, 1.0), (5200, 80, 0.7), (850, 30, 0.6)])
 
 
+# Starting sounds per engine family (the game picks the set by the engine's sound family, else the plain set):
+# a big direct-injected two-stroke spins fast and catches clean, carb two-strokes chug and stumble before they
+# catch, four-strokes crank evenly and settle smoothly.
+FAMILIES = {
+    "_DI": "2s_V6_250_di",
+    "_V6Carb": "2s_V6_200_carb",
+    "_V4": "2s_V4_140_carb",
+    "_I3": "2s_I3_25_carb",
+    "_4S": "4s_V6_225",
+    "_4SV8": "4s_V8_350",
+    "_4SSmall": "4s_I4_115",
+}
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     save("SFX_KeyOn", key_on())
@@ -139,6 +152,14 @@ if __name__ == "__main__":
     save("SFX_StarterLoop", starter_loop(), loop_xfade_s=0.4)
     save("SFX_EngineCatch", engine_catch())
     save("SFX_EngineStop", engine_stop())
+    for suf, key in FAMILIES.items():
+        c = m.ENGINES[key]
+        save("SFX_KeyOn" + suf, key_on(c))
+        save("SFX_StarterEngage" + suf, starter_engage(c))
+        save("SFX_StarterLoop" + suf, starter_loop(c), loop_xfade_s=0.4)
+        save("SFX_EngineCatch" + suf, engine_catch(c))
+        save("SFX_EngineStop" + suf, engine_stop(c))
+
     save("SFX_TrimStart", trim_start())
     save("SFX_TrimPumpLoop", trim_pump_loop(), loop_xfade_s=0.4)
     save("SFX_TrimReliefLoop", trim_relief_loop(), loop_xfade_s=0.4)

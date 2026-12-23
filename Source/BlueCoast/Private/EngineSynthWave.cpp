@@ -40,11 +40,19 @@ void UEngineSynthWave::RebuildVoice()
 	CylOffset.SetNum(N);
 	for (int32 c = 0; c < N; ++c)
 	{
-		CylGain[c] = 1.0f + 0.12f * Frand();
+		// no two cylinders burn alike; two-strokes (loop scavenging, reed valves) differ the most - that unevenness
+		// is what makes their note rough and deep instead of a clean tone
+		CylGain[c] = 1.0f + (V.Stroke == 2 ? 0.24f : 0.12f) * Frand();
 		// cross-plane V8 style: pairs on one bank fire close together, giving the lumpy burble
 		CylOffset[c] = V.bVee && V.Stroke == 4 && N >= 6 && V.Character != 4 ? 0.18f * ((c % 4 == 1 || c % 4 == 2) ? 1.0f : -1.0f) + 0.03f * Frand() : 0.02f * Frand();
 		if (V.Character == 4) CylOffset[c] *= 0.4f;   // modern four-stroke outboard: even, refined firing
+		if (V.Character == 4 && N == 8 && V.bVee)
+		{
+			// V8 outboards are cross-plane too: under the cowl the burble is softer, but it is there
+			CylOffset[c] = 0.09f * ((c % 4 == 1 || c % 4 == 2) ? 1.0f : -1.0f) + 0.01f * Frand();
+		}
 	}
+	bClassicI4 = V.Character == 4 && N <= 4;
 	for (int32 e = 0; e < MaxEngines; ++e)
 	{
 		Eng[e] = FEngineState();
@@ -93,10 +101,22 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 	const float BrightAdd = (Ch == 1 ? 0.06f : (Ch == 2 ? 0.01f : (Ch == 3 ? 0.10f : (Ch == 4 ? -0.04f : 0.0f)))) + HBright[Hi];
 	const float ExhLevel = (Ch == 4 ? 0.7f : (Ch == 2 ? 1.15f : 1.0f)) * HExh[Hi];
 	const float BassMul = (Ch == 2 ? 1.8f : (Ch == 3 ? 0.5f : (Ch == 1 ? 0.8f : 1.0f))) * HBass[Hi];
-	const float Res2Mul = (Ch == 3 ? 2.4f : (Ch == 1 ? 1.6f : 1.0f)) * HRes2[Hi];
+	const float Res2Mul = (Ch == 3 ? 1.7f : (Ch == 1 ? 0.9f : (Ch == 2 ? 0.7f : 1.0f))) * HRes2[Hi];
 	const float ResF1 = (V.Kind == 0 ? 420.0f : (V.Kind == 3 ? 300.0f : 180.0f)) / FMath::Sqrt(SizeK) * ResMul;
 	const float ResF2 = ResF1 * (V.Stroke == 2 ? 3.1f : 2.3f);
-	const float ResQ1 = V.Kind == 0 ? 0.05f : 0.025f, ResQ2 = Ch == 3 ? 0.025f : 0.06f;   // ring-ding: a narrow metallic ring
+	float ResQ1 = V.Kind == 0 ? 0.05f : 0.025f, ResQ2 = Ch == 3 ? 0.025f : 0.06f;   // ring-ding: a narrow metallic ring
+	if (V.Stroke == 2 && V.Kind == 0)
+	{
+		// the exhaust cavity in a two-stroke midsection is a broad, damped resonance (a colour, not a whistle);
+		// only the small triple keeps a narrow metallic ring
+		ResQ1 = 0.14f;
+		ResQ2 = Ch == 3 ? 0.05f : 0.16f;
+	}
+	else if (!bClassicI4 && V.Stroke == 4 && V.Kind == 0)
+	{
+		ResQ1 = 0.09f;
+		ResQ2 = 0.12f;
+	}
 	const float W1 = 2.0f * PI * ResF1 * Dt, W2 = 2.0f * PI * ResF2 * Dt;
 	const float EngNorm = 1.0f / FMath::Sqrt((float)NEng);     // several engines add up in power, not amplitude
 	const float Gain = 0.18f * FMath::Clamp(0.8f + 0.2f * NEng, 1.0f, 1.6f);
@@ -104,6 +124,12 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 	const float IdleR = FMath::Max(V.IdleRpm, 300.0f);
 	const float MaxR = FMath::Max(V.MaxRpm, IdleR * 2.0f);
 
+	// timing scatter and idle hunting: carb two-strokes the most, DI two-strokes and big four-strokes a little
+	const bool bCarb2 = V.Stroke == 2 && Ch != 1;
+	const float JitBase = bClassicI4 ? 0.0f : (V.Stroke == 2 ? 0.00008f : 0.00005f);
+	const float JitIdle = bClassicI4 ? 0.0f : (bCarb2 ? 0.0011f : 0.0003f);
+	const float HuntAmt = bClassicI4 ? 0.0f : (bCarb2 ? 0.055f : (V.Stroke == 2 ? 0.012f : 0.006f));
+	const float RaspAmt = bClassicI4 ? 0.0f : (V.Stroke == 2 ? 0.5f : 0.22f);
 	for (int32 n = 0; n < NumSamples; ++n)
 	{
 		// rpm/load glide (inertia of the engine)
@@ -138,7 +164,9 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 			{
 				FEngineState& G = Eng[e];
 				G.Drift += (Frand() * 0.004f - G.Drift) * 0.0002f;
-				const double CycleHz = Rev * (1.0f + G.Detune + G.Drift) * CyclesPerRev;
+				G.HuntPhase = FMath::Fmod(G.HuntPhase + (0.7 + 0.25 * e) * Dt, 1.0);
+				const float Hunt = 1.0f + HuntAmt * IdleK * FMath::Sin(2.0f * PI * (float)G.HuntPhase) * (0.7f + 0.3f * FMath::Sin(4.1f * PI * (float)G.HuntPhase));
+				const double CycleHz = Rev * Hunt * (1.0f + G.Detune + G.Drift) * CyclesPerRev;
 				G.CyclePhase += CycleHz * Dt;
 				if (G.CyclePhase >= 1.0) G.CyclePhase -= 1.0;
 				float Pulse = 0.0f;
@@ -151,7 +179,17 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 					if ((float)Age < G.CylAgePrev[c])
 					{
 						// this cylinder just fired: how well did it burn?
-						const bool bMiss = (Frand() * 0.5f + 0.5f) < MissP;
+						bool bMiss = (Frand() * 0.5f + 0.5f) < MissP * (bCarb2 ? 0.6f : 1.0f);
+						if (G.CylSkip[c] > 0)
+						{
+							bMiss = true;
+							--G.CylSkip[c];
+						}
+						else if (bMiss && bCarb2 && IdleK > 0.5f)
+						{
+							G.CylSkip[c] = Frand() > 0.2f ? 1 : 2;   // a loaded-up cylinder stays wet for a cycle or two
+						}
+						G.CylJit[c] = bClassicI4 ? 0.0f : FMath::Abs(Frand()) * (JitBase + JitIdle * IdleK);
 						G.CylFired[c] = !bMiss;
 						G.CylAmp[c] = bMiss ? 0.0f : FMath::Max(1.0f + Cov * Frand(), 0.2f);
 						// overrun: the next cylinder lights the unburnt charge in the pipe - a sharp pop
@@ -161,14 +199,20 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 						}
 					}
 					G.CylAgePrev[c] = (float)Age;
-					const float Tsec = (float)(Age / FMath::Max(CycleHz, 1.0));
+					const float Tsec = (float)(Age / FMath::Max(CycleHz, 1.0)) - G.CylJit[c];
 					// exhaust blow-down: sharp attack, decay; stronger with load; 2-strokes crack harder
-					if (Tsec < 0.03f && G.CylAmp[c] != 0.0f)
+					if (Tsec >= 0.0f && Tsec < 0.03f && G.CylAmp[c] != 0.0f)
 					{
 						const float A = G.CylAmp[c] < 0.0f ? 1.6f * (1.0f - Load) : G.CylAmp[c] * Combust;
 						Pulse += CylGain[c] * A * FMath::Exp(-Tsec * (G.CylAmp[c] < 0.0f ? 900.0f : Decay)) * (1.0f - FMath::Exp(-Tsec * 9000.0f));
 					}
 				}
+				// combustion roughness: each blow-down is turbulent gas, not a clean click
+				if (!bClassicI4)
+				{
+					G.RaspLp += (Frand() - G.RaspLp) * 0.45f;
+				}
+				Pulse *= 1.0f - RaspAmt + RaspAmt * 2.2f * FMath::Abs(G.RaspLp);
 				float X = Pulse + 0.08f * Frand() * Load; // some combustion noise
 				// exhaust pipe (waveguide): the pulse travels down the pipe and part of it reflects back from the open
 				// end, giving the pipe's own resonance that sweeps through the engine's harmonics as the rpm changes
@@ -184,8 +228,9 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 				// muffling: outboards exhaust through the prop hub (underwater at speed: duller, but at idle the
 				// idle-relief port above the water is heard - brighter); inboard/sterndrive wet exhaust: deep; jet: muffled
 				const float Cut = FMath::Clamp((V.Kind == 0 ? 0.08f + 0.06f * Thr + 0.08f * IdleK : (V.Kind == 3 ? 0.05f : 0.06f + 0.06f * Thr)) + BrightAdd * (0.4f + 0.6f * Thr), 0.02f, 0.6f);
-				G.Lp1 += (X - G.Lp1) * Cut;
-				G.Lp2 += (G.Lp1 - G.Lp2) * Cut;
+				const float CutW = V.Stroke == 2 ? FMath::Min(Cut + 0.07f * Load * Thr, 0.6f) : Cut;
+				G.Lp1 += (X - G.Lp1) * CutW;
+				G.Lp2 += (G.Lp1 - G.Lp2) * CutW;
 				float EngS = (0.9f * G.Lp2 + 0.35f * G.Res1 + (V.Stroke == 2 ? 0.25f : 0.12f) * Res2Mul * G.Res2) * ExhLevel;
 				// the low rumble an engine body makes (firing fundamental, soft)
 				G.Rumble += (Pulse - G.Rumble) * 0.02f;
@@ -211,9 +256,13 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 			{
 				// direct injection: belt-driven air compressor whine (~2.5x crank) and the injectors' clatter,
 				// both loudest at idle and low speed where the exhaust is quiet - the signature of these engines
-				CompPhase = FMath::Fmod(CompPhase + Rev * 2.47f * Dt, 1.0);
-				const float Cp = 2.0f * PI * (float)CompPhase;
-				S += (0.035f * FMath::Sin(Cp) + 0.018f * FMath::Sin(2.0f * Cp + 0.4f) + 0.01f * FMath::Sin(3.0f * Cp)) * (0.5f + 0.8f * IdleK) * FMath::Min(Rev / 10.0f, 1.0f);
+				// single-cylinder piston compressor, belt driven: a soft mechanical knock each stroke under the cowl
+				const double PrevComp = CompPhase;
+				CompPhase = FMath::Fmod(CompPhase + Rev * 1.25f * Dt, 1.0);
+				if (CompPhase < PrevComp) CompEnv = 1.0f;
+				CompEnv *= 0.992f;
+				CompLp += (Frand() * CompEnv - CompLp) * 0.12f;
+				S += 0.12f * CompLp * (0.4f + 0.8f * IdleK);
 				const double PrevInj = InjPhase;
 				InjPhase = FMath::Fmod(InjPhase + Rev * NCyl * Dt, 1.0);
 				if (InjPhase < PrevInj) InjEnv = 1.0f;
@@ -234,7 +283,8 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 					const float Age = 1.0f - ChirpEnv;
 					const float F = 3400.0f - 1400.0f * FMath::Min(Age * 3.0f, 1.0f);
 					ChirpTone = FMath::Fmod(ChirpTone + F * Dt, 1.0);
-					S += 0.09f * ChirpEnv * FMath::Sin(2.0f * PI * (float)ChirpTone) * (0.25f + 1.1f * IdleK) * (1.0f - 0.6f * Thr);
+					ChirpNoise += (Frand() - ChirpNoise) * 0.5f;
+					S += 0.09f * ChirpEnv * FMath::Sin(2.0f * PI * (float)ChirpTone) * (0.75f + 0.5f * ChirpNoise) * (0.25f + 1.1f * IdleK) * (1.0f - 0.6f * Thr);
 					ChirpEnv *= 0.9965f;
 				}
 			}
@@ -248,13 +298,15 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 				RoarLp2 += (RoarLp - RoarLp2) * 0.08f;
 				RaspLp += (Frand() * Firing - RaspLp) * 0.25f;
 				const float Big = FMath::Clamp(V.Hp / 225.0f, 0.6f, 1.4f);
-				S += (0.55f * RoarLp2 + 0.12f * RaspLp) * LoadK * Big * (Ch == 2 ? 0.7f : 1.0f);
+				// the roar follows the firing pulses (rasp), with only a little broadband rush under it
+				S += (0.12f * RoarLp2 + 0.45f * RaspLp) * LoadK * Big * (Ch == 2 ? 0.7f : 1.0f);
 			}
 			if (Ch == 4)
 			{
 				// refined four-stroke: induction hum through the intake silencer, under the cowl
 				SuperPhase = FMath::Fmod(SuperPhase + Rev * NCyl * 0.5f * Dt, 1.0);
-				S += 0.03f * FMath::Sin(2.0f * PI * (float)SuperPhase) * (0.3f + 0.7f * Thr);
+				const float Ind = FMath::Sin(2.0f * PI * (float)SuperPhase);
+				S += 0.03f * (bClassicI4 ? Ind : Ind * (0.6f + 0.8f * FMath::Abs((Eng[0].RaspLp * 2.0f)))) * (0.3f + 0.7f * Thr);
 			}
 			// intake hiss rises with throttle and rpm; a throttle stab gives an induction gulp
 			NoiseLp += (Frand() - NoiseLp) * 0.35f;
@@ -262,7 +314,15 @@ int32 UEngineSynthWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSam
 			S += (0.05f * Thr + 0.08f * Stab) * NoiseLp * (Rev / 100.0f);
 			// gear whine (lower unit / drive): tied to prop shaft speed
 			WhinePhase = FMath::Fmod(WhinePhase + Rev * 13.0f / 2.0f * Dt, 1.0);
-			S += (V.Kind <= 1 ? 0.018f : 0.006f) * (Ch == 4 ? 1.8f : 1.0f) * FMath::Sin(2.0f * PI * (float)WhinePhase) * FMath::Min(Rev / 40.0f, 1.0f);
+			{
+				// real gear whine wavers: mesh errors and load make it a narrow band, not a pure tone
+				if (!bClassicI4)
+				{
+					WhineLp += (Frand() - WhineLp) * 0.01f;
+				}
+				const float Wv = bClassicI4 ? 1.0f : 0.7f + 0.6f * FMath::Abs(WhineLp) * 6.0f;
+				S += (V.Kind <= 1 ? 0.018f : 0.006f) * (Ch == 4 ? 1.8f : 1.0f) * FMath::Sin(2.0f * PI * (float)WhinePhase) * FMath::Min(Rev / 40.0f, 1.0f) * FMath::Min(Wv, 1.6f);
+			}
 			if (V.bSupercharged)
 			{
 				SuperPhase = FMath::Fmod(SuperPhase + Rev * 3.6f * Dt, 1.0);

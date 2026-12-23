@@ -67,6 +67,10 @@ private:
 		float CylAmp[MaxCyl] = {};         // this firing's strength (cycle-to-cycle combustion variation)
 		float CylAgePrev[MaxCyl] = {};
 		bool CylFired[MaxCyl] = {};
+		float CylJit[MaxCyl] = {};         // this firing's timing scatter (s): no engine fires like a metronome
+		int32 CylSkip[MaxCyl] = {};        // carb two-stroke idle: a wet cylinder skips a few cycles in a row
+		float RaspLp = 0.0f;               // combustion roughness noise shaping each pulse
+		double HuntPhase = 0.0;            // idle speed hunting (carb engines lope)
 		float Pipe[PipeLen] = {};          // exhaust pipe: travelling pressure wave, reflected at the open end
 		int32 PipePos = 0;
 		float PipeLp = 0.0f;
@@ -84,6 +88,8 @@ private:
 	int32 PipeDelay = 120;
 	TArray<float> CylGain;      // per-cylinder pulse strength (no two cylinders exactly alike)
 	TArray<float> CylOffset;    // firing order irregularity (V engines)
+	bool bClassicI4 = false;    // small four-stroke outboard: the reference voice, left as it is
+	float CompEnv = 0.0f, CompLp = 0.0f, ChirpNoise = 0.0f, WhineLp = 0.0f, WhineLp2 = 0.0f;
 	uint32 Rng = 22222u;
 	float Frand() { Rng = Rng * 1664525u + 1013904223u; return (float)((Rng >> 8) & 0xFFFF) / 32768.0f - 1.0f; }
 	void RebuildVoice();

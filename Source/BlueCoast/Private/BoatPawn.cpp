@@ -439,11 +439,31 @@ void ABoatPawn::LoadSounds()
 	{
 		return LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Audio/%s.%s"), Name, Name));
 	};
-	SndKeyOn = Load(TEXT("SFX_KeyOn"));
-	SndStarterEngage = Load(TEXT("SFX_StarterEngage"));
-	SndStarterLoop = Load(TEXT("SFX_StarterLoop"));
-	SndCatch = Load(TEXT("SFX_EngineCatch"));
-	SndStop = Load(TEXT("SFX_EngineStop"));
+	// starting sounds per engine family (Tools/AudioSynth/make_sfx.py), else the plain set
+	FString Suffix;
+	if (Tuning.EngineModel != INDEX_NONE)
+	{
+		const FEngineModel& E = EngineCatalog::Get(Tuning.EngineModel);
+		const bool bDI = FString(E.Name).Contains(TEXT("DI"));
+		if (E.Stroke == 2)
+		{
+			Suffix = bDI ? TEXT("_DI") : (E.Cylinders >= 6 ? TEXT("_V6Carb") : (E.Cylinders == 4 ? TEXT("_V4") : TEXT("_I3")));
+		}
+		else if (E.Kind == EEngineKind::Outboard)
+		{
+			Suffix = E.Cylinders >= 8 ? TEXT("_4SV8") : (E.Cylinders >= 6 ? TEXT("_4S") : TEXT("_4SSmall"));
+		}
+	}
+	auto LoadFam = [&Load, &Suffix](const TCHAR* Name) -> USoundBase*
+	{
+		USoundBase* S = Suffix.IsEmpty() ? nullptr : Load(*(FString(Name) + Suffix));
+		return S ? S : Load(Name);
+	};
+	SndKeyOn = LoadFam(TEXT("SFX_KeyOn"));
+	SndStarterEngage = LoadFam(TEXT("SFX_StarterEngage"));
+	SndStarterLoop = LoadFam(TEXT("SFX_StarterLoop"));
+	SndCatch = LoadFam(TEXT("SFX_EngineCatch"));
+	SndStop = LoadFam(TEXT("SFX_EngineStop"));
 	SndTrimStart = Load(TEXT("SFX_TrimStart"));
 	SndTrimLoop = Load(TEXT("SFX_TrimPumpLoop"));
 	SndTrimRelief = Load(TEXT("SFX_TrimReliefLoop"));
@@ -2614,6 +2634,7 @@ void ABoatPawn::UpdateAudio()
 		if (EngineSynthModel != Tuning.EngineModel)
 		{
 			EngineSynth->SetVoice(MakeEngineVoice()); // engine swapped in the garage
+			LoadSounds();                              // and its own starting sounds
 		}
 		EngineSynth->SetState(EngineRPM, EngineLoad, Throttle);
 		EngineAudio->SetPitchMultiplier(1.0f);
