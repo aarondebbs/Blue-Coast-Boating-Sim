@@ -234,3 +234,33 @@ def transom_details(lines, chrome, dark, name="Transom"):
         bv.width = 0.008
         bv.segments = 2
     return slot, plate
+
+
+def strakes(lines, mat, count=3, name="Strake"):
+    """Spray strakes on the running surface (photo of the bottom: three each side, running from the bow aft and
+    fading out toward the transom), as slim moulded ridges following the V of the bottom."""
+    obs = []
+    for side in (1, -1):
+        for k in range(count):
+            f = (k + 1) / (count + 1)
+            pts = []
+            for j in range(41):
+                t = 0.12 + (0.93 - 0.12) * j / 40 * (1.0 - 0.12 * k)
+                yc, zc = lines.chine(t)
+                zk = lines.keel_z(t)
+                y = f * yc
+                z = zk + (zc - zk) * f - 0.004
+                pts.append((lines.x(t), side * y, z))
+            cu = bpy.data.curves.new(name, "CURVE")
+            cu.dimensions = "3D"
+            cu.bevel_depth = 0.014
+            cu.bevel_resolution = 2
+            sp = cu.splines.new("POLY")
+            sp.points.add(len(pts) - 1)
+            for p, q in zip(sp.points, pts):
+                p.co = (q[0], q[1], q[2], 1.0)
+            ob = bpy.data.objects.new(name, cu)
+            ob.data.materials.append(mat)
+            bpy.context.scene.collection.objects.link(ob)
+            obs.append(ob)
+    return obs
