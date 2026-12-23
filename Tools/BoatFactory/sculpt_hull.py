@@ -99,7 +99,17 @@ def build(lines, name="Hull", stations=28):
     last = rings[-1]
     for k in range(m):
         bm.faces.new((last[k], last[(k + 1) % m], stem))
-    bm.faces.new(list(reversed(rings[0])))                              # transom
+    # transom: a flat face that stays flat under subdivision - inner ring a little inside the edge, then a fan
+    r0 = rings[0]
+    cy = sum(v.co.y for v in r0) / m
+    cz = sum(v.co.z for v in r0) / m
+    inner = [bm.verts.new((v.co.x, cy + (v.co.y - cy) * 0.93, cz + (v.co.z - cz) * 0.93)) for v in r0]
+    for k in range(m):
+        k2 = (k + 1) % m
+        bm.faces.new((r0[k2], r0[k], inner[k], inner[k2]))
+    centre = bm.verts.new((r0[0].co.x, cy, cz))
+    for k in range(m):
+        bm.faces.new((inner[(k + 1) % m], inner[k], centre))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     # crease the chine and sheer edges along the hull, and the transom edge
     cl = bm.edges.layers.float.get("crease_edge") or bm.edges.layers.float.new("crease_edge")
@@ -113,7 +123,7 @@ def build(lines, name="Hull", stations=28):
     for k in range(m):
         e = bm.edges.get((rings[0][k], rings[0][(k + 1) % m]))
         if e:
-            e[cl] = 0.9
+            e[cl] = 1.0
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
@@ -162,3 +172,65 @@ def cut_cockpit(hull_ob, lines):
         except Exception:
             continue
     return hull_ob
+
+
+def paint_two_tone(hull_ob, lines, top_mat, bottom_mat):
+    """Coloured topsides and deck, white running surface below the chine (side photo: crisp line at the chine)."""
+    me = hull_ob.data
+    me.materials.clear()
+    me.materials.append(top_mat)
+    me.materials.append(bottom_mat)
+    for p in me.polygons:
+        c = hull_ob.matrix_world @ p.center
+        t = (c.x + lines.L / 2) / lines.L
+        t = min(max(t, 0.0), 1.0)
+        yc, zc = lines.chine(t)
+        transom = p.normal.x < -0.7          # the transom stays in the hull colour (stern photos)
+        p.material_index = 1 if (c.z < zc + 0.015 and p.normal.z < 0.85 and not transom) else 0
+
+
+def rub_rail(lines, mat, name="RubRail"):
+    """Chrome rub rail along the deck edge, round the nose and across the transom (bow and stern photos)."""
+    pts = []
+    n = 60
+    for k in range(n + 1):                       # starboard, stern -> bow
+        t = 0.004 + 0.992 * k / n
+        pts.append((lines.x(t), -(lines.half_beam(t) + 0.012), lines.sheer_z(t) - 0.02))
+    for k in range(n, -1, -1):                   # port, bow -> stern
+        t = 0.004 + 0.992 * k / n
+        pts.append((lines.x(t), lines.half_beam(t) + 0.012, lines.sheer_z(t) - 0.02))
+    pts.append(pts[0])                           # across the transom
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = 0.018
+    cu.bevel_resolution = 3
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(pts) - 1)
+    for p, q in zip(sp.points, pts):
+        p.co = (q[0], q[1], q[2], 1.0)
+    ob = bpy.data.objects.new(name, cu)
+    ob.data.materials.append(mat)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def transom_details(lines, chrome, dark, name="Transom"):
+    """Transom (photo without the motor): chrome-edged slot across the top, central mounting plate for the jack plate."""
+    x = lines.x(0.0) - 0.01
+    zs = lines.sheer_z(0.0)
+    w = lines.half_beam(0.0) * 2
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(x, 0, zs - 0.2))
+    slot = bpy.context.active_object
+    slot.name = name + "Slot"
+    slot.scale = (0.03, w * 0.75, 0.05)
+    slot.data.materials.append(chrome)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(x - 0.01, 0, zs - 0.55))
+    plate = bpy.context.active_object
+    plate.name = name + "Plate"
+    plate.scale = (0.03, 0.36, 0.3)
+    plate.data.materials.append(dark)
+    for ob in (slot, plate):
+        bv = ob.modifiers.new("B", "BEVEL")
+        bv.width = 0.008
+        bv.segments = 2
+    return slot, plate
