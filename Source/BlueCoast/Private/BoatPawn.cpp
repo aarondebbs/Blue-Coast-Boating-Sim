@@ -1333,7 +1333,7 @@ void ABoatPawn::OnHelmChanged(EEngineState OldState, int32 OldGear)
 		{
 			PlayOneShot(SndKeyOn, 0.55f); // warning-horn self test + fuel pump prime
 		}
-		if (EngineState == EEngineState::Cranking)
+		if (EngineState == EEngineState::Cranking && CrankRPM > 0.0f)
 		{
 			PlayOneShot(SndStarterEngage, 0.9f);
 		}
