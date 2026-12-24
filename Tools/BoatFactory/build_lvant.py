@@ -421,7 +421,7 @@ def main():
     interior, out, motor, model, (L, B, D) = args()
     OUT = out
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    lines = S.Lines(L=L, B=B, D=D, cockpit=(0.05, 0.39), cockpit_w=0.82, cockpit_depth=0.6)
+    lines = S.Lines(L=L, B=B, D=D, cockpit=(0.05, 0.39), cockpit_w=0.82, cockpit_depth=0.66)
     hull = S.build(lines)
     bpy.context.view_layer.objects.active = hull
     hull.select_set(True)

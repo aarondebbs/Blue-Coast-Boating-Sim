@@ -338,10 +338,10 @@ def cowl_graphic(path, hp="450", mirror=False):
     orange, dark = (235, 85, 20, 255), (30, 32, 36, 255)
     d.polygon([(X(0.0), Y(0.93)), (X(0.0), Y(0.83)), (X(1.0), Y(0.98)), (X(1.0), Y(1.0)), (X(0.55), Y(1.0))], fill=orange)
     d.polygon([(X(0.0), Y(0.80)), (X(0.0), Y(0.77)), (X(1.0), Y(0.93)), (X(1.0), Y(0.96))], fill=dark)
-    f = ImageFont.truetype(FONT, 300)
+    f = ImageFont.truetype(FONT, 250)
     tw = d.textlength(hp, font=f)
     # kept a little aft of centre on both sides so the curved front never clips it (the port image is sampled at 1-u)
-    x0 = (W - tw) / 2 + (-0.03 * W if not mirror else 0.03 * W)
+    x0 = (W - tw) / 2 + 0.03 * W          # u=0 is aft on both images: keep clear of the curved aft and front edges
     d.text((x0, Y(0.62)), hp, font=f, fill=(255, 255, 255, 255), stroke_width=10, stroke_fill=dark)
     f2 = ImageFont.truetype(FONT, 120)
     d.text((x0, Y(0.72)), "APEX", font=f2, fill=dark)
