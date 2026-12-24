@@ -125,12 +125,139 @@ def carpet(lines, floor_z, mat):
     c.data.materials.append(mat)
 
 
+def quilt_png(path, rgb):
+    """Diamond-quilted leather with cream double stitching and a fine grain."""
+    from PIL import Image, ImageDraw, ImageFilter
+    import random
+    S, P = 1024, 128
+    base = tuple(int(c * 255 ** 1 if c > 1 else (c ** (1 / 2.2)) * 255) for c in rgb)
+    im = Image.new("RGB", (S, S), base)
+    d = ImageDraw.Draw(im)
+    shade = tuple(max(int(c * 0.78), 0) for c in base)
+    for i in range(-S, 2 * S, P):                 # soft shading toward each seam: puffed panels
+        for w, col in ((10, shade),):
+            d.line([(i, 0), (i + S, S)], fill=col, width=w)
+            d.line([(i, S), (i + S, 0)], fill=col, width=w)
+    im = im.filter(ImageFilter.GaussianBlur(6))
+    d = ImageDraw.Draw(im)
+    thread = (232, 214, 178)
+    for i in range(-S, 2 * S, P):
+        for off in (-5, 5):
+            for t in range(0, S, 14):             # dashed stitches either side of the seam
+                d.line([(i + t + off, t), (i + t + 9 + off, t + 9)], fill=thread, width=2)
+                d.line([(i + t + off, S - t), (i + t + 9 + off, S - t - 9)], fill=thread, width=2)
+    px = im.load()
+    rnd = random.Random(3)
+    for _ in range(60000):
+        x, y = rnd.randrange(S), rnd.randrange(S)
+        r, g, b = px[x, y]
+        k = rnd.uniform(0.9, 1.06)
+        px[x, y] = (min(int(r * k), 255), min(int(g * k), 255), min(int(b * k), 255))
+    im.save(path)
+    return path
+
+
+def leather_mat(name, rgb):
+    """Leather: quilt texture box-projected on object coordinates (works on any seat shape), bump from its shading."""
+    import os
+    tmp = os.path.join(os.path.dirname(os.path.abspath(OUT)), "lv_tex")
+    os.makedirs(tmp, exist_ok=True)
+    path = quilt_png(os.path.join(tmp, "quilt.png"), rgb)
+    m = A.mat(name, rgb, 0.5)
+    nt = m.node_tree
+    N, Lk = nt.nodes, nt.links
+    bsdf = N["Principled BSDF"]
+    tc = N.new("ShaderNodeTexCoord")
+    mp = N.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1.6, 1.6, 1.6)
+    Lk.new(tc.outputs["Object"], mp.inputs[0])
+    t = N.new("ShaderNodeTexImage")
+    t.image = bpy.data.images.load(path)
+    t.projection = "BOX"
+    t.projection_blend = 0.3
+    Lk.new(mp.outputs[0], t.inputs[0])
+    Lk.new(t.outputs[0], bsdf.inputs["Base Color"])
+    bump = N.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.25
+    Lk.new(t.outputs[0], bump.inputs["Height"])
+    Lk.new(bump.outputs[0], bsdf.inputs["Normal"])
+    return m
+
+
+def dial_png(path, label, maxv, unit):
+    """Gauge face: black dial, white ticks and numbers, orange needle, our maker's name."""
+    from PIL import Image, ImageDraw, ImageFont
+    import math
+    S = 512
+    im = Image.new("RGB", (S, S), (8, 8, 10))
+    d = ImageDraw.Draw(im)
+    c = S / 2
+    f = ImageFont.truetype(A.FONT, 34)
+    fs = ImageFont.truetype(A.FONT, 26)
+    for k in range(41):
+        a = math.radians(225 - k * 270 / 40)
+        r0 = 0.40 * S if k % 5 else 0.36 * S
+        d.line([(c + r0 * math.cos(a), c - r0 * math.sin(a)), (c + 0.45 * S * math.cos(a), c - 0.45 * S * math.sin(a))],
+               fill=(235, 235, 235), width=5 if k % 5 == 0 else 2)
+        if k % 5 == 0:
+            v = int(maxv * k / 40)
+            t = str(v // 1000 if maxv >= 1000 else v)
+            tw = d.textlength(t, font=f)
+            d.text((c + 0.29 * S * math.cos(a) - tw / 2, c - 0.29 * S * math.sin(a) - 18), t, font=f, fill=(240, 240, 240))
+    a = math.radians(225 - 0.62 * 270)
+    d.line([(c, c), (c + 0.4 * S * math.cos(a), c - 0.4 * S * math.sin(a))], fill=(255, 90, 20), width=8)
+    d.ellipse([c - 18, c - 18, c + 18, c + 18], fill=(40, 40, 44))
+    for t, y in ((label, 0.64), (unit, 0.72), ("LVANT", 0.32)):
+        tw = d.textlength(t, font=fs)
+        d.text((c - tw / 2, S * y), t, font=fs, fill=(200, 200, 200) if t != "LVANT" else (255, 90, 20))
+    im.save(path)
+    return path
+
+
+def screen_png(path):
+    """Multi-function display: chart on the left, engine data on the right."""
+    from PIL import Image, ImageDraw, ImageFont
+    W, H = 800, 480
+    im = Image.new("RGB", (W, H), (10, 40, 80))
+    d = ImageDraw.Draw(im)
+    d.polygon([(0, 0), (260, 0), (330, 120), (300, 260), (380, 480), (0, 480)], fill=(215, 190, 120))   # land
+    for k in range(6):
+        d.line([(0, 80 * k), (480, 80 * k)], fill=(30, 70, 120), width=1)
+    d.polygon([(420, 250), (440, 290), (400, 290)], fill=(255, 60, 30))                               # own boat
+    d.rectangle([500, 0, W, H], fill=(12, 12, 16))
+    f = ImageFont.truetype(A.FONT, 30)
+    fb = ImageFont.truetype(A.FONT, 64)
+    for i, (k, v) in enumerate((("RPM", "4850"), ("KN", "48.2"), ("TRIM", "36%"), ("FUEL", "71%"))):
+        d.text((520, 20 + i * 115), k, font=f, fill=(160, 160, 170))
+        d.text((520, 50 + i * 115), v, font=fb, fill=(255, 255, 255))
+    im.save(path)
+    return path
+
+
+def image_mat(name, path, emit=0.0):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    t = nt.nodes.new("ShaderNodeTexImage")
+    t.image = bpy.data.images.load(path)
+    nt.links.new(t.outputs[0], b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.08
+    if emit:
+        nt.links.new(t.outputs[0], b.inputs["Emission Color"])
+        b.inputs["Emission Strength"].default_value = emit
+    return m
+
+
 def _obj(o, m, name):
     o.name = name
     o.data.materials.append(m)
     for p in o.data.polygons:
         p.use_smooth = True
     return o
+
+
+OUT = "out.blend"
 
 
 def deck_details(lines, chrome, dark, floor_z, helm_box):
@@ -190,6 +317,11 @@ def deck_details(lines, chrome, dark, floor_z, helm_box):
     h.scale = (0.55, 0.5, 0.008)
     b = h.modifiers.new("B", "BEVEL"); b.width = 0.05; b.segments = 4
     _obj(h, A.mat("M_HatchSeal", (0.6, 0.6, 0.62), 0.4), "Hatch")
+    import os
+    tmp = os.path.join(os.path.dirname(os.path.abspath(OUT)), "lv_tex")
+    os.makedirs(tmp, exist_ok=True)
+    specs = (("SPEED", 80, "KNOTS"), ("TRIM", 100, "%"), ("RPM", 7000, "x1000"), ("FUEL", 100, "%"), ("VOLTS", 16, "V"))
+    dials = [image_mat(f"M_Dial{k}", dial_png(os.path.join(tmp, f"dial{k}.png"), *sp), 0.3) for k, sp in enumerate(specs)]
     # dash panel with gauges and screen, across the front of the cockpit facing the helm
     x0, x1, wd = helm_box
     xp = lines.x(e) - 0.06
@@ -197,22 +329,29 @@ def deck_details(lines, chrome, dark, floor_z, helm_box):
     bpy.ops.mesh.primitive_cube_add(size=1, location=(xp, -wd * 0.22, zp))
     pnl = bpy.context.active_object
     pnl.scale = (0.03, wd * 0.42, 0.24)
-    pnl.rotation_euler = (0, -0.35, 0)
+    pnl.rotation_euler = (0, 0.35, 0)
     _obj(pnl, dark, "DashPanel")
     for k in range(5):
         y = -wd * 0.4 + k * wd * 0.09
         zz = zp + (0.05 if k % 2 else -0.03)
         bpy.ops.mesh.primitive_torus_add(major_radius=0.04, minor_radius=0.007, location=(xp - 0.025, y, zz), rotation=(0, 1.5708 - 0.35, 0))
         _obj(bpy.context.active_object, chrome, "GaugeBezel")
-        bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.038, depth=0.006, location=(xp - 0.022, y, zz), rotation=(0, 1.5708 - 0.35, 0))
-        _obj(bpy.context.active_object, glass, "GaugeFace")
+        bpy.ops.mesh.primitive_circle_add(vertices=32, radius=0.037, fill_type="TRIFAN", location=(xp - 0.03, y, zz),
+                                          rotation=(0, -1.5708 + 0.35, 0))
+        g = bpy.context.active_object
+        g.data.uv_layers.new()
+        for poly in g.data.polygons:
+            for li in poly.loop_indices:
+                co = g.data.vertices[g.data.loops[li].vertex_index].co
+                g.data.uv_layers.active.data[li].uv = (0.5 + co.x / 0.074, 0.5 + co.y / 0.074)
+        _obj(g, dials[k], "GaugeFace")
     # switch panel: a row of rocker switches under the gauges, a key and start button
     for k in range(8):
         y = -wd * 0.42 + k * wd * 0.045
         bpy.ops.mesh.primitive_cube_add(size=1, location=(xp - 0.04, y, zp - 0.15))
         sw = bpy.context.active_object
         sw.scale = (0.012, 0.018, 0.03)
-        sw.rotation_euler = (0, -0.35, 0)
+        sw.rotation_euler = (0, 0.35, 0)
         _obj(sw, A.mat("M_Switch", (0.02, 0.02, 0.02), 0.5) if k % 3 else green, "Switch")
     bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.018, depth=0.012, location=(xp - 0.04, wd * 0.0, zp - 0.15),
                                         rotation=(0, 1.5708 - 0.35, 0))
@@ -232,12 +371,18 @@ def deck_details(lines, chrome, dark, floor_z, helm_box):
     bpy.ops.mesh.primitive_cube_add(size=1, location=(xp - 0.025, wd * 0.05, zp))
     sc = bpy.context.active_object
     sc.scale = (0.01, 0.26, 0.16)
-    sc.rotation_euler = (0, -0.35, 0)
-    _obj(sc, glass, "Screen")
+    sc.rotation_euler = (0, 0.35, 0)
+    _obj(sc, glass, "ScreenBezel")
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(xp - 0.032, wd * 0.05, zp), rotation=(0, -1.5708 + 0.35, 0))
+    sp = bpy.context.active_object
+    sp.scale = (0.24, 0.145, 1)
+    _obj(sp, image_mat("M_Screen", screen_png(os.path.join(tmp, "screen.png")), 1.2), "Screen")
 
 
 def main():
+    global OUT
     interior, out, motor, model, (L, B, D) = args()
+    OUT = out
     bpy.ops.wm.read_factory_settings(use_empty=True)
     lines = S.Lines(L=L, B=B, D=D, cockpit=(0.05, 0.39), cockpit_w=0.82, cockpit_depth=0.6)
     hull = S.build(lines)
@@ -248,7 +393,7 @@ def main():
     hull_mat = hull.data.materials[0]
     dash_cowl(lines, hull_mat)
 
-    leather = A.mat("M_Leather", (0.6, 0.22, 0.05), 0.5)
+    leather = leather_mat("M_Leather", (0.6, 0.22, 0.05))
     dark = A.mat("M_Helm", (0.03, 0.03, 0.035), 0.5)
     seats, floor_z, helm_box = seats_from(interior, lines, leather, dark)
     carpet(lines, floor_z, A.mat("M_Carpet", (0.1, 0.1, 0.11), 0.95))

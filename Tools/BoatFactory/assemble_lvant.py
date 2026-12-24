@@ -391,7 +391,8 @@ def paint_motor(o, out, hp="450", paint=(0.9, 0.9, 0.92)):
         Lk.new(mm.outputs[0], met)
 
 
-MOTOR_Z = 0.56   # mounting height: puts the anti-ventilation plate just above the keel line, as on a jack plate
+MOTOR_SCALE = 1.25
+MOTOR_Z = 0.78   # mounting height: puts the anti-ventilation plate just above the keel line, as on a jack plate
 
 
 def add_motor(path, L, hull, out="/tmp/x.blend", hp="450"):
@@ -406,7 +407,11 @@ def add_motor(path, L, hull, out="/tmp/x.blend", hp="450"):
         band = v[np.abs(v[:, 2]) < 0.12]          # around the mounting height: the bracket is the forward-most part
         xf = band[:, 0].max()
         yc = (v[:, 1].min() + v[:, 1].max()) / 2
-        o.location = (-L / 2 - 0.255 - xf, -yc, MOTOR_Z)
+        # racing 450s stand tall (30-35" legs): scale to ~2.1 m and hang the skeg tip ~0.45 m below the keel,
+        # which puts the anti-ventilation plate a little above the bottom, as on the user's photos with a jack plate
+        k = MOTOR_SCALE
+        o.scale = (k, k, k)
+        o.location = (-L / 2 - 0.255 - xf * k, -yc * k, -0.45 - v[:, 2].min() * k)
         paint_motor(o, out, hp)
 
 
