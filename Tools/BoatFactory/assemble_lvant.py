@@ -171,7 +171,7 @@ def paint_hull(hull, L, D, out):
     geo = N.new("ShaderNodeNewGeometry")
     gn = N.new("ShaderNodeSeparateXYZ")
     Lk.new(geo.outputs["True Normal"], gn.inputs[0])
-    bottom = math("MAXIMUM", math("LESS_THAN", sep.outputs["Z"], boot), math("LESS_THAN", gn.outputs["Z"], -0.2))
+    bottom = math("LESS_THAN", sep.outputs["Z"], boot)   # the flared topsides also face down: z only, no normal test
     rmix = N.new("ShaderNodeMix")
     Lk.new(bottom, rmix.inputs["Factor"])
     rmix.inputs[2].default_value = 0.18
@@ -321,7 +321,8 @@ def cowl_graphic(path, hp="450", mirror=False):
     d.polygon([(X(0.0), Y(0.80)), (X(0.0), Y(0.77)), (X(1.0), Y(0.93)), (X(1.0), Y(0.96))], fill=dark)
     f = ImageFont.truetype(FONT, 300)
     tw = d.textlength(hp, font=f)
-    x0 = (W - tw) / 2 - 0.03 * W   # same on both sides, a little aft of centre so the curved front never clips it
+    # kept a little aft of centre on both sides so the curved front never clips it (the port image is sampled at 1-u)
+    x0 = (W - tw) / 2 + (-0.03 * W if not mirror else 0.03 * W)
     d.text((x0, Y(0.62)), hp, font=f, fill=(255, 255, 255, 255), stroke_width=10, stroke_fill=dark)
     f2 = ImageFont.truetype(FONT, 120)
     d.text((x0, Y(0.72)), "APEX", font=f2, fill=dark)
