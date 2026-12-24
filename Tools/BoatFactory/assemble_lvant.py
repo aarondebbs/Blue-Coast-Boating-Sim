@@ -377,7 +377,9 @@ def paint_motor(o, out, hp="450", paint=(0.9, 0.9, 0.92)):
 
     ts = tex(cowl_graphic(base + "_cowl_s.png", hp), u)
     tp = tex(cowl_graphic(base + "_cowl_p.png", hp, True), up)
-    port = math("GREATER_THAN", sep.outputs["Y"], 0.0)
+    # split at the cowl's own centreline: the mesh is not centred on its origin, and splitting at y=0 let the
+    # starboard decal show mirrored through on the port side
+    port = math("GREATER_THAN", sep.outputs["Y"], float((lo[1] + hi[1]) / 2))
     geo = N.new("ShaderNodeNewGeometry")
     nsep = N.new("ShaderNodeSeparateXYZ")
     Lk.new(geo.outputs["True Normal"], nsep.inputs[0])
