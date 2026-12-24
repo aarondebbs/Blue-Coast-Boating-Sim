@@ -286,21 +286,147 @@ def add_jackplate(L, hull):
         o.data.materials.append(m)
 
     x0 = -L / 2 - 0.04
+    zc = MOTOR_Z - 0.12
     for sy in (-0.15, 0.15):
-        box("JackRail", (x0 - 0.1, sy, zt - 0.05), (0.2, 0.025, 0.55), alu)
-    box("JackMotorPlate", (x0 - 0.2, 0, zt - 0.05), (0.03, 0.34, 0.6), alu)
-    box("JackRam", (x0 - 0.1, 0, zt - 0.2), (0.16, 0.07, 0.07), blk)
+        box("JackRail", (x0 - 0.1, sy, zc), (0.2, 0.025, 0.5), alu)
+    box("JackMotorPlate", (x0 - 0.2, 0, zc), (0.03, 0.34, 0.55), alu)
+    box("JackTransomPlate", (x0 + 0.005, 0, zc), (0.02, 0.4, 0.6), alu)
+    box("JackRam", (x0 - 0.1, 0, zc - 0.15), (0.16, 0.07, 0.07), blk)
 
 
-def add_motor(path, L, hull):
-    """Preview only: the cleaned outboard on a jack plate set back 0.2 m from the transom."""
-    zt, _ = stern_top(L, hull)
+def cowl_graphic(path, hp="450", mirror=False):
+    """Our own cowl livery (inspired by the user's racing-cowl photos, no real maker's marks): orange diagonal
+    swoosh, big outlined horsepower number, the APEX name and a small RACING tag. u runs aft (0) to front (1)."""
+    from PIL import Image, ImageDraw, ImageFont
+    W = H = 1024
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    X = (lambda u: (1 - u) * W) if mirror else (lambda u: u * W)
+    Y = lambda v: (1 - v) * H
+    orange, dark = (235, 85, 20, 255), (30, 32, 36, 255)
+    d.polygon([(X(0.0), Y(0.93)), (X(0.0), Y(0.83)), (X(1.0), Y(0.98)), (X(1.0), Y(1.0)), (X(0.55), Y(1.0))], fill=orange)
+    d.polygon([(X(0.0), Y(0.80)), (X(0.0), Y(0.77)), (X(1.0), Y(0.93)), (X(1.0), Y(0.96))], fill=dark)
+    f = ImageFont.truetype(FONT, 300)
+    tw = d.textlength(hp, font=f)
+    x0 = (W - tw) / 2 + (0.06 * W if not mirror else -0.06 * W)
+    d.text((x0, Y(0.62)), hp, font=f, fill=(255, 255, 255, 255), stroke_width=10, stroke_fill=dark)
+    f2 = ImageFont.truetype(FONT, 120)
+    d.text((x0, Y(0.72)), "APEX", font=f2, fill=dark)
+    f3 = ImageFont.truetype(FONT, 60)
+    d.text((x0 + tw * 0.55, Y(0.22)), "RACING", font=f3, fill=dark)
+    im.save(path)
+    return path
+
+
+def paint_motor(o, out, hp="450", paint=(0.9, 0.9, 0.92)):
+    """Cowl: white paint with our decals on both sides (the cleaned model's cowl was repainted plain)."""
+    import os
+    base = os.path.splitext(out)[0]
+    v = np.array([x.co[:] for x in o.data.vertices])
+    lo, hi = v.min(0), v.max(0)
+    zc = 0.0 - 0.06 * (hi[2] - lo[2])          # cowl starts a little below the mounting height
+    m = o.data.materials[0]
+    nt = m.node_tree
+    N, Lk = nt.nodes, nt.links
+    bsdf = next(n for n in N if n.type == "BSDF_PRINCIPLED")
+    old = bsdf.inputs["Base Color"].links[0].from_socket
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    Lk.new(tc.outputs["Object"], sep.inputs[0])
+
+    def math(op, a, b=None):
+        n = N.new("ShaderNodeMath")
+        n.operation = op
+        for i, x in enumerate((a, b)):
+            if x is None:
+                continue
+            if isinstance(x, (int, float)):
+                n.inputs[i].default_value = x
+            else:
+                Lk.new(x, n.inputs[i])
+        return n.outputs[0]
+
+    cl, ch = lo[0], hi[0] - 0.12                 # cowl fore-aft extent (bracket excluded)
+    u = math("MULTIPLY", math("SUBTRACT", sep.outputs["X"], cl), 1.0 / (ch - cl))
+    vv = math("MULTIPLY", math("SUBTRACT", sep.outputs["Z"], zc), 1.0 / (hi[2] - zc))
+    up = math("SUBTRACT", 1.0, u)
+
+    def tex(path, uu):
+        c = N.new("ShaderNodeCombineXYZ")
+        Lk.new(uu, c.inputs[0])
+        Lk.new(vv, c.inputs[1])
+        t = N.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(path)
+        t.extension = "CLIP"
+        Lk.new(c.outputs[0], t.inputs[0])
+        return t
+
+    ts = tex(cowl_graphic(base + "_cowl_s.png", hp), u)
+    tp = tex(cowl_graphic(base + "_cowl_p.png", hp, True), up)
+    port = math("GREATER_THAN", sep.outputs["Y"], 0.0)
+    geo = N.new("ShaderNodeNewGeometry")
+    nsep = N.new("ShaderNodeSeparateXYZ")
+    Lk.new(geo.outputs["True Normal"], nsep.inputs[0])
+    side = math("GREATER_THAN", math("ABSOLUTE", nsep.outputs["Y"]), 0.5)
+    cowl = math("GREATER_THAN", sep.outputs["Z"], zc)
+    mixc = N.new("ShaderNodeMix"); mixc.data_type = "RGBA"
+    Lk.new(port, mixc.inputs["Factor"]); Lk.new(ts.outputs["Color"], mixc.inputs[6]); Lk.new(tp.outputs["Color"], mixc.inputs[7])
+    mixa = N.new("ShaderNodeMix")
+    Lk.new(port, mixa.inputs["Factor"]); Lk.new(ts.outputs["Alpha"], mixa.inputs[2]); Lk.new(tp.outputs["Alpha"], mixa.inputs[3])
+    white = N.new("ShaderNodeMix"); white.data_type = "RGBA"
+    Lk.new(cowl, white.inputs["Factor"]); Lk.new(old, white.inputs[6]); white.inputs[7].default_value = (*paint, 1)
+    dec = N.new("ShaderNodeMix"); dec.data_type = "RGBA"
+    Lk.new(math("MULTIPLY", math("MULTIPLY", mixa.outputs[0], side), cowl), dec.inputs["Factor"])
+    Lk.new(white.outputs[2], dec.inputs[6]); Lk.new(mixc.outputs[2], dec.inputs[7])
+    Lk.new(dec.outputs[2], bsdf.inputs["Base Color"])
+    rough = bsdf.inputs["Roughness"]
+    if rough.links:
+        rmix = N.new("ShaderNodeMix")
+        Lk.new(cowl, rmix.inputs["Factor"]); Lk.new(rough.links[0].from_socket, rmix.inputs[2]); rmix.inputs[3].default_value = 0.2
+        Lk.new(rmix.outputs[0], rough)
+    met = bsdf.inputs["Metallic"]
+    if met.links:
+        mm = N.new("ShaderNodeMix")
+        Lk.new(cowl, mm.inputs["Factor"]); Lk.new(met.links[0].from_socket, mm.inputs[2]); mm.inputs[3].default_value = 0.0
+        Lk.new(mm.outputs[0], met)
+
+
+MOTOR_Z = 0.56   # mounting height: puts the anti-ventilation plate just above the keel line, as on a jack plate
+
+
+def add_motor(path, L, hull, out="/tmp/x.blend", hp="450"):
+    """Preview only: the cleaned outboard bolted to the jack plate's motor plate, set back from the transom."""
     with bpy.data.libraries.load(path) as (src, dst):
         dst.objects = [n for n in src.objects if n.endswith("_LOD0")]
     for o in dst.objects:
         bpy.context.scene.collection.objects.link(o)
-        o.location = (-L / 2 - 0.26, 0, zt + 0.22)
         o.name = "Motor"
+        fix_motor_facing(o)
+        v = np.array([x.co[:] for x in o.data.vertices])
+        band = v[np.abs(v[:, 2]) < 0.12]          # around the mounting height: the bracket is the forward-most part
+        xf = band[:, 0].max()
+        yc = (v[:, 1].min() + v[:, 1].max()) / 2
+        o.location = (-L / 2 - 0.255 - xf, -yc, MOTOR_Z)
+        paint_motor(o, out, hp)
+
+
+def fix_motor_facing(o):
+    """Turn the mesh so its bracket faces +X (the boat). Side on, an outboard is long fore-aft (cowl, AV plate,
+    gearcase and prop line up front to back); from the front it is narrow. The bracket is the part that sticks out
+    furthest at mounting height on the side opposite the prop."""
+    me = o.data
+    v = np.array([x.co[:] for x in me.vertices])
+    lo, hi = v.min(0), v.max(0)
+    h = hi[2] - lo[2]
+    cowl = v[v[:, 2] > lo[2] + 0.75 * h]
+    rot = 0.0
+    if np.ptp(cowl[:, 1]) > np.ptp(cowl[:, 0]) * 1.05:      # cowl longer along Y: fore-aft is Y
+        mid = v[np.abs(v[:, 2] - (lo[2] + 0.58 * h)) < 0.06 * h]
+        cy = (cowl[:, 1].min() + cowl[:, 1].max()) / 2
+        rot = np.pi / 2 if (mid[:, 1].min() - cy) < -(mid[:, 1].max() - cy) else -np.pi / 2
+    if rot:
+        import mathutils
+        me.transform(mathutils.Matrix.Rotation(rot, 4, "Z"))
 
 
 def main():
@@ -412,4 +538,5 @@ def main():
     print("DONE hull", len(hull.data.polygons), "tub", len(tub.data.polygons), "transom x", round(-L / 2, 3))
 
 
-main()
+if __name__ == "__main__":
+    main()
