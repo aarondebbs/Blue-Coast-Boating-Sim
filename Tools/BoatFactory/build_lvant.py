@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assemble_lvant as A  # noqa: E402
 import sculpt_hull as S
 import cockpit as C  # noqa: E402
+import helm as H  # noqa: E402
 
 
 def args():
@@ -409,6 +410,14 @@ def main():
     S.rub_rail(lines, chrome)
     S.strakes(lines, black)
     deck_details(lines, chrome, dark, floor_z, helm_box)
+    if interior == "hand":
+        # the first-pass flat dash pieces give way to the modelled instrument cluster
+        old = ("DashPanel", "GaugeBezel", "GaugeFace", "Switch", "StartButton", "ScreenBezel")
+        for o in list(bpy.data.objects):
+            if o.name.startswith(old) or o.name == "Screen" or o.name.startswith("Screen."):
+                bpy.data.objects.remove(o, do_unlink=True)
+        x0, x1, w = helm_box
+        H.build(x1 - 0.02, -w * 0.26, floor_z + 0.64, os.path.join(os.path.dirname(os.path.abspath(out)), "lv_tex"))
     A.add_transom(L, hull)
     A.add_jackplate(L, hull)
     if motor:
