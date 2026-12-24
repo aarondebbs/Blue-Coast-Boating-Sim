@@ -381,6 +381,41 @@ def deck_details(lines, chrome, dark, floor_z, helm_box):
     _obj(sp, image_mat("M_Screen", screen_png(os.path.join(tmp, "screen.png")), 1.2), "Screen")
 
 
+def hatch_lid(chrome):
+    """Foredeck hatch: the flat grey square becomes a white moulded lid with a dark seal gap, a recessed stainless
+    flush pull and two hinges."""
+    old = bpy.data.objects["Hatch"]
+    loc = old.location.copy()
+    sx, sy = old.scale.x, old.scale.y
+    bpy.data.objects.remove(old, do_unlink=True)
+    seal = A.mat("M_HatchGap", (0.02, 0.02, 0.022), 0.6)
+    lid = A.mat("M_HatchLid", (0.92, 0.92, 0.93), 0.15)
+    for name, sc, m, dz in (("HatchGap", (sx + 0.02, sy + 0.02, 0.006), seal, 0.0), ("HatchLid", (sx, sy, 0.018), lid, 0.008)):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(loc.x, loc.y, loc.z + dz))
+        o = bpy.context.active_object
+        o.name = name
+        o.scale = sc
+        b = o.modifiers.new("B", "BEVEL")
+        b.width = 0.04
+        b.segments = 5
+        o.data.materials.append(m)
+        for p in o.data.polygons:
+            p.use_smooth = True
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(loc.x - sx / 2 + 0.07, loc.y, loc.z + 0.019))
+    pull = bpy.context.active_object
+    pull.name = "HatchPull"
+    pull.scale = (0.05, 0.12, 0.006)
+    b = pull.modifiers.new("B", "BEVEL")
+    b.width = 0.02
+    b.segments = 4
+    pull.data.materials.append(chrome)
+    for yy in (-sy * 0.3, sy * 0.3):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.012, depth=0.08, location=(loc.x + sx / 2 - 0.02, yy, loc.z + 0.02),
+                                            rotation=(1.5708, 0, 0))
+        bpy.context.active_object.name = "HatchHinge"
+        bpy.context.active_object.data.materials.append(chrome)
+
+
 def main():
     global OUT
     interior, out, motor, model, (L, B, D) = args()
@@ -420,6 +455,7 @@ def main():
         x0, x1, w = helm_box
         H.build(x1 - 0.02, -w * 0.26, floor_z + 0.64, os.path.join(os.path.dirname(os.path.abspath(out)), "lv_tex"))
         H.throttle(x1 - 0.62, -w / 2 - 0.02, floor_z + 0.62)
+        hatch_lid(chrome)
         cp = bpy.data.objects["Carpet"]
         cp.data.materials.clear()
         cp.data.materials.append(H.nonslip_mat())

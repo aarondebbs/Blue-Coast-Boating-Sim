@@ -383,7 +383,7 @@ def paint_motor(o, out, hp="450", paint=(0.9, 0.9, 0.92)):
     geo = N.new("ShaderNodeNewGeometry")
     nsep = N.new("ShaderNodeSeparateXYZ")
     Lk.new(geo.outputs["True Normal"], nsep.inputs[0])
-    side = math("GREATER_THAN", math("ABSOLUTE", nsep.outputs["Y"]), 0.5)
+    side = math("GREATER_THAN", math("ABSOLUTE", nsep.outputs["Y"]), 0.78)   # flat sides only: no wrap round the back
     cowl = math("GREATER_THAN", sep.outputs["Z"], zc)
     mixc = N.new("ShaderNodeMix"); mixc.data_type = "RGBA"
     Lk.new(port, mixc.inputs["Factor"]); Lk.new(ts.outputs["Color"], mixc.inputs[6]); Lk.new(tp.outputs["Color"], mixc.inputs[7])
@@ -429,6 +429,9 @@ def add_motor(path, L, hull, out="/tmp/x.blend", hp="450"):
         o.scale = (k, k, k)
         o.location = (-L / 2 - 0.255 - xf * k, -yc * k, -0.45 - v[:, 2].min() * k)
         paint_motor(o, out, hp)
+        import lower_unit
+        v0 = np.array([x.co[:] for x in o.data.vertices])
+        lower_unit.replace(o, -0.06 * np.ptp(v0[:, 2]) - 0.01)   # just under paint_motor's cowl line
 
 
 def fix_motor_facing(o):

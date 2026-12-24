@@ -42,11 +42,16 @@ class Lines:
     def crown(self, t):
         return 0.075 * self.half_beam(t) * 2 + 0.02   # foredeck camber
 
+    def dr(self, t):
+        """Variable deadrise: the set value at the transom, a sharper V forward for a clean entry (offshore style)."""
+        f = max((t - 0.3) / 0.7, 0.0) ** 1.4
+        return self.deadrise + (math.radians(48) - self.deadrise) * f
+
     def chine(self, t):
         b = self.half_beam(t)
         yc = (0.84 - 0.2 * max((t - 0.4) / 0.6, 0.0) ** 1.2) * b   # chine tucks in forward: flared bow (front photo)
         zk = self.keel_z(t)
-        zc = zk + yc * math.tan(self.deadrise)
+        zc = zk + yc * math.tan(self.dr(t))
         # forward the chine rises toward the sheer and meets the stem about 40 % up
         lift = max((t - 0.5) / 0.5, 0.0) ** 1.4
         zc = zc + (zk + 0.4 * (self.sheer_z(t) - zk) - zc) * lift
@@ -59,16 +64,16 @@ class Lines:
         yc, zc = self.chine(t)
         pts = [
             (0.0, zk),                                         # 0 keel
-            (0.45 * yc, zk + 0.45 * yc * math.tan(self.deadrise) * 0.98),   # 1 bottom
+            (0.45 * yc, zk + 0.45 * yc * math.tan(self.dr(t)) * 0.97),   # 1 bottom: panel very slightly convex
             (yc, zc),                                          # 2 chine (crease)
-            (yc + 0.02 * b, zc + 0.012),                       # 3 chine flat (spray rail lip)
+            (yc + 0.07 * b, zc - 0.012),                       # 3 reverse chine flat: a ledge angled slightly down
             ((0.995 - 0.1 * max((t - 0.4) / 0.6, 0.0)) * b, zc + 0.5 * (zs - zc)),   # 4 topside: straight aft, flared forward
             (b, zs),                                           # 5 sheer (crease)
             (0.96 * b, zs + 0.2 * self.crown(t)),              # 6 deck edge (tight radius: crisp shoulder)
             (0.45 * b, zs + 0.85 * self.crown(t)),             # 7 deck
             (0.0, zs + self.crown(t)),                         # 8 deck centreline
         ]
-        return pts, (2, 5)
+        return pts, (0, 2, 3, 5)                               # keel, chine, chine-flat edge and sheer stay crisp
 
 
 def build(lines, name="Hull", stations=28):
