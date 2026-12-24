@@ -236,7 +236,7 @@ def main():
     bpy.context.scene.collection.objects.link(work)
     rm = work.modifiers.new("R", "REMESH")
     rm.mode = "VOXEL"
-    rm.voxel_size = 0.006 * height / 1.6
+    rm.voxel_size = 0.008 * height / 1.6
     rm.adaptivity = 0.0
     dg = bpy.context.evaluated_depsgraph_get()
     me = bpy.data.meshes.new_from_object(work.evaluated_get(dg))
@@ -245,7 +245,7 @@ def main():
     bm = bmesh.new()
     bm.from_mesh(work.data)
     sel = [vv for vv in bm.verts if vv.co.z > -0.12 * height]
-    for _ in range(4):
+    for _ in range(12):
         bmesh.ops.smooth_laplacian_vert(bm, verts=sel, lambda_factor=0.5, lambda_border=0.0,
                                         use_x=True, use_y=True, use_z=True, preserve_volume=True)
     bm.to_mesh(work.data)
