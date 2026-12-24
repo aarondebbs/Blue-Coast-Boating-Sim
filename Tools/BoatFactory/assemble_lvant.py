@@ -98,13 +98,13 @@ def side_graphic(path, L, D, model="21", mirror=False):
     return path
 
 
-def paint_hull(hull, L, D, out, lines=None):
+def paint_hull(hull, L, D, out, lines=None, model="21"):
     """White gelcoat, livery decals projected on both topsides (replaces the generator's own texture, which carried
     a garbled copy of the real maker's lettering)."""
     import os
     base = os.path.splitext(out)[0]
-    sp = side_graphic(base + "_side_s.png", L, D)
-    pp = side_graphic(base + "_side_p.png", L, D, mirror=True)
+    sp = side_graphic(base + "_side_s.png", L, D, model)
+    pp = side_graphic(base + "_side_p.png", L, D, model, mirror=True)
     m = bpy.data.materials.new("M_Hull_Lvant")
     m.use_nodes = True
     nt = m.node_tree
@@ -300,7 +300,7 @@ def add_strakes(hull, L, count=3):
             bpy.context.scene.collection.objects.link(ob)
 
 
-def add_jackplate(L, hull):
+def add_jackplate(L, hull, ys=(0.0,)):
     """Hydraulic jack plate (stern photos): mounting plate on the transom, two side rails running aft to the motor's
     mounting plate, and the ram between them."""
     zt, _ = stern_top(L, hull)
@@ -319,11 +319,12 @@ def add_jackplate(L, hull):
 
     x0 = -L / 2 - 0.04
     zc = MOTOR_Z - 0.12
-    for sy in (-0.15, 0.15):
-        box("JackRail", (x0 - 0.1, sy, zc), (0.2, 0.025, 0.5), alu)
-    box("JackMotorPlate", (x0 - 0.2, 0, zc), (0.03, 0.34, 0.55), alu)
-    box("JackTransomPlate", (x0 + 0.005, 0, zc), (0.02, 0.4, 0.6), alu)
-    box("JackRam", (x0 - 0.1, 0, zc - 0.15), (0.16, 0.07, 0.07), blk)
+    for y in ys:                                 # one plate per engine (twins: the game's engine spacing)
+        for sy in (-0.15, 0.15):
+            box("JackRail", (x0 - 0.1, y + sy, zc), (0.2, 0.025, 0.5), alu)
+        box("JackMotorPlate", (x0 - 0.2, y, zc), (0.03, 0.34, 0.55), alu)
+        box("JackTransomPlate", (x0 + 0.005, y, zc), (0.02, 0.4, 0.6), alu)
+        box("JackRam", (x0 - 0.1, y, zc - 0.15), (0.16, 0.07, 0.07), blk)
 
 
 def cowl_graphic(path, hp="450", mirror=False):
@@ -440,7 +441,7 @@ MOTOR_SCALE = 1.25
 MOTOR_Z = 0.78   # mounting height: puts the anti-ventilation plate just above the keel line, as on a jack plate
 
 
-def add_motor(path, L, hull, out="/tmp/x.blend", hp="450"):
+def add_motor(path, L, hull, out="/tmp/x.blend", hp="450", y0=0.0):
     """Preview only: the cleaned outboard bolted to the jack plate's motor plate, set back from the transom."""
     with bpy.data.libraries.load(path) as (src, dst):
         dst.objects = [n for n in src.objects if n.endswith("_LOD0")]
@@ -449,6 +450,7 @@ def add_motor(path, L, hull, out="/tmp/x.blend", hp="450"):
         o.name = "Motor"
         fix_motor_facing(o)
         drop_crumbs(o)
+        patch_skirt(o)
         v = np.array([x.co[:] for x in o.data.vertices])
         band = v[np.abs(v[:, 2]) < 0.12]          # around the mounting height: the bracket is the forward-most part
         xf = band[:, 0].max()
@@ -457,12 +459,41 @@ def add_motor(path, L, hull, out="/tmp/x.blend", hp="450"):
         # which puts the anti-ventilation plate a little above the bottom, as on the user's photos with a jack plate
         k = MOTOR_SCALE
         o.scale = (k, k, k)
-        o.location = (-L / 2 - 0.255 - xf * k, -yc * k, -0.45 - v[:, 2].min() * k)
+        o.location = (-L / 2 - 0.255 - xf * k, y0 - yc * k, -0.45 - v[:, 2].min() * k)
         paint_motor(o, out, hp)
         if os.environ.get("LV_HAND_LOWER"):          # optional generic lower unit; default keeps the model's own
             import lower_unit
             v0 = np.array([x.co[:] for x in o.data.vertices])
             lower_unit.replace(o, -0.06 * np.ptp(v0[:, 2]) - 0.01)
+
+
+def patch_skirt(o, box=(0.0, 0.33, 0.315, 0.535)):
+    """The generator left the midsection skirt torn where it meets the bracket (just under the cowl). A tight convex
+    shell over that corner closes it without changing the skirt's lines elsewhere. box: x from/to (object units,
+    bracket toward +X) and height from/to as a fraction of the motor height."""
+    v = np.array([x.co[:] for x in o.data.vertices])
+    lo, hi = v.min(0), v.max(0)
+    h = hi[2] - lo[2]
+    x0, x1, f0, f1 = box
+    sel = v[(v[:, 0] > x0) & (v[:, 0] < x1) & (v[:, 2] > lo[2] + f0 * h) & (v[:, 2] < lo[2] + f1 * h)]
+    if len(sel) < 20:
+        return
+    bm = bmesh.new()
+    for p in sel:
+        bm.verts.new(p)
+    res = bmesh.ops.convex_hull(bm, input=list(bm.verts))
+    bmesh.ops.delete(bm, geom=list({g for g in res["geom_interior"] + res["geom_unused"] if isinstance(g, bmesh.types.BMVert)}), context="VERTS")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm2 = bmesh.new()
+    bm2.from_mesh(o.data)
+    off = len(bm2.verts)
+    bm.to_mesh(tmp := bpy.data.meshes.new("patch"))
+    bm.free()
+    bm2.from_mesh(tmp)          # appends the shell to the motor mesh
+    bm2.to_mesh(o.data)
+    bm2.free()
+    bpy.data.meshes.remove(tmp)
+    print("skirt patch", len(sel), "verts, shell from vertex", off, flush=True)
 
 
 def drop_crumbs(o, frac=0.01):

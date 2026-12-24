@@ -1,6 +1,7 @@
 """Hand-modelled Lvant cockpit: bucket seats with bolsters and headrests, centre console, rear bench, curved smoked
 windscreen with a stainless frame, stitched wheel on a tilt column. Layout follows the user's generated cockpit model
 (two buckets forward, helm to starboard, three-seat bench aft); the meshes are built clean here."""
+import os
 import math
 
 import bpy
@@ -167,6 +168,9 @@ def windscreen(x_base, z_base, width, chrome, height=0.4, rake=0.62, bow=0.16):
     return o
 
 
+WHEEL = {}
+
+
 def wheel(ctr, dark, chrome, radius=0.18, tilt=math.radians(22)):
     """Steering wheel facing the driver (aft), tilted back: stitched rim, three spokes, hub cap, column."""
     pitch = -(math.pi / 2 - tilt)
@@ -199,13 +203,19 @@ def wheel(ctr, dark, chrome, radius=0.18, tilt=math.radians(22)):
         s.data.materials.append(satin())
     bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.05, depth=0.04, location=ctr, rotation=rot)
     bpy.context.active_object.data.materials.append(satin())
+    bpy.context.active_object.name = "WheelHub"
     bpy.ops.mesh.primitive_torus_add(major_radius=0.05, minor_radius=0.005, location=ctr, rotation=rot)
     bpy.context.active_object.data.materials.append(chrome)
+    bpy.context.active_object.name = "WheelHubRing"
+    # the game turns the wheel: hub centre, axis toward the driver (N) and the top spoke (U, wheel local +Y)
+    WHEEL.clear()
+    WHEEL.update(c=mathutils.Vector(ctr), n=(R @ mathutils.Vector((0, 0, 1))).normalized(), u=(R @ mathutils.Vector((0, 1, 0))).normalized())
     # column runs forward and down from the hub into the dash
     axis = R @ mathutils.Vector((0, 0, 1))
     col_c = mathutils.Vector(ctr) - axis * 0.15
     bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.03, depth=0.3, location=col_c, rotation=rot)
     bpy.context.active_object.data.materials.append(dark)
+    bpy.context.active_object.name = "SteerColumn"
 
 
 def grain_mat(name, rgb, scale=700.0, strength=0.3, rough=0.55):
@@ -353,5 +363,6 @@ def build(lines, floor_z, leather, trim, dark, chrome):
     # screen sits on the deck just ahead of the cockpit opening
     t = (x1 + 0.05 + lines.L / 2) / lines.L
     zd = lines.sheer_z(t) + lines.crown(t)
-    windscreen(x1 + 0.05, zd - 0.01, lines.half_beam(t) * 2 * 0.86, chrome)
+    if os.environ.get("LV_WINDSCREEN"):          # off by default: open dash like the classic sport boats
+        windscreen(x1 + 0.05, zd - 0.01, lines.half_beam(t) * 2 * 0.86, chrome)
     return x0, x1, w

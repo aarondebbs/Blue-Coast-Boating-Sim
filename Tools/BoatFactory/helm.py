@@ -13,7 +13,7 @@ FONT_I = "/usr/share/fonts/truetype/freefont/FreeSansBoldOblique.ttf"
 
 
 # ---------------------------------------------------------------------------------------------------------- textures
-def dial_png(path, label, maxv, unit, major, red_from=None, div=1):
+def dial_png(path, label, maxv, unit, major, red_from=None, div=1, minv=0):
     """High-resolution dial face: soft radial gradient, fine and major ticks, numbers, red zone, labels. The needle
     is modelled, not printed."""
     from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -28,11 +28,11 @@ def dial_png(path, label, maxv, unit, major, red_from=None, div=1):
     ang = lambda f: math.radians(start - f * sweep)
     pt = lambda f, r: (c + r * S * math.cos(ang(f)), c - r * S * math.sin(ang(f)))
     if red_from is not None:                             # red zone arc
-        f0 = red_from / maxv
+        f0 = (red_from - minv) / (maxv - minv)
         for k in range(120):
             f = f0 + (1 - f0) * k / 119
             d.line([pt(f, 0.40), pt(f, 0.455)], fill=(200, 20, 15), width=9)
-    n_major = int(maxv / major)
+    n_major = int(round((maxv - minv) / major))
     minor = 5
     for k in range(n_major * minor + 1):
         f = k / (n_major * minor)
@@ -40,7 +40,7 @@ def dial_png(path, label, maxv, unit, major, red_from=None, div=1):
         d.line([pt(f, 0.385 if big else 0.415), pt(f, 0.455)], fill=(240, 240, 240), width=9 if big else 3)
     f = ImageFont.truetype(FONT, 78)
     for k in range(n_major + 1):
-        v = int(k * major / div)
+        v = int((minv + k * major) / div)
         t = str(v)
         tw = d.textlength(t, font=f)
         x, y = pt(k / n_major, 0.30)
@@ -205,7 +205,11 @@ def _new(op, **kw):
     return o
 
 
-def gauge(P, x, y, r, face_mat, steel, glass, needle_m, cap, frac):
+THROTTLE = {}
+MARKS = []      # (kind, centre, face normal, 12 o'clock unit vector, needle length): the game's needle sockets
+
+
+def gauge(P, x, y, r, face_mat, steel, glass, needle_m, cap, frac, kind=None):
     # cup and bezel
     cup = _new(bpy.ops.mesh.primitive_cylinder_add, vertices=48, radius=r * 1.12, depth=0.03)
     cup.data.materials.append(steel)
@@ -229,9 +233,15 @@ def gauge(P, x, y, r, face_mat, steel, glass, needle_m, cap, frac):
     nd.scale = (r * 0.82, r * 0.045, 0.002)
     bpy.ops.object.transform_apply(scale=True)
     nd.data.materials.append(needle_m)
+    nd.name = "GaugeNeedle"
+    if kind:
+        M3 = P.M.to_3x3()
+        MARKS.append((kind, P.M @ mathutils.Vector((x, y, 0.034)), (M3 @ mathutils.Vector((0, 0, 1))).normalized(),
+                      (M3 @ mathutils.Vector((0, 1, 0))).normalized(), r * 0.82))
     P.put(nd, (x + math.cos(a) * r * 0.3, y + math.sin(a) * r * 0.3, 0.034), mathutils.Matrix.Rotation(a, 4, "Z"))
     cp = _new(bpy.ops.mesh.primitive_cylinder_add, vertices=24, radius=r * 0.1, depth=0.006)
     cp.data.materials.append(cap)
+    cp.name = "GaugeCap"
     P.put(cp, (x, y, 0.037))
     # domed glass lens
     ln = _new(bpy.ops.mesh.primitive_uv_sphere_add, segments=48, ring_count=24, radius=1.0)
@@ -258,15 +268,16 @@ def cluster(ctr, tilt, tmp):
     b.segments = 4
     pod.data.materials.append(carbon)
     P.put(pod, (0, 0, 0))
-    big = (("RPM", 7000, "x1000 r/min", 1000, 5800, 1000, 0.68), ("SPEED", 80, "KNOTS", 10, None, 1, 0.6))
-    for k, (lab, mx, un, mj, red, dv, fr) in enumerate(big):
-        mat = img_mat(f"M_Dial_{lab}", dial_png(os.path.join(tmp, f"dial_{lab}.png"), lab, mx, un, mj, red, dv))
-        gauge(P, (-0.13, 0.13)[k], 0.04, 0.085, mat, steel, glass, needle, cap, fr)
-    small = (("TRIM", 100, "%", 25, None, 1, 0.36), ("FUEL", 100, "%", 25, None, 1, 0.71),
-             ("TEMP", 120, "C", 30, 100, 1, 0.55), ("VOLTS", 16, "V", 4, None, 1, 0.8))
-    for k, (lab, mx, un, mj, red, dv, fr) in enumerate(small):
-        mat = img_mat(f"M_Dial_{lab}", dial_png(os.path.join(tmp, f"dial_{lab}.png"), lab, mx, un, mj, red, dv))
-        gauge(P, -0.195 + k * 0.13, -0.1, 0.038, mat, steel, glass, needle, cap, fr)
+    # ranges match the game's needles (BoatPawn UpdateHelm): RPM 0-8000, SPEED 0-90 kn, TEMP 40-120 C, VOLT 8-16 V
+    big = (("RPM", 8000, "x1000 r/min", 1000, 6000, 1000, 0.6, 0), ("SPEED", 90, "KNOTS", 15, None, 1, 0.55, 0))
+    for k, (lab, mx, un, mj, red, dv, fr, mn) in enumerate(big):
+        mat = img_mat(f"M_Dial_{lab}", dial_png(os.path.join(tmp, f"dial_{lab}.png"), lab, mx, un, mj, red, dv, mn))
+        gauge(P, (-0.13, 0.13)[k], 0.04, 0.085, mat, steel, glass, needle, cap, fr, lab)
+    small = (("TRIM", 100, "%", 25, None, 1, 0.36, 0, "TRIM"), ("FUEL", 100, "%", 25, None, 1, 0.71, 0, "FUEL"),
+             ("TEMP", 120, "C", 20, 100, 1, 0.5, 40, "TEMP"), ("VOLTS", 16, "V", 2, None, 1, 0.8, 8, "VOLT"))
+    for k, (lab, mx, un, mj, red, dv, fr, mn, kind) in enumerate(small):
+        mat = img_mat(f"M_Dial_{lab}", dial_png(os.path.join(tmp, f"dial_{lab}.png"), lab, mx, un, mj, red, dv, mn))
+        gauge(P, -0.195 + k * 0.13, -0.1, 0.038, mat, steel, glass, needle, cap, fr, kind)
     return P
 
 
@@ -377,6 +388,8 @@ def throttle(x, y, z):
     arm.data.materials.append(steel)
     # T-grip across the top
     gx, gy, gz = x + 0.12, yl + 0.03, z + 0.21
+    THROTTLE.clear()
+    THROTTLE.update(p=[x, yl, z], t=[gx, gy + 0.05, gz])      # the game's lever: pivot and knob
     bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.022, depth=0.14, location=(gx, gy + 0.05, gz), rotation=(1.5708, 0, 0))
     g = bpy.context.active_object
     g.name = "ThrottleGrip"

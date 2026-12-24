@@ -26,7 +26,7 @@ def args():
     kv = dict(x.split("=", 1) for x in a if "=" in x)
     pos = [x for x in a if "=" not in x]
     dims = [float(x) for x in pos[2:5]] if len(pos) >= 5 else [6.5, 2.1, 1.0]
-    return pos[0], pos[1], kv.get("motor"), kv.get("model", "21"), dims
+    return pos[0], pos[1], kv.get("motor"), kv.get("model", "21"), dims, int(kv.get("engines", "1"))
 
 
 def dash_cowl(lines, mat):
@@ -418,7 +418,10 @@ def hatch_lid(chrome):
 
 def main():
     global OUT
-    interior, out, motor, model, (L, B, D) = args()
+    interior, out, motor, model, (L, B, D), engines = args()
+    # engines side by side as the game fits them (BoatPawn: spacing min(78 cm, 72 % of the beam / count))
+    sp = min(0.78, B * 0.72 / engines)
+    ys = [(e - (engines - 1) / 2) * sp for e in range(engines)]
     OUT = out
     bpy.ops.wm.read_factory_settings(use_empty=True)
     lines = S.Lines(L=L, B=B, D=D, cockpit=(0.05, 0.39), cockpit_w=0.82, cockpit_depth=0.66)
@@ -426,7 +429,7 @@ def main():
     bpy.context.view_layer.objects.active = hull
     hull.select_set(True)
     S.cut_cockpit(hull, lines)
-    A.paint_hull(hull, L, D, out, lines)
+    A.paint_hull(hull, L, D, out, lines, model)
     hull_mat = hull.data.materials[0]
     leather = leather_mat("M_Leather", (0.6, 0.22, 0.05))
     dark = A.mat("M_Helm", (0.03, 0.03, 0.035), 0.5)
@@ -442,7 +445,7 @@ def main():
     carpet(lines, floor_z, A.mat("M_Carpet", (0.1, 0.1, 0.11), 0.95))
 
     black = A.mat("M_Bottom", (0.015, 0.015, 0.017), 0.3)
-    S.rub_rail(lines, chrome)
+    S.rub_rail(lines, A.mat("M_RubRail", (0.02, 0.02, 0.022), 0.55), insert=chrome)
     S.strakes(lines, black)
     deck_details(lines, chrome, dark, floor_z, helm_box)
     if interior == "hand":
@@ -460,9 +463,15 @@ def main():
         cp.data.materials.clear()
         cp.data.materials.append(H.nonslip_mat())
     A.add_transom(L, hull)
-    A.add_jackplate(L, hull)
+    A.add_jackplate(L, hull, ys)
     if motor:
-        A.add_motor(motor, L, hull, os.path.abspath(out))
+        for y in ys:
+            A.add_motor(motor, L, hull, os.path.abspath(out), y0=y)
+    if interior == "hand":                   # for export_lvant.py: where the game puts its needles, wheel and lever
+        import json
+        t = bpy.data.texts.new("LV_HELM")
+        t.write(json.dumps({"gauges": [[k, list(c), list(n), list(u), ln] for k, c, n, u, ln in H.MARKS],
+                            "wheel": {k: list(v) for k, v in C.WHEEL.items()}, "throttle": H.THROTTLE}))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(out))
     print("DONE", len(hull.data.polygons), len(seats.data.polygons))
 

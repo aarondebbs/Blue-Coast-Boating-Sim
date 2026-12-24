@@ -191,6 +191,33 @@ def make_boat_material(name, glass):
     except Exception as e:
         log.append(f"could not create {name}: {e}")
 
+# Baked boat surfaces (Lvant liveries, quilted leather): the boat's own texture on a clear-coat surface.
+def make_baked_material():
+    name = "M_BlueCoastBaked"
+    if unreal.EditorAssetLibrary.does_asset_exist("/Game/Boats/" + name):
+        log.append(f"kept existing {name}")
+        return
+    try:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game/Boats", unreal.Material, unreal.MaterialFactoryNew())
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
+        tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -600, -200)
+        tex.set_editor_property("parameter_name", "Tex")
+        mel.connect_material_property(tex, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+        for pname, default, prop, y in (("Roughness", 0.4, unreal.MaterialProperty.MP_ROUGHNESS, 100),
+                                        ("ClearCoat", 0.0, unreal.MaterialProperty.MP_CUSTOM_DATA0, 250),
+                                        ("ClearCoatRoughness", 0.04, unreal.MaterialProperty.MP_CUSTOM_DATA1, 400)):
+            e = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -600, y)
+            e.set_editor_property("parameter_name", pname)
+            e.set_editor_property("default_value", default)
+            mel.connect_material_property(e, "", prop)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+        log.append(f"created {name}")
+    except Exception as e:
+        log.append(f"could not create {name}: {e}")
+
+make_baked_material()
 make_boat_material("M_BlueCoastPBR", False)
 make_boat_material("M_BlueCoastGlass", True)
 
@@ -562,6 +589,28 @@ def fix_mesh_build(key):
     except Exception as e:
         log.append(f"build settings not set on {key}: {e}")
 
+def add_lods(key):
+    """Distance versions for the detailed boats (weak PCs and non-Nanite paths): about 40k, 10k and 2k triangles."""
+    if "/SM_Lvant" not in key:
+        return
+    try:
+        mesh = unreal.load_asset(key)
+        opts = unreal.EditorScriptingMeshReductionOptions()
+        steps = []
+        for pct, screen in ((1.0, 1.0), (0.53, 0.45), (0.13, 0.2), (0.027, 0.07)):
+            st = unreal.EditorScriptingMeshReductionSettings()
+            st.set_editor_property("percent_triangles", pct)
+            st.set_editor_property("screen_size", screen)
+            steps.append(st)
+        opts.set_editor_property("reduction_settings", steps)
+        opts.set_editor_property("auto_compute_lod_screen_size", False)
+        unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_lods(mesh, opts)
+        unreal.EditorAssetLibrary.save_asset(key)
+        log.append(f"LODs built for {key}")
+    except Exception as e:
+        log.append(f"LODs not built for {key}: {e}")
+
+
 imported = 0
 for fbx, dest in jobs:
     name = os.path.splitext(os.path.basename(fbx))[0]
@@ -571,6 +620,7 @@ for fbx, dest in jobs:
         continue
     if import_model(fbx, dest, name, key):
         fix_mesh_build(key)
+        add_lods(key)
         stamps[key] = size      # only remember models that really imported, so a failure is retried next run
         imported += 1
     else:

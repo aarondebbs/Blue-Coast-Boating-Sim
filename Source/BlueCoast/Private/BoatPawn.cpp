@@ -3808,6 +3808,35 @@ bool ABoatPawn::ApplySurfacesTo(UStaticMeshComponent* Comp, const FBoatLoadout& 
 	for (int32 i = 0; i < Slots.Num(); ++i)
 	{
 		const FString SlotName = Slots[i].ToString();
+		// baked surfaces (Tools/BoatFactory/export_lvant.py): the imported texture on the clear-coat master, with the
+		// roughness and clear coat written in the slot name: M_..._Baked_R<00-99>[_CC]
+		if (SlotName.Contains(TEXT("_Baked_")))
+		{
+			UMaterialInterface* BakedBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boats/M_BlueCoastBaked.M_BlueCoastBaked"));
+			UMaterialInterface* Imported = Comp->GetMaterial(i);
+			TArray<UTexture*> Textures;
+			if (Imported)
+			{
+				Imported->GetUsedTextures(Textures, EMaterialQualityLevel::High, true, ERHIFeatureLevel::SM5, true);
+			}
+			UMaterialInterface* Base = BakedBase ? BakedBase : DecalBase;
+			if (Base && Textures.Num() > 0 && Textures[0])
+			{
+				float Rough = 0.4f;
+				const int32 At = SlotName.Find(TEXT("_Baked_R"));
+				if (At != INDEX_NONE && SlotName.Len() >= At + 10)
+				{
+					Rough = FCString::Atoi(*SlotName.Mid(At + 8, 2)) / 100.0f;
+				}
+				UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, Outer);
+				MID->SetTextureParameterValue(TEXT("Tex"), Textures[0]);
+				MID->SetScalarParameterValue(TEXT("Roughness"), Rough);
+				MID->SetScalarParameterValue(TEXT("ClearCoat"), SlotName.Contains(TEXT("_CC")) ? 1.0f : 0.0f);
+				Comp->SetMaterial(i, MID);
+				bAny = true;
+			}
+			continue;   // never repaint a baked livery with a flat colour
+		}
 		if (DecalBase && (SlotName.Contains(TEXT("Graphic")) || SlotName.Contains(TEXT("TransomName")) || SlotName.Contains(TEXT("Decal"))))
 		{
 			// printed graphics: keep the imported image, but cut out by its alpha (opaque import shows black)

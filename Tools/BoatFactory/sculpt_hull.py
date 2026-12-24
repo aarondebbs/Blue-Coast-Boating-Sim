@@ -194,20 +194,23 @@ def paint_two_tone(hull_ob, lines, top_mat, bottom_mat):
         p.material_index = 1 if (c.z < zc + 0.015 and p.normal.z < 0.85 and not transom) else 0
 
 
-def rub_rail(lines, mat, name="RubRail"):
-    """Chrome rub rail along the deck edge, round the nose and across the transom (bow and stern photos)."""
+def rub_rail(lines, mat, name="RubRail", insert=None, out=0.012, depth=0.018):
+    """Rub rail along the deck edge, round the nose and across the transom (bow and stern photos). With insert=: the
+    rail is the given (rubber) material with a thin polished stainless insert strip along its outer face."""
+    if insert is not None:
+        rub_rail(lines, insert, name + "Insert", None, out + depth * 0.9, 0.0055)
     pts = []
     n = 60
     for k in range(n + 1):                       # starboard, stern -> bow
         t = 0.004 + 0.992 * k / n
-        pts.append((lines.x(t), -(lines.half_beam(t) + 0.012), lines.sheer_z(t) - 0.02))
+        pts.append((lines.x(t), -(lines.half_beam(t) + out), lines.sheer_z(t) - 0.02))
     for k in range(n, -1, -1):                   # port, bow -> stern
         t = 0.004 + 0.992 * k / n
-        pts.append((lines.x(t), lines.half_beam(t) + 0.012, lines.sheer_z(t) - 0.02))
+        pts.append((lines.x(t), lines.half_beam(t) + out, lines.sheer_z(t) - 0.02))
     pts.append(pts[0])                           # across the transom
     cu = bpy.data.curves.new(name, "CURVE")
     cu.dimensions = "3D"
-    cu.bevel_depth = 0.018
+    cu.bevel_depth = depth
     cu.bevel_resolution = 3
     sp = cu.splines.new("POLY")
     sp.points.add(len(pts) - 1)
