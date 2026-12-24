@@ -18,15 +18,17 @@ import bmesh
 import numpy as np
 
 HULL_TRANSOM_X = -0.305     # aft end of the hull itself; the motor and bracket are behind it
-COCKPIT_X = (-0.29, -0.03)  # opening cut in the hull
-TUB_X = (-0.26, -0.03)      # where the tub sits (clear of the narrowing transom)  # the hull's cockpit opening, in its own units
+COCKPIT_X = (-0.29, 0.005)  # opening cut in the hull
+TUB_X = (-0.26, 0.0)      # where the tub sits (clear of the narrowing transom)  # the hull's cockpit opening, in its own units
 COCKPIT_HALF_W = 0.118
+CUT_HALF_W = 0.135          # inner walls of the old cockpit lump reach a little beyond the opening
 HULL_FLOOR_Z = 0.06
 
 
 def args():
     a = sys.argv[sys.argv.index("--") + 1:]
-    dims = [float(x) for x in a[3:6]] if len(a) >= 6 else [6.5, 2.1, 1.0]
+    nums = [x for x in a[3:] if "=" not in x]
+    dims = [float(x) for x in nums[:3]] if len(nums) >= 3 else [6.5, 2.1, 1.0]
     return a[0], a[1], a[2], dims
 
 
@@ -89,9 +91,8 @@ def side_graphic(path, L, D, model="21", mirror=False):
     x0 = cx - tw / 2
     y0 = Y(0.78)
     d.text((x0, y0), txt, font=f, fill=white, stroke_width=int(size * 0.045), stroke_fill=grey)
-    f2 = ImageFont.truetype(FONT, int(H * 0.11))
-    t2 = "LVANT"
-    d.text((x0 + tw * 0.48, Y(0.30)), t2, font=f2, fill=white, stroke_width=4, stroke_fill=grey)
+    f2 = ImageFont.truetype(FONT, int(H * 0.13))
+    d.text((x0 + tw * 0.42, Y(0.385)), "LVANT", font=f2, fill=grey)
     im.save(path)
     return path
 
@@ -173,8 +174,144 @@ def paint_hull(hull, L, D, out):
     hull.data.materials.append(m)
 
 
+DASH_GLB = None
+MOTOR_BLEND = None
+
+
+def add_dash(path, x_aft, cw, zs, mat_liner):
+    """Helm console from interior model #1 (wheel, screen and dash panel), set across the front of the cockpit."""
+    d = load(path, "Dash")
+    bm = bmesh.new()
+    bm.from_mesh(d.data)
+    v = np.array([x.co[:] for x in d.data.vertices])
+    lo, hi = v.min(0), v.max(0)
+    span = hi[0] - lo[0]
+    keep_lo, keep_hi = lo[0] + 0.48 * span, lo[0] + 0.7 * span     # the dash band: ahead of the seats, behind the bow
+    kill = [f for f in bm.faces if not (keep_lo < f.calc_center_median().x < keep_hi)]
+    bmesh.ops.delete(bm, geom=kill, context="FACES")
+    bmesh.ops.delete(bm, geom=[x for x in bm.verts if not x.link_faces], context="VERTS")
+    bm.to_mesh(d.data)
+    bm.free()
+    v = np.array([x.co[:] for x in d.data.vertices])
+    lo, hi = v.min(0), v.max(0)
+    s_y = cw / (hi[1] - lo[1])
+    s_y *= 0.86
+    s = min(s_y, 0.62 / (hi[2] - lo[2]))            # dash top just under the deck line
+    d.scale = (s, s_y, s)
+    d.location = (x_aft - lo[0] * s - 0.02, -(lo[1] + hi[1]) / 2 * s_y, zs - lo[2] * s)
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    d.select_set(True)
+    bpy.context.view_layer.objects.active = d
+    bpy.ops.object.transform_apply(location=True, scale=True)
+    for vv in d.data.vertices:                      # fit the V of the hull, like the tub
+        z = vv.co.z
+        if z < 0.6:
+            vv.co.y *= 0.3 + 0.7 * max(min((z - zs) / 0.45, 1.0), 0.0)
+    dark = mat("M_Dash", (0.05, 0.05, 0.055), 0.6)
+    d.data.materials.clear()
+    d.data.materials.append(dark)
+    for p in d.data.polygons:
+        p.use_smooth = True
+    return d
+
+
+def stern_top(L, hull):
+    v = np.array([x.co[:] for x in hull.data.vertices])
+    aft = v[v[:, 0] < -L / 2 + 0.15]
+    return aft[:, 2].max(), np.ptp(aft[:, 1])
+
+
+def add_transom(L, hull):
+    """Motor mounting plate (photo without the motor): dark plate in the middle of the transom."""
+    zt, w = stern_top(L, hull)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(-L / 2 - 0.02, 0, zt - 0.32))
+    p = bpy.context.active_object
+    p.name = "TransomPlate"
+    p.scale = (0.03, 0.32, 0.34)
+    b = p.modifiers.new("B", "BEVEL")
+    b.width = 0.01
+    b.segments = 2
+    p.data.materials.append(mat("M_Plate", (0.03, 0.03, 0.035), 0.45, 0.6))
+
+
+def add_strakes(hull, L, count=3):
+    """Spray strakes on the running surface (bottom photo): slim ridges found by casting up onto the hull bottom."""
+    import mathutils
+    v = np.array([x.co[:] for x in hull.data.vertices])
+    blk = mat("M_Strake", (0.015, 0.015, 0.017), 0.3)
+    for side in (1, -1):
+        for k in range(count):
+            pts = []
+            for j in range(48):
+                x = -L / 2 + 0.15 + (L * (0.8 - 0.06 * k)) * j / 47
+                sl = v[np.abs(v[:, 0] - x) < 0.08]
+                if not len(sl):
+                    continue
+                half = np.abs(sl[:, 1]).max()
+                y = side * half * (0.25 + 0.2 * k)
+                hit, loc, nor, _ = hull.ray_cast(mathutils.Vector((x, y, -2.0)), mathutils.Vector((0, 0, 1)))
+                if hit and loc.z < 0.45:
+                    pts.append((loc.x, loc.y, loc.z - 0.006))
+            if len(pts) < 4:
+                continue
+            cu = bpy.data.curves.new("Strake", "CURVE")
+            cu.dimensions = "3D"
+            cu.bevel_depth = 0.014
+            cu.bevel_resolution = 1
+            sp = cu.splines.new("POLY")
+            sp.points.add(len(pts) - 1)
+            for p, q in zip(sp.points, pts):
+                p.co = (*q, 1.0)
+            ob = bpy.data.objects.new("Strake", cu)
+            ob.data.materials.append(blk)
+            bpy.context.scene.collection.objects.link(ob)
+
+
+def add_jackplate(L, hull):
+    """Hydraulic jack plate (stern photos): mounting plate on the transom, two side rails running aft to the motor's
+    mounting plate, and the ram between them."""
+    zt, _ = stern_top(L, hull)
+    alu = mat("M_JackPlate", (0.55, 0.56, 0.58), 0.35, 1.0)
+    blk = mat("M_JackRam", (0.03, 0.03, 0.035), 0.4)
+
+    def box(name, loc, size, m):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+        o = bpy.context.active_object
+        o.name = name
+        o.scale = size
+        b = o.modifiers.new("B", "BEVEL")
+        b.width = 0.006
+        b.segments = 2
+        o.data.materials.append(m)
+
+    x0 = -L / 2 - 0.04
+    for sy in (-0.15, 0.15):
+        box("JackRail", (x0 - 0.1, sy, zt - 0.05), (0.2, 0.025, 0.55), alu)
+    box("JackMotorPlate", (x0 - 0.2, 0, zt - 0.05), (0.03, 0.34, 0.6), alu)
+    box("JackRam", (x0 - 0.1, 0, zt - 0.2), (0.16, 0.07, 0.07), blk)
+
+
+def add_motor(path, L, hull):
+    """Preview only: the cleaned outboard on a jack plate set back 0.2 m from the transom."""
+    zt, _ = stern_top(L, hull)
+    with bpy.data.libraries.load(path) as (src, dst):
+        dst.objects = [n for n in src.objects if n.endswith("_LOD0")]
+    for o in dst.objects:
+        bpy.context.scene.collection.objects.link(o)
+        o.location = (-L / 2 - 0.26, 0, zt + 0.22)
+        o.name = "Motor"
+
+
 def main():
+    global DASH_GLB, MOTOR_BLEND
     hull_p, int_p, out, (L, B, D) = args()
+    extra = sys.argv[sys.argv.index("--") + 1:]
+    for e in extra:
+        if e.startswith("dash="):
+            DASH_GLB = e[5:]
+        if e.startswith("motor="):
+            MOTOR_BLEND = e[6:]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     hull = load(hull_p, "Hull")
     tub = load(int_p, "Cockpit")
@@ -249,7 +386,9 @@ def main():
     for p in tub.data.polygons:
         c = p.center
         inner = abs(c.y) < cw / 2 * 0.78 and cx0 + 0.08 < c.x < cx1 - 0.05
-        if c.z < zs + 0.06 and p.normal.z > 0.8:
+        if c.z > zs + 0.6 and p.normal.z > 0.4:        # tub rim/coaming: liner, not seat leather
+            p.material_index = 0
+        elif c.z < zs + 0.06 and p.normal.z > 0.8:
             p.material_index = 2
         elif inner and c.z > zs + 0.15:
             p.material_index = 1
@@ -262,6 +401,13 @@ def main():
     for o in (hull, tub):
         o.data.shade_smooth() if hasattr(o.data, "shade_smooth") else None
 
+    if DASH_GLB:
+        add_dash(DASH_GLB, cx1, cw, zs, liner)
+    add_transom(L, hull)
+    add_strakes(hull, L)
+    add_jackplate(L, hull)
+    if MOTOR_BLEND:
+        add_motor(MOTOR_BLEND, L, hull)
     bpy.ops.wm.save_as_mainfile(filepath=out)
     print("DONE hull", len(hull.data.polygons), "tub", len(tub.data.polygons), "transom x", round(-L / 2, 3))
 
