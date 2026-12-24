@@ -426,7 +426,7 @@ def main():
     bpy.context.view_layer.objects.active = hull
     hull.select_set(True)
     S.cut_cockpit(hull, lines)
-    A.paint_hull(hull, L, D, out)
+    A.paint_hull(hull, L, D, out, lines)
     hull_mat = hull.data.materials[0]
     leather = leather_mat("M_Leather", (0.6, 0.22, 0.05))
     dark = A.mat("M_Helm", (0.03, 0.03, 0.035), 0.5)

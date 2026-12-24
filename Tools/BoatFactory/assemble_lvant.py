@@ -11,6 +11,7 @@ Both come normalised to 1 unit long; the hull runs stern -X to bow +X, the inter
 starboard (-Y). The hull's own cockpit holds only a smeared lump of seats, so it is cut out and the interior tub is
 set down into the opening.
 """
+import os
 import sys
 
 import bpy  # noqa: I001 (bpy before bmesh)
@@ -97,7 +98,7 @@ def side_graphic(path, L, D, model="21", mirror=False):
     return path
 
 
-def paint_hull(hull, L, D, out):
+def paint_hull(hull, L, D, out, lines=None):
     """White gelcoat, livery decals projected on both topsides (replaces the generator's own texture, which carried
     a garbled copy of the real maker's lettering)."""
     import os
@@ -171,6 +172,24 @@ def paint_hull(hull, L, D, out):
     geo = N.new("ShaderNodeNewGeometry")
     gn = N.new("ShaderNodeSeparateXYZ")
     Lk.new(geo.outputs["True Normal"], gn.inputs[0])
+    if lines is not None:
+        # black exactly to the chine, following the hull's own lines from transom to stem: a float curve u -> chine
+        # height (scaled into 0..1), sampled at stations
+        fc = N.new("ShaderNodeFloatCurve")
+        cv = fc.mapping.curves[0]
+        S = 1.4 * D
+        pts = []
+        for k in range(21):
+            t = k / 20
+            pts.append((t, min(max(lines.chine(t)[1] / S, 0.0), 1.0)))
+        while len(cv.points) < len(pts):
+            cv.points.new(0.5, 0.5)
+        for p, (x, y) in zip(cv.points, pts):
+            p.location = (x, y)
+        fc.mapping.use_clip = False
+        fc.mapping.update()
+        Lk.new(u, fc.inputs["Value"])
+        boot = math("ADD", math("MULTIPLY", fc.outputs[0], S), 0.004)
     bottom = math("LESS_THAN", sep.outputs["Z"], boot)   # the flared topsides also face down: z only, no normal test
     rmix = N.new("ShaderNodeMix")
     Lk.new(bottom, rmix.inputs["Factor"])
@@ -394,7 +413,14 @@ def paint_motor(o, out, hp="450", paint=(0.9, 0.9, 0.92)):
     dec = N.new("ShaderNodeMix"); dec.data_type = "RGBA"
     Lk.new(math("MULTIPLY", math("MULTIPLY", mixa.outputs[0], side), cowl), dec.inputs["Factor"])
     Lk.new(white.outputs[2], dec.inputs[6]); Lk.new(mixc.outputs[2], dec.inputs[7])
-    Lk.new(dec.outputs[2], bsdf.inputs["Base Color"])
+    # propeller: everything aft of the gearcase at prop height is polished stainless, not black paint
+    h = hi[2] - lo[2]
+    lowv = v[v[:, 2] < lo[2] + 0.35 * h]
+    xprop = lowv[:, 0].min() + 0.14 * h
+    prop = math("MULTIPLY", math("LESS_THAN", sep.outputs["X"], xprop), math("LESS_THAN", sep.outputs["Z"], lo[2] + 0.24 * h))
+    pm = N.new("ShaderNodeMix"); pm.data_type = "RGBA"
+    Lk.new(prop, pm.inputs["Factor"]); Lk.new(dec.outputs[2], pm.inputs[6]); pm.inputs[7].default_value = (0.82, 0.83, 0.85, 1)
+    Lk.new(pm.outputs[2], bsdf.inputs["Base Color"])
     rough = bsdf.inputs["Roughness"]
     if rough.links:
         rmix = N.new("ShaderNodeMix")
@@ -405,6 +431,9 @@ def paint_motor(o, out, hp="450", paint=(0.9, 0.9, 0.92)):
         mm = N.new("ShaderNodeMix")
         Lk.new(cowl, mm.inputs["Factor"]); Lk.new(met.links[0].from_socket, mm.inputs[2]); mm.inputs[3].default_value = 0.0
         Lk.new(mm.outputs[0], met)
+        mp = N.new("ShaderNodeMix")
+        Lk.new(prop, mp.inputs["Factor"]); Lk.new(mm.outputs[0], mp.inputs[2]); mp.inputs[3].default_value = 1.0
+        Lk.new(mp.outputs[0], met)
 
 
 MOTOR_SCALE = 1.25
@@ -419,6 +448,7 @@ def add_motor(path, L, hull, out="/tmp/x.blend", hp="450"):
         bpy.context.scene.collection.objects.link(o)
         o.name = "Motor"
         fix_motor_facing(o)
+        drop_crumbs(o)
         v = np.array([x.co[:] for x in o.data.vertices])
         band = v[np.abs(v[:, 2]) < 0.12]          # around the mounting height: the bracket is the forward-most part
         xf = band[:, 0].max()
@@ -429,9 +459,37 @@ def add_motor(path, L, hull, out="/tmp/x.blend", hp="450"):
         o.scale = (k, k, k)
         o.location = (-L / 2 - 0.255 - xf * k, -yc * k, -0.45 - v[:, 2].min() * k)
         paint_motor(o, out, hp)
-        import lower_unit
-        v0 = np.array([x.co[:] for x in o.data.vertices])
-        lower_unit.replace(o, -0.06 * np.ptp(v0[:, 2]) - 0.01)   # just under paint_motor's cowl line
+        if os.environ.get("LV_HAND_LOWER"):          # optional generic lower unit; default keeps the model's own
+            import lower_unit
+            v0 = np.array([x.co[:] for x in o.data.vertices])
+            lower_unit.replace(o, -0.06 * np.ptp(v0[:, 2]) - 0.01)
+
+
+def drop_crumbs(o, frac=0.01):
+    """Remove small loose pieces the generator left floating round the bracket (islands under 1 % of the mesh)."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.verts.ensure_lookup_table()
+    seen, kill = set(), []
+    n = len(bm.verts)
+    for v in bm.verts:
+        if v.index in seen:
+            continue
+        stack, part = [v], []
+        seen.add(v.index)
+        while stack:
+            q = stack.pop()
+            part.append(q)
+            for e in q.link_edges:
+                w = e.other_vert(q)
+                if w.index not in seen:
+                    seen.add(w.index)
+                    stack.append(w)
+        if len(part) < frac * n:
+            kill += part
+    bmesh.ops.delete(bm, geom=kill, context="VERTS")
+    bm.to_mesh(o.data)
+    bm.free()
 
 
 def fix_motor_facing(o):

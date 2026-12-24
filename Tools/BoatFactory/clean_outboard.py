@@ -236,7 +236,7 @@ def main():
     bpy.context.scene.collection.objects.link(work)
     rm = work.modifiers.new("R", "REMESH")
     rm.mode = "VOXEL"
-    rm.voxel_size = 0.008 * height / 1.6
+    rm.voxel_size = float(os.environ.get("OB_VOXEL_MM", "8")) / 1000 * height / 1.6
     rm.adaptivity = 0.0
     dg = bpy.context.evaluated_depsgraph_get()
     me = bpy.data.meshes.new_from_object(work.evaluated_get(dg))
@@ -247,6 +247,16 @@ def main():
     sel = [vv for vv in bm.verts if vv.co.z > -0.12 * height]
     for _ in range(12):
         bmesh.ops.smooth_laplacian_vert(bm, verts=sel, lambda_factor=0.5, lambda_border=0.0,
+                                        use_x=True, use_y=True, use_z=True, preserve_volume=True)
+    # the lower unit keeps its own design: only a light de-noise of the voxel steps (blades and skeg stay sharp)
+    low = [vv for vv in bm.verts if vv.co.z <= -0.12 * height]
+    for _ in range(int(os.environ.get("OB_LOWER_SMOOTH", "0"))):
+        bmesh.ops.smooth_laplacian_vert(bm, verts=low, lambda_factor=0.3, lambda_border=0.0,
+                                        use_x=True, use_y=True, use_z=True, preserve_volume=True)
+    # the midsection skirt under the cowl comes out torn near the bracket on some models: smooth that band harder
+    mid = [vv for vv in bm.verts if -0.33 * height < vv.co.z <= -0.12 * height]
+    for _ in range(int(os.environ.get("OB_MID_SMOOTH", "0"))):
+        bmesh.ops.smooth_laplacian_vert(bm, verts=mid, lambda_factor=0.5, lambda_border=0.0,
                                         use_x=True, use_y=True, use_z=True, preserve_volume=True)
     bm.to_mesh(work.data)
     bm.free()

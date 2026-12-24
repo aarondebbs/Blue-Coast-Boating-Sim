@@ -100,6 +100,39 @@ def blade(name, hub, r_in, r_out, ang, pitch, mat):
     return o
 
 
+def loft(name, sections, yc, mat, n=48):
+    """Skin through horizontal superellipse sections (z, x_front, x_back, half-width, exponent), capped."""
+    bm = bmesh.new()
+    rings = []
+    for z, xf, xb, hw, e in sections:
+        cx, ax = (xf + xb) / 2, (xf - xb) / 2
+        ring = []
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            c, si = math.cos(a), math.sin(a)
+            x = cx + ax * math.copysign(abs(c) ** (2 / e), c)
+            # leading edge round, trailing edge finer: squeeze the aft half a little
+            y = yc + hw * math.copysign(abs(si) ** (2 / e), si) * (1.0 if c >= 0 else 0.85 + 0.15 * (1 + c))
+            ring.append(bm.verts.new((x, y, z)))
+        rings.append(ring)
+    for r0, r1 in zip(rings[:-1], rings[1:]):
+        for k in range(n):
+            bm.faces.new((r0[k], r0[(k + 1) % n], r1[(k + 1) % n], r1[k]))
+    bm.faces.new(rings[0])
+    bm.faces.new(list(reversed(rings[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    o.data.materials.append(mat)
+    for p in me.polygons:
+        p.use_smooth = True
+    o.modifiers.new("S", "SUBSURF").levels = 2
+    return o
+
+
 def replace(motor, z_cut_obj=None, cut_frac=0.42):
     """Cut the motor mesh below cut_frac of its height (measured from the skeg tip) and build the lower unit."""
     bpy.context.view_layer.update()                   # location/scale were just set: refresh matrix_world
@@ -134,11 +167,22 @@ def replace(motor, z_cut_obj=None, cut_frac=0.42):
     top = z_cut + 0.05 * s                            # overlap the cut so no gap shows
     # midsection (exhaust housing): from the lower cowl down to the anti-ventilation plate, slightly tapered
     _soft("MidSection", (xc, yc, (top + z_plate) / 2), (0.5 * s, 0.2 * s, top - z_plate), paint, 0.42)
-    # the lower-cowl band covers the cut edge of the generated mesh (no ragged fringe)
-    fx = (band[:, 0].max() - band[:, 0].min()) + 0.04 * s
-    fy = (band[:, 1].max() - band[:, 1].min()) + 0.04 * s
-    _soft("LowerCowlSeal", (xc, yc, z_cut - 0.01 * s), (fx, fy, 0.1 * s),
-          _mat("M_CowlSeal", (0.03, 0.03, 0.035), 0.5), 0.45)
+    # midsection lofted from the cowl's own bottom outline down to the plate: it carries the cowl's shape on, then
+    # narrows into the leg (no step, no separate seal plate). The top section sits slightly outside the cut edge.
+    x0b, x1b = band[:, 0].min(), band[:, 0].max()
+    y0b, y1b = band[:, 1].min(), band[:, 1].max()
+    loft(
+        "MidSection",
+        [
+            # (z, x_fwd, x_aft, half_width, squareness)
+            (z_cut + 0.06 * s, x1b + 0.014 * s, x0b - 0.014 * s, (y1b - y0b) / 2 + 0.014 * s, 3.2),
+            (z_cut - 0.08 * s, x1b - 0.005 * s, x0b + 0.01 * s, (y1b - y0b) / 2 - 0.004 * s, 3.1),
+            (z_cut - 0.2 * s, x1b - 0.05 * s, x0b + 0.06 * s, (y1b - y0b) / 2 - 0.035 * s, 2.9),
+            (z_cut - 0.34 * s, xc + 0.3 * s, xc - 0.25 * s, 0.13 * s, 2.6),
+            (z_plate + 0.06 * s, xc + 0.26 * s, xc - 0.22 * s, 0.105 * s, 2.4),
+            (z_plate, xc + 0.25 * s, xc - 0.22 * s, 0.1 * s, 2.4),
+        ],
+        yc, paint)
     # anti-ventilation plate, extending aft over the prop, and the cavitation plate under it
     _soft("AVPlate", (xc - 0.07 * s, yc, z_plate), (0.66 * s, 0.38 * s, 0.024 * s), paint, 0.4)
     _soft("CavPlate", (xc - 0.04 * s, yc, z_plate - 0.06 * s), (0.42 * s, 0.24 * s, 0.016 * s), paint, 0.4)
