@@ -412,12 +412,17 @@ def main():
     deck_details(lines, chrome, dark, floor_z, helm_box)
     if interior == "hand":
         # the first-pass flat dash pieces give way to the modelled instrument cluster
-        old = ("DashPanel", "GaugeBezel", "GaugeFace", "Switch", "StartButton", "ScreenBezel")
+        old = ("DashPanel", "GaugeBezel", "GaugeFace", "Switch", "StartButton", "ScreenBezel", "ThrottleBox",
+               "ThrottleLever", "ThrottleKnob")
         for o in list(bpy.data.objects):
             if o.name.startswith(old) or o.name == "Screen" or o.name.startswith("Screen."):
                 bpy.data.objects.remove(o, do_unlink=True)
         x0, x1, w = helm_box
         H.build(x1 - 0.02, -w * 0.26, floor_z + 0.64, os.path.join(os.path.dirname(os.path.abspath(out)), "lv_tex"))
+        H.throttle(x1 - 0.62, -w / 2 - 0.02, floor_z + 0.62)
+        cp = bpy.data.objects["Carpet"]
+        cp.data.materials.clear()
+        cp.data.materials.append(H.nonslip_mat())
     A.add_transom(L, hull)
     A.add_jackplate(L, hull)
     if motor:

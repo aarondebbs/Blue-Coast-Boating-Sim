@@ -335,3 +335,115 @@ def build(x_face, y_helm, z_mid, tmp, tilt=math.radians(18)):
     cluster((x_face - 0.03, y_helm, z_mid), tilt, tmp)
     mfd((x_face - 0.03, y_helm + 0.52, z_mid - 0.02), tilt, tmp)
     switches((x_face - 0.05, y_helm + 0.52, z_mid - 0.22), math.radians(40))   # under the MFD, clear of the wheel
+
+
+def throttle(x, y, z):
+    """Side-mount throttle/shift on the starboard cockpit wall: moulded body with a stainless face plate, curved
+    lever arm, padded T-grip with a trim rocker and neutral-lock trigger, a red lanyard kill switch with a coiled cord."""
+    body_m = _m("M_ThrottleBody", (0.02, 0.02, 0.022), 0.4)
+    steel = _m("M_GaugeSteel", (0.92, 0.92, 0.93), 0.12, 1.0)
+    grip = _m("M_ThrottleGrip", (0.015, 0.015, 0.017), 0.7)
+    red = _m("M_KillRed", (0.75, 0.02, 0.01), 0.35)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, z))
+    b = bpy.context.active_object
+    b.name = "ThrottleBody"
+    b.scale = (0.24, 0.07, 0.14)
+    bpy.ops.object.transform_apply(scale=True)
+    bv = b.modifiers.new("B", "BEVEL")
+    bv.width = 0.025
+    bv.segments = 5
+    b.data.materials.append(body_m)
+    for p in b.data.polygons:
+        p.use_smooth = True
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.065, depth=0.012, location=(x, y + 0.04, z), rotation=(1.5708, 0, 0))
+    bpy.context.active_object.data.materials.append(steel)
+    # lever arm: a curved tube from the hub up and forward (ahead of neutral)
+    cu = bpy.data.curves.new("ThrottleArm", "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = 0.012
+    cu.bevel_resolution = 3
+    sp = cu.splines.new("BEZIER")
+    sp.bezier_points.add(1)
+    p0, p1 = sp.bezier_points
+    yl = y + 0.06
+    p0.co = (x, yl, z)
+    p0.handle_left = (x - 0.03, yl, z - 0.03)
+    p0.handle_right = (x + 0.03, yl, z + 0.08)
+    p1.co = (x + 0.12, yl + 0.03, z + 0.2)
+    p1.handle_left = (x + 0.08, yl + 0.02, z + 0.17)
+    p1.handle_right = (x + 0.16, yl + 0.04, z + 0.23)
+    arm = bpy.data.objects.new("ThrottleArm", cu)
+    bpy.context.scene.collection.objects.link(arm)
+    arm.data.materials.append(steel)
+    # T-grip across the top
+    gx, gy, gz = x + 0.12, yl + 0.03, z + 0.21
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.022, depth=0.14, location=(gx, gy + 0.05, gz), rotation=(1.5708, 0, 0))
+    g = bpy.context.active_object
+    g.name = "ThrottleGrip"
+    bv = g.modifiers.new("B", "BEVEL")
+    bv.width = 0.012
+    bv.segments = 4
+    g.data.materials.append(grip)
+    for p in g.data.polygons:
+        p.use_smooth = True
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(gx - 0.012, gy + 0.11, gz + 0.012))
+    tr = bpy.context.active_object
+    tr.name = "TrimRocker"
+    tr.scale = (0.012, 0.022, 0.008)
+    tr.data.materials.append(_m("M_TrimRocker", (0.25, 0.25, 0.27), 0.4))
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(gx - 0.02, gy + 0.03, gz - 0.025))
+    nl = bpy.context.active_object
+    nl.name = "NeutralLock"
+    nl.scale = (0.01, 0.03, 0.012)
+    nl.data.materials.append(steel)
+    # kill switch with a coiled lanyard hanging down
+    kx, ky, kz = x - 0.08, y + 0.045, z - 0.04
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.018, depth=0.015, location=(kx, ky, kz), rotation=(1.5708, 0, 0))
+    bpy.context.active_object.data.materials.append(red)
+    coil = bpy.data.curves.new("Lanyard", "CURVE")
+    coil.dimensions = "3D"
+    coil.bevel_depth = 0.003
+    sp = coil.splines.new("POLY")
+    pts = [(kx + 0.012 * math.cos(t * 0.9), ky + 0.02 + 0.012 * math.sin(t * 0.9), kz - 0.01 - t * 0.004) for t in range(60)]
+    sp.points.add(len(pts) - 1)
+    for p, c in zip(sp.points, pts):
+        p.co = (*c, 1)
+    ln = bpy.data.objects.new("Lanyard", coil)
+    bpy.context.scene.collection.objects.link(ln)
+    ln.data.materials.append(red)
+
+
+def nonslip_mat():
+    """Grey closed-cell foam decking with brushed grooves and a darker border line (the cockpit sole)."""
+    m = bpy.data.materials.new("M_NonSlip")
+    m.use_nodes = True
+    N, Lk = m.node_tree.nodes, m.node_tree.links
+    b = N["Principled BSDF"]
+    b.inputs["Roughness"].default_value = 0.85
+    tc = N.new("ShaderNodeTexCoord")
+    w = N.new("ShaderNodeTexWave")
+    w.wave_type = "BANDS"
+    w.bands_direction = "X"
+    w.inputs["Scale"].default_value = 14.0
+    w.inputs["Distortion"].default_value = 0.0
+    Lk.new(tc.outputs["Object"], w.inputs["Vector"])
+    n = N.new("ShaderNodeTexNoise")
+    n.inputs["Scale"].default_value = 300.0
+    mix = N.new("ShaderNodeMath")
+    mix.operation = "ADD"
+    Lk.new(w.outputs["Fac"], mix.inputs[0])
+    sc = N.new("ShaderNodeMath")
+    sc.operation = "MULTIPLY"
+    sc.inputs[1].default_value = 0.3
+    Lk.new(n.outputs["Fac"], sc.inputs[0])
+    Lk.new(sc.outputs[0], mix.inputs[1])
+    bu = N.new("ShaderNodeBump")
+    bu.inputs["Strength"].default_value = 0.4
+    Lk.new(mix.outputs[0], bu.inputs["Height"])
+    Lk.new(bu.outputs[0], b.inputs["Normal"])
+    ramp = N.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (0.2, 0.21, 0.22, 1)
+    ramp.color_ramp.elements[1].color = (0.32, 0.33, 0.34, 1)
+    Lk.new(w.outputs["Fac"], ramp.inputs[0])
+    Lk.new(ramp.outputs[0], b.inputs["Base Color"])
+    return m

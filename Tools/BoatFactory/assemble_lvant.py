@@ -163,7 +163,20 @@ def paint_hull(hull, L, D, out):
     Lk.new(fac, fin.inputs["Factor"])
     Lk.new(col.outputs[2], fin.inputs[7])
     # black running surface below the chine (reference photos): every face that looks downward
-    bottom = math("LESS_THAN", sep.outputs["Z"], 0.3 * D)
+    # boot line: rises toward the bow with the keel (a flat z cut left the forefoot white), plus every face that
+    # looks downward (the whole V and the chines)
+    u = math("DIVIDE", math("ADD", sep.outputs["X"], L / 2), L)
+    fwd = math("MAXIMUM", math("DIVIDE", math("SUBTRACT", u, 0.6), 0.4), 0.0)     # 0 aft of 60 % length
+    boot = math("ADD", math("MULTIPLY", math("POWER", fwd, 2.0), 0.45 * D), 0.3 * D)
+    geo = N.new("ShaderNodeNewGeometry")
+    gn = N.new("ShaderNodeSeparateXYZ")
+    Lk.new(geo.outputs["True Normal"], gn.inputs[0])
+    bottom = math("MAXIMUM", math("LESS_THAN", sep.outputs["Z"], boot), math("LESS_THAN", gn.outputs["Z"], -0.2))
+    rmix = N.new("ShaderNodeMix")
+    Lk.new(bottom, rmix.inputs["Factor"])
+    rmix.inputs[2].default_value = 0.18
+    rmix.inputs[3].default_value = 0.4          # satin black antifoul-style finish, not a mirror
+    Lk.new(rmix.outputs[0], bsdf.inputs["Roughness"])
     blk = N.new("ShaderNodeMix")
     blk.data_type = "RGBA"
     Lk.new(bottom, blk.inputs["Factor"])
@@ -308,7 +321,7 @@ def cowl_graphic(path, hp="450", mirror=False):
     d.polygon([(X(0.0), Y(0.80)), (X(0.0), Y(0.77)), (X(1.0), Y(0.93)), (X(1.0), Y(0.96))], fill=dark)
     f = ImageFont.truetype(FONT, 300)
     tw = d.textlength(hp, font=f)
-    x0 = (W - tw) / 2 + (0.06 * W if not mirror else -0.06 * W)
+    x0 = (W - tw) / 2 - 0.03 * W   # same on both sides, a little aft of centre so the curved front never clips it
     d.text((x0, Y(0.62)), hp, font=f, fill=(255, 255, 255, 255), stroke_width=10, stroke_fill=dark)
     f2 = ImageFont.truetype(FONT, 120)
     d.text((x0, Y(0.72)), "APEX", font=f2, fill=dark)
