@@ -18,7 +18,8 @@ import bmesh
 import numpy as np
 
 HULL_TRANSOM_X = -0.305     # aft end of the hull itself; the motor and bracket are behind it
-COCKPIT_X = (-0.29, -0.03)  # the hull's cockpit opening, in its own units
+COCKPIT_X = (-0.29, -0.03)  # opening cut in the hull
+TUB_X = (-0.26, -0.03)      # where the tub sits (clear of the narrowing transom)  # the hull's cockpit opening, in its own units
 COCKPIT_HALF_W = 0.118
 HULL_FLOOR_Z = 0.06
 
@@ -55,6 +56,121 @@ def mat(name, rgb, rough, metal=0.0):
     b.inputs["Roughness"].default_value = rough
     b.inputs["Metallic"].default_value = metal
     return m
+
+
+FONT = "/usr/share/fonts/truetype/freefont/FreeSansBoldOblique.ttf"
+
+
+def side_graphic(path, L, D, model="21", mirror=False):
+    """Side livery (reference photo): dark band with an orange pinstripe from the stern to about two thirds forward,
+    big outlined italic model number over it, and the maker's name under the number. Our brand, not the real one.
+    Image u runs stern (0) to bow (1), v keel (0) to deck (1). `mirror` lays it out for the port side, which is
+    sampled at 1 - u so that text still reads left to right."""
+    from PIL import Image, ImageDraw, ImageFont
+    W, H = 4096, int(4096 * D / L)
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    X = (lambda u: (1 - u) * W) if mirror else (lambda u: u * W)
+    Y = lambda v: (1 - v) * H
+    grey, orange, white = (40, 42, 46, 255), (235, 85, 20, 255), (255, 255, 255, 255)
+
+    def band(u0, u1, v0, v1, col, taper=0.06):
+        pts = [(X(u0), Y(v0)), (X(u1 - taper), Y(v0)), (X(u1), Y(v1)), (X(u0), Y(v1))]
+        d.polygon(pts, fill=col)
+
+    band(0.0, 0.66, 0.40, 0.47, grey)          # main dark band
+    band(0.0, 0.62, 0.50, 0.515, orange)       # orange pinstripe above it
+    band(0.0, 0.18, 0.50, 0.515, orange, 0.0)
+    txt = "LV" + model
+    size = int(H * 0.5)
+    f = ImageFont.truetype(FONT, size)
+    tw = d.textlength(txt, font=f)
+    cx = X(0.36)
+    x0 = cx - tw / 2
+    y0 = Y(0.78)
+    d.text((x0, y0), txt, font=f, fill=white, stroke_width=int(size * 0.045), stroke_fill=grey)
+    f2 = ImageFont.truetype(FONT, int(H * 0.11))
+    t2 = "LVANT"
+    d.text((x0 + tw * 0.48, Y(0.30)), t2, font=f2, fill=white, stroke_width=4, stroke_fill=grey)
+    im.save(path)
+    return path
+
+
+def paint_hull(hull, L, D, out):
+    """White gelcoat, livery decals projected on both topsides (replaces the generator's own texture, which carried
+    a garbled copy of the real maker's lettering)."""
+    import os
+    base = os.path.splitext(out)[0]
+    sp = side_graphic(base + "_side_s.png", L, D)
+    pp = side_graphic(base + "_side_p.png", L, D, mirror=True)
+    m = bpy.data.materials.new("M_Hull_Lvant")
+    m.use_nodes = True
+    nt = m.node_tree
+    N, Lk = nt.nodes, nt.links
+    bsdf = N["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.18
+    geo = N.new("ShaderNodeNewGeometry")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    Lk.new(geo.outputs["Position"], sep.inputs[0])
+
+    def math(op, a, b=None, v=None):
+        n = N.new("ShaderNodeMath")
+        n.operation = op
+        for i, x in enumerate((a, b)):
+            if x is None:
+                continue
+            if isinstance(x, (int, float)):
+                n.inputs[i].default_value = x
+            else:
+                Lk.new(x, n.inputs[i])
+        return n.outputs[0]
+
+    u = math("MULTIPLY", math("ADD", sep.outputs["X"], L / 2), 1.0 / L)
+    v = math("MULTIPLY", sep.outputs["Z"], 1.0 / D)
+    up = math("SUBTRACT", 1.0, u)
+
+    def tex(path, uu):
+        c = N.new("ShaderNodeCombineXYZ")
+        Lk.new(uu, c.inputs[0])
+        Lk.new(v, c.inputs[1])
+        t = N.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(path)
+        t.extension = "CLIP"
+        Lk.new(c.outputs[0], t.inputs[0])
+        return t
+
+    ts, tp = tex(sp, u), tex(pp, up)
+    port = math("GREATER_THAN", sep.outputs["Y"], 0.0)
+    col = N.new("ShaderNodeMix")
+    col.data_type = "RGBA"
+    Lk.new(port, col.inputs["Factor"])
+    Lk.new(ts.outputs["Color"], col.inputs[6])
+    Lk.new(tp.outputs["Color"], col.inputs[7])
+    alpha = N.new("ShaderNodeMix")
+    Lk.new(port, alpha.inputs["Factor"])
+    Lk.new(ts.outputs["Alpha"], alpha.inputs[2])
+    Lk.new(tp.outputs["Alpha"], alpha.inputs[3])
+    nsep = N.new("ShaderNodeSeparateXYZ")
+    Lk.new(geo.outputs["True Normal"], nsep.inputs[0])
+    # outer topsides only: the face looks outboard (normal Y has the same sign as the position) - keeps the livery
+    # off the cockpit walls
+    side = math("GREATER_THAN", math("MULTIPLY", nsep.outputs["Y"], math("SIGN", sep.outputs["Y"])), 0.45)
+    fac = math("MULTIPLY", alpha.outputs[0], side)
+    fin = N.new("ShaderNodeMix")
+    fin.data_type = "RGBA"
+    fin.inputs[6].default_value = (0.92, 0.92, 0.93, 1)
+    Lk.new(fac, fin.inputs["Factor"])
+    Lk.new(col.outputs[2], fin.inputs[7])
+    # black running surface below the chine (reference photos): every face that looks downward
+    bottom = math("LESS_THAN", sep.outputs["Z"], 0.3 * D)
+    blk = N.new("ShaderNodeMix")
+    blk.data_type = "RGBA"
+    Lk.new(bottom, blk.inputs["Factor"])
+    Lk.new(fin.outputs[2], blk.inputs[6])
+    blk.inputs[7].default_value = (0.015, 0.015, 0.017, 1)
+    Lk.new(blk.outputs[2], bsdf.inputs["Base Color"])
+    hull.data.materials.clear()
+    hull.data.materials.append(m)
 
 
 def main():
@@ -97,10 +213,12 @@ def main():
     def hx(x):
         return (x - lo[0]) * sx - L / 2
 
+    paint_hull(hull, L, D, out)
+
     # --- cockpit tub into the opening
     tv = np.array([x.co[:] for x in tub.data.vertices])
     tlo, thi = tv.min(0), tv.max(0)
-    cx0, cx1 = hx(COCKPIT_X[0]), hx(COCKPIT_X[1])
+    cx0, cx1 = hx(TUB_X[0]), hx(TUB_X[1])
     cw = 2 * COCKPIT_HALF_W * sy
     tsx = (cx1 - cx0) / (thi[0] - tlo[0])
     tsy = cw / (thi[1] - tlo[1])
@@ -118,10 +236,10 @@ def main():
     for vv in tub.data.vertices:
         z = vv.co.z
         if z < 0.55:
-            f = 0.42 + 0.58 * max(min((z - 0.14) / 0.41, 1.0), 0.0)
+            f = 0.3 + 0.7 * max(min((z - 0.14) / 0.45, 1.0), 0.0)
             vv.co.y *= f
     # interior materials: leather seats, grey liner/carpet, dark wheel
-    leather = mat("M_Leather", (0.42, 0.2, 0.09), 0.55)
+    leather = mat("M_Leather", (0.6, 0.22, 0.05), 0.5)       # orange-tan, like the reference photo
     liner = mat("M_Liner", (0.55, 0.56, 0.58), 0.45)
     carpet = mat("M_Carpet", (0.12, 0.12, 0.13), 0.95)
     tub.data.materials.clear()
