@@ -82,9 +82,9 @@ def glass_mat():
     m = bpy.data.materials.new("M_Windscreen")
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (0.25, 0.28, 0.3, 1)
+    b.inputs["Base Color"].default_value = (0.05, 0.06, 0.07, 1)
     b.inputs["Roughness"].default_value = 0.02
-    b.inputs["Transmission Weight"].default_value = 0.9
+    b.inputs["Transmission Weight"].default_value = 0.55
     b.inputs["IOR"].default_value = 1.5
     return m
 
@@ -121,7 +121,7 @@ def windscreen(x_base, z_base, width, chrome, height=0.3, rake=0.55, bow=0.14):
     # stainless rail along the top edge and the two ends
     cu = bpy.data.curves.new("ScreenRail", "CURVE")
     cu.dimensions = "3D"
-    cu.bevel_depth = 0.01
+    cu.bevel_depth = 0.016
     cu.bevel_resolution = 3
     sp = cu.splines.new("POLY")
     sp.points.add(len(pts_top) - 1)
@@ -147,7 +147,7 @@ def wheel(ctr, dark, chrome, radius=0.18, tilt=math.radians(22)):
                                      location=ctr, rotation=rot)
     rim = bpy.context.active_object
     rim.name = "WheelRim"
-    rim.data.materials.append(dark)
+    rim.data.materials.append(grain_mat("M_WheelGrip", (0.02, 0.02, 0.022)))
     for p in rim.data.polygons:
         p.use_smooth = True
     R = mathutils.Euler(rot).to_matrix()
@@ -159,8 +159,10 @@ def wheel(ctr, dark, chrome, radius=0.18, tilt=math.radians(22)):
         s.name = "WheelSpoke"
         s.scale = (radius, 0.03, 0.012)
         s.rotation_euler = (R @ mathutils.Matrix.Rotation(a, 3, "Z")).to_euler()
-        s.data.materials.append(chrome)
+        s.data.materials.append(satin())
     bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.05, depth=0.04, location=ctr, rotation=rot)
+    bpy.context.active_object.data.materials.append(satin())
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.05, minor_radius=0.005, location=ctr, rotation=rot)
     bpy.context.active_object.data.materials.append(chrome)
     # column runs forward and down from the hub into the dash
     axis = R @ mathutils.Vector((0, 0, 1))
@@ -169,8 +171,94 @@ def wheel(ctr, dark, chrome, radius=0.18, tilt=math.radians(22)):
     bpy.context.active_object.data.materials.append(dark)
 
 
+def grain_mat(name, rgb, scale=700.0, strength=0.3, rough=0.55):
+    """Leather/vinyl with a fine grain bump (wheel grip, bolsters, panels)."""
+    m = bpy.data.materials.get(name)
+    if m:
+        return m
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    N, Lk = m.node_tree.nodes, m.node_tree.links
+    b = N["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*rgb, 1)
+    b.inputs["Roughness"].default_value = rough
+    n = N.new("ShaderNodeTexNoise")
+    n.inputs["Scale"].default_value = scale
+    bu = N.new("ShaderNodeBump")
+    bu.inputs["Strength"].default_value = strength
+    Lk.new(n.outputs["Fac"], bu.inputs["Height"])
+    Lk.new(bu.outputs[0], b.inputs["Normal"])
+    return m
+
+
+def perforated_mat(name, rgb):
+    """Perforated leather insert: a fine dot grid in the bump and a slightly darker base."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    N, Lk = m.node_tree.nodes, m.node_tree.links
+    b = N["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*rgb, 1)
+    b.inputs["Roughness"].default_value = 0.6
+    tc = N.new("ShaderNodeTexCoord")
+    v = N.new("ShaderNodeTexVoronoi")
+    v.inputs["Scale"].default_value = 220.0
+    v.inputs["Randomness"].default_value = 0.0
+    Lk.new(tc.outputs["Object"], v.inputs["Vector"])
+    ramp = N.new("ShaderNodeMapRange")
+    ramp.inputs["From Min"].default_value = 0.0
+    ramp.inputs["From Max"].default_value = 0.18
+    Lk.new(v.outputs["Distance"], ramp.inputs["Value"])
+    bu = N.new("ShaderNodeBump")
+    bu.inputs["Strength"].default_value = 0.5
+    Lk.new(ramp.outputs[0], bu.inputs["Height"])
+    Lk.new(bu.outputs[0], b.inputs["Normal"])
+    return m
+
+
+def satin():
+    return grain_mat("M_Satin", (0.08, 0.08, 0.09), 50.0, 0.02, 0.3)
+
+
+def logo(text, loc, size, mat, facing_aft=True):
+    """Embroidered/raised maker's name (our own brand)."""
+    bpy.ops.object.text_add(location=loc, rotation=(1.5708, 0, -1.5708 if facing_aft else 1.5708))
+    t = bpy.context.active_object
+    t.data.body = text
+    t.data.size = size
+    t.data.align_x = "CENTER"
+    t.data.align_y = "CENTER"
+    t.data.extrude = 0.002
+    t.data.materials.append(mat)
+    return t
+
+
+def dash(x1, w, floor_z, dark, trim, chrome):
+    """Moulded dash across the front of the cockpit: lower body, padded top roll, gauge pod hood over the helm."""
+    rbox("DashBody", (x1 + 0.13, 0, floor_z + 0.42), (0.3, w + 0.1, 0.84), dark, 0.12)
+    rbox("DashTopRoll", (x1 - 0.06, 0, floor_z + 0.86), (0.16, w + 0.06, 0.1), trim, 0.45)
+    rbox("GaugeHood", (x1 - 0.02, -w * 0.22, floor_z + 0.93), (0.22, w * 0.5, 0.06), trim, 0.45, (0, -0.25, 0))
+
+
+def side_panels(x0, x1, w, floor_z, trim, dark, chrome):
+    """Upholstered side panels on the cockpit walls with a speaker grille each side."""
+    grille = grain_mat("M_Grille", (0.01, 0.01, 0.012), 260.0, 0.8, 0.7)
+    for s in (-1, 1):
+        y = s * (w / 2 + 0.085)
+        xa, xb = x0 + 0.75, x1 - 0.55
+        rbox("SidePanel", ((xa + xb) / 2, y, floor_z + 0.5), (xb - xa, 0.04, 0.34), trim, 0.45)
+        for xx in ((xa + xb) / 2,):
+            bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.075, depth=0.02, location=(xx, y - s * 0.022, floor_z + 0.5),
+                                                rotation=(1.5708, 0, 0))
+            bpy.context.active_object.data.materials.append(grille)
+            bpy.ops.mesh.primitive_torus_add(major_radius=0.078, minor_radius=0.008, location=(xx, y - s * 0.03, floor_z + 0.5),
+                                             rotation=(1.5708, 0, 0))
+            bpy.context.active_object.data.materials.append(chrome)
+
+
 def build(lines, floor_z, leather, trim, dark, chrome):
     """Places everything; returns (x0, x1, w) of the seating area for the dash/fittings code."""
+    trim = grain_mat("M_TrimGrain", tuple(trim.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value[:3]))
+    orange = grain_mat("M_LogoOrange", (0.9, 0.25, 0.03), 900.0, 0.1, 0.4)
     a, e = lines.cockpit
     x0, x1 = lines.x(a), lines.x(e)
     w = lines.half_beam((a + e) / 2) * 2 * lines.cockpit_w - 0.22
@@ -181,6 +269,11 @@ def build(lines, floor_z, leather, trim, dark, chrome):
     console(xs + 0.05, floor_z, dark, chrome)
     bench(x0 + 0.38, w - 0.06, floor_z, leather, trim, dark)
     wheel((xs + 0.5, -ys, floor_z + 0.86), dark, chrome)
+    dash(x1, w, floor_z, dark, trim, chrome)
+    side_panels(x0, x1, w, floor_z, trim, dark, chrome)
+    for yy in (-ys, ys):        # LVANT on the back of each bucket headrest
+        p = _at((xs - 0.25, yy, floor_z + 0.45), -0.28, (-0.06, 0, 0.76))
+        logo("LVANT", p, 0.05, orange)
     # screen sits on the deck just ahead of the cockpit opening
     t = (x1 + 0.05 + lines.L / 2) / lines.L
     zd = lines.sheer_z(t) + lines.crown(t)
