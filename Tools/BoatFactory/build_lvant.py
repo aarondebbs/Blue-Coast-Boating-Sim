@@ -36,8 +36,8 @@ def dash_cowl(lines, mat):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1.0)
     c = bpy.context.active_object
     c.name = "DashCowl"
-    c.scale = (0.5, w / 2, 0.1)
-    c.location = (x, 0, lines.sheer_z(t) + lines.crown(t) - 0.05)
+    c.scale = (0.75, w / 2, 0.065)
+    c.location = (x, 0, lines.sheer_z(t) + lines.crown(t) - 0.035)
     c.data.materials.append(mat)
     for p in c.data.polygons:
         p.use_smooth = True
@@ -57,7 +57,7 @@ def seats_from(path, lines, leather, dark):
     for f in bm.faces:
         c = f.calc_center_median()
         # a face goes if ANY corner is in the wall/floor zone (big triangles spanning seat and wall left teeth)
-        wall = any(abs(q.co.y - cy) > 0.40 * (hi[1] - lo[1]) or q.co.x < lo[0] + 0.06 or q.co.x > hi[0] - 0.05
+        wall = any(abs(q.co.y - cy) > 0.40 * (hi[1] - lo[1]) or q.co.x < lo[0] + 0.11 or q.co.x > hi[0] - 0.05
                    for q in f.verts)
         floor = c.z < lo[2] + 0.03 and f.normal.z > 0.7
         if wall or floor:
