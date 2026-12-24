@@ -16,7 +16,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import assemble_lvant as A  # noqa: E402
-import sculpt_hull as S  # noqa: E402
+import sculpt_hull as S
+import cockpit as C  # noqa: E402
 
 
 def args():
@@ -391,14 +392,19 @@ def main():
     S.cut_cockpit(hull, lines)
     A.paint_hull(hull, L, D, out)
     hull_mat = hull.data.materials[0]
-    dash_cowl(lines, hull_mat)
-
     leather = leather_mat("M_Leather", (0.6, 0.22, 0.05))
     dark = A.mat("M_Helm", (0.03, 0.03, 0.035), 0.5)
-    seats, floor_z, helm_box = seats_from(interior, lines, leather, dark)
+    chrome = A.mat("M_Chrome", (0.9, 0.9, 0.9), 0.08, 1.0)
+    if interior == "hand":                  # hand-modelled cockpit (layout from the user's model)
+        trim = A.mat("M_LeatherTrim", (0.85, 0.8, 0.7), 0.45)
+        floor_z = lines.sheer_z(lines.cockpit[1]) - lines.cockpit_depth
+        helm_box = C.build(lines, floor_z, leather, trim, dark, chrome)
+        seats = hull
+    else:
+        dash_cowl(lines, hull_mat)
+        seats, floor_z, helm_box = seats_from(interior, lines, leather, dark)
     carpet(lines, floor_z, A.mat("M_Carpet", (0.1, 0.1, 0.11), 0.95))
 
-    chrome = A.mat("M_Chrome", (0.9, 0.9, 0.9), 0.08, 1.0)
     black = A.mat("M_Bottom", (0.015, 0.015, 0.017), 0.3)
     S.rub_rail(lines, chrome)
     S.strakes(lines, black)
