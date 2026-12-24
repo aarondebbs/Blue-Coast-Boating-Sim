@@ -62,6 +62,8 @@ def mat(name, rgb, rough, metal=0.0):
 
 
 FONT = "/usr/share/fonts/truetype/freefont/FreeSansBoldOblique.ttf"
+FONT_I = FONT
+FONT_UP = "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"
 
 
 def side_graphic(path, L, D, model="21", mirror=False):
@@ -327,7 +329,7 @@ def add_jackplate(L, hull, ys=(0.0,)):
         box("JackRam", (x0 - 0.1, y, zc - 0.15), (0.16, 0.07, 0.07), blk)
 
 
-def cowl_graphic(path, hp="450", mirror=False):
+def cowl_graphic(path, hp="450", mirror=False, style=None):
     """Our own cowl livery (inspired by the user's racing-cowl photos, no real maker's marks): orange diagonal
     swoosh, big outlined horsepower number, the APEX name and a small RACING tag. u runs aft (0) to front (1)."""
     from PIL import Image, ImageDraw, ImageFont
@@ -336,29 +338,33 @@ def cowl_graphic(path, hp="450", mirror=False):
     d = ImageDraw.Draw(im)
     X = (lambda u: (1 - u) * W) if mirror else (lambda u: u * W)
     Y = lambda v: (1 - v) * H
-    orange, dark = (235, 85, 20, 255), (30, 32, 36, 255)
+    st = style or {}
+    orange = st.get("accent", (235, 85, 20, 255))
+    dark = st.get("text", (30, 32, 36, 255))
+    fill = st.get("fill", (255, 255, 255, 255))
     d.polygon([(X(0.0), Y(0.93)), (X(0.0), Y(0.83)), (X(1.0), Y(0.98)), (X(1.0), Y(1.0)), (X(0.55), Y(1.0))], fill=orange)
     d.polygon([(X(0.0), Y(0.80)), (X(0.0), Y(0.77)), (X(1.0), Y(0.93)), (X(1.0), Y(0.96))], fill=dark)
     f = ImageFont.truetype(FONT, 250)
     tw = d.textlength(hp, font=f)
     # kept a little aft of centre on both sides so the curved front never clips it (the port image is sampled at 1-u)
     x0 = (W - tw) / 2 + 0.03 * W          # u=0 is aft on both images: keep clear of the curved aft and front edges
-    d.text((x0, Y(0.62)), hp, font=f, fill=(255, 255, 255, 255), stroke_width=10, stroke_fill=dark)
-    f2 = ImageFont.truetype(FONT, 120)
-    d.text((x0, Y(0.72)), "APEX", font=f2, fill=dark)
+    d.text((x0, Y(0.62)), hp, font=f, fill=fill, stroke_width=10, stroke_fill=dark)
+    f2 = ImageFont.truetype(FONT if st.get("italic", True) else FONT_UP, 120)
+    d.text((x0, Y(0.72)), st.get("name", "APEX"), font=f2, fill=dark)
     f3 = ImageFont.truetype(FONT, 60)
-    d.text((x0 + tw * 0.55, Y(0.22)), "RACING", font=f3, fill=dark)
+    d.text((x0 + tw * 0.55, Y(0.22)), st.get("tag", "RACING"), font=f3, fill=dark)
     im.save(path)
     return path
 
 
-def paint_motor(o, out, hp="450", paint=(0.9, 0.9, 0.92)):
+def paint_motor(o, out, hp="450", paint=(0.9, 0.9, 0.92), style=None, zc=None):
     """Cowl: white paint with our decals on both sides (the cleaned model's cowl was repainted plain)."""
     import os
     base = os.path.splitext(out)[0]
     v = np.array([x.co[:] for x in o.data.vertices])
     lo, hi = v.min(0), v.max(0)
-    zc = 0.0 - 0.06 * (hi[2] - lo[2])          # cowl starts a little below the mounting height
+    if zc is None:
+        zc = 0.0 - 0.06 * (hi[2] - lo[2])      # cowl starts a little below the mounting height
     m = o.data.materials[0]
     nt = m.node_tree
     N, Lk = nt.nodes, nt.links
@@ -395,8 +401,8 @@ def paint_motor(o, out, hp="450", paint=(0.9, 0.9, 0.92)):
         Lk.new(c.outputs[0], t.inputs[0])
         return t
 
-    ts = tex(cowl_graphic(base + "_cowl_s.png", hp), u)
-    tp = tex(cowl_graphic(base + "_cowl_p.png", hp, True), up)
+    ts = tex(cowl_graphic(base + "_cowl_s.png", hp, False, style), u)
+    tp = tex(cowl_graphic(base + "_cowl_p.png", hp, True, style), up)
     # split at the cowl's own centreline: the mesh is not centred on its origin, and splitting at y=0 let the
     # starboard decal show mirrored through on the port side
     port = math("GREATER_THAN", sep.outputs["Y"], float((lo[1] + hi[1]) / 2))

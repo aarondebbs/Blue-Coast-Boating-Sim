@@ -205,6 +205,7 @@ def main():
     if plates:
         p = plates[len(plates) // 2].matrix_world.translation
         sockets.append(("SOCKET_Engine", V((p.x - 0.015, 0.0, p.z))))      # aft face of the motor plate: bracket pivot
+        sockets.append(("SOCKET_JackPlate", V((p.x, 0.0, p.z))))           # modelled jack plate: no extra setback in game
     # helm marks stored by build_lvant.py: gauge pivots (the needles go, the game draws them), wheel, throttle
     gi = 0
     marks = json.loads(bpy.data.texts["LV_HELM"].as_string()) if "LV_HELM" in bpy.data.texts else None
@@ -275,7 +276,8 @@ def main():
                 _, rough, coat = BAKE[m.name]
                 key = (rough, coat)
                 if key not in cache:
-                    cache[key] = baked_material(f"M_LV_{tag}{len(cache)}", img, rough, coat)
+                    # the boat id in the name: Unreal shares materials by name, so one boat's livery must not reach another
+                    cache[key] = baked_material(f"M_{bid}_{tag}{len(cache)}", img, rough, coat)
                 o.data.materials[i] = cache[key]
         print("baked", tag, len(objs), "parts", flush=True)
 

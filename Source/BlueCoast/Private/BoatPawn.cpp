@@ -3425,6 +3425,10 @@ void ABoatPawn::BuildProps()
 		// shaft length used for each class by Tools/BoatFactory/export_game_boats.py (pivot to anti-ventilation plate - 5 cm)
 		const float ShaftCm = Hp <= 40.0f ? 50.8f : Hp < 200.0f ? 63.5f : 76.2f;
 		FString Brand = Tuning.EngineModel != INDEX_NONE ? FString(EngineCatalog::Get(Tuning.EngineModel).Brand) : FString(TEXT("Tidewell"));
+		if (Tuning.EngineModel == INDEX_NONE && Spec.Id.ToString().StartsWith(TEXT("Lvant")))
+		{
+			Brand = TEXT("Apex");   // the Lvants come with Apex racing outboards as stock
+		}
 		Brand.ReplaceInline(TEXT(" "), TEXT(""));
 		auto LoadOb = [Cls](const FString& B) -> UStaticMesh*
 		{
@@ -3432,6 +3436,12 @@ void ABoatPawn::BuildProps()
 			return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Outboards/%s.%s"), *Name, *Name));
 		};
 		UStaticMesh* ObMesh = nullptr;
+		// the user's own outboard models are exported per engine: SM_OB_<Brand>_<hp> (Tools/BoatFactory/export_outboards.py)
+		{
+			const float ExactHp = Tuning.EngineModel != INDEX_NONE ? EngineCatalog::Get(Tuning.EngineModel).HP : Hp;
+			const FString Name = FString::Printf(TEXT("SM_OB_%s_%d"), *Brand, FMath::RoundToInt(ExactHp));
+			ObMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Outboards/%s.%s"), *Name, *Name));
+		}
 		// an engine with its own hood shape (e.g. the Apex classic carb V6s: tall boxy hood) uses that variant if exported
 		if (Tuning.EngineModel != INDEX_NONE && FString(EngineCatalog::Get(Tuning.EngineModel).Cowling) == TEXT("boxy"))
 		{
@@ -3460,7 +3470,8 @@ void ABoatPawn::BuildProps()
 			const float KeelZ = Hull->GetRelativeLocation().Z;            // hull origin is the keel
 			const float Spacing = FMath::Min(78.0f, Spec.BeamM * 100.0f * Tuning.ScaleB * 0.72f / Tuning.Engines);
 			// jack plate: engines sit 20 cm further aft and are raised by the plate
-			const float Setback = Tuning.JackPlateIn > 0.0f ? 20.0f : 0.0f;
+			// (hulls with a modelled jack plate - SOCKET_JackPlate - already have their mount on its motor plate)
+			const float Setback = (Tuning.JackPlateIn > 0.0f && !Hull->DoesSocketExist(TEXT("SOCKET_JackPlate"))) ? 20.0f : 0.0f;
 			const float Z = KeelZ + ShaftCm + 5.0f + Tuning.JackPlateIn * 2.54f;
 			for (int32 e = 0; e < Tuning.Engines; ++e)
 			{
@@ -3581,11 +3592,15 @@ void ABoatPawn::BuildProps()
 			{
 				AddProp(RearMesh, FVector(-16.0f * PropScale, 0.0f, 0.0f), PropScale * 0.94f);
 			}
+			// models with their own modelled propeller (the user's outboards): the game prop stays as an invisible hub,
+			// so prop wash, spin state and the rest still work
+			const bool bBuiltIn = E->DoesSocketExist(TEXT("SOCKET_PropBuiltIn"));
 			for (int32 i = First; i < PropComps.Num(); ++i)
 			{
 				const FVector Rel = PropComps[i]->GetRelativeLocation();
 				PropComps[i]->AttachToComponent(E, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("SOCKET_Prop"));
 				PropComps[i]->SetRelativeLocation(Rel);
+				PropComps[i]->SetVisibility(!bBuiltIn);
 			}
 		}
 		return;
@@ -3598,6 +3613,15 @@ void ABoatPawn::BuildProps()
 		{
 			AddProp(RearMesh, Hub - FVector(16.0f * PropScale, 0.0f, 0.0f), PropScale * 0.94f);
 		}
+	}
+}
+
+void ABoatPawn::GetPropHubs(TArray<FVector>& Out) const
+{
+	Out.Reset();
+	for (int32 i = 0; i < PropComps.Num(); i += FMath::Max(PropsPerEngine, 1))
+	{
+		if (PropComps[i]) { Out.Add(PropComps[i]->GetComponentLocation()); }
 	}
 }
 
@@ -3754,7 +3778,12 @@ void ABoatPawn::DressStaticBoat(UStaticMeshComponent* HullComp, const FBoatSpec&
 		const FString Name = FString::Printf(TEXT("SM_OB_%s_%s"), *B, Cls);
 		return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Outboards/%s.%s"), *Name, *Name));
 	};
-	UStaticMesh* ObMesh = LoadOb(Brand);
+	const FString Exact = FString::Printf(TEXT("SM_OB_%s_%d"), *Brand, FMath::RoundToInt(Hp));   // the user's per-engine models
+	UStaticMesh* ObMesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boats/Outboards/%s.%s"), *Exact, *Exact));
+	if (!ObMesh)
+	{
+		ObMesh = LoadOb(Brand);
+	}
 	if (!ObMesh)
 	{
 		ObMesh = LoadOb(TEXT("Tidewell"));

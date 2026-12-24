@@ -51,6 +51,20 @@
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 
+// Engine power range per engine (hp) for hulls built around a power class: the Lvant sport boats (Tools/BoatFactory).
+static bool HpRangeFor(const FString& BoatId, float& Lo, float& Hi)
+{
+	struct FRange { const TCHAR* Id; float Lo; float Hi; };
+	static const FRange Ranges[] = {
+		{TEXT("Lvant17"), 90.0f, 200.0f}, {TEXT("Lvant19"), 115.0f, 250.0f}, {TEXT("Lvant21"), 150.0f, 450.0f},
+		{TEXT("Lvant23"), 150.0f, 300.0f}, {TEXT("Lvant33"), 250.0f, 450.0f}};
+	for (const FRange& R : Ranges)
+	{
+		if (BoatId == R.Id) { Lo = R.Lo; Hi = R.Hi; return true; }
+	}
+	return false;
+}
+
 #define LOCTEXT_NAMESPACE "BlueCoastMenus"
 
 namespace
@@ -1826,8 +1840,18 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 			const int32 C = EngineCatalog::Closest(Drive, Tune().HpEach);
 			return C != INDEX_NONE ? C : EngineCatalog::Closest(EEngineKind::Outboard, Tune().HpEach);
 		};
-		auto Fit = [L, Tune, Save](int32 Model)
+		// per-size power range (hp per engine) for boats that have one, e.g. the Lvant sport boats
+		auto InRange = [L](int32 Model)
 		{
+			const FBoatLoadout* B = L();
+			float Lo = 0.0f, Hi = 0.0f;
+			if (!B || !HpRangeFor(UBoatCatalog::GetBoat(B->BoatIndex).Id.ToString(), Lo, Hi)) { return true; }
+			const float Hp = EngineCatalog::Get(Model).HP;
+			return Hp >= Lo - 0.01f && Hp <= Hi + 0.01f;
+		};
+		auto Fit = [L, Tune, Save, InRange](int32 Model)
+		{
+			if (!InRange(Model)) { return FReply::Handled(); }   // outside this hull's power range
 			if (FBoatLoadout* B = L())
 			{
 				if (B->EngineId.IsEmpty() && B->EngineHP <= 0.0f) { B->EngineCount = Tune().Engines; } // keep the stock count
@@ -1838,32 +1862,38 @@ TSharedRef<SWidget> SBlueCoastGarage::BuildTab()
 			}
 			return FReply::Handled();
 		};
-		auto StepBrand = [](int32 Cur, int32 Dir)
+		auto StepBrand = [InRange](int32 Cur, int32 Dir)
 		{
 			const FEngineModel& E = EngineCatalog::Get(Cur);
-			// next brand (catalog is sorted by kind, brand, hp) with the closest power
+			// next brand (catalog is sorted by kind, brand, hp) that has an engine in range, with the closest power
 			int32 i = Cur;
 			FString Brand = E.Brand;
 			for (int32 n = 0; n < EngineCatalog::Num(); ++n)
 			{
 				i = EngineCatalog::Step(i, Dir);
-				if (Brand != EngineCatalog::Get(i).Brand) { Brand = EngineCatalog::Get(i).Brand; break; }
+				const FEngineModel& C = EngineCatalog::Get(i);
+				if (Brand != C.Brand && InRange(i)) { Brand = C.Brand; break; }
 			}
 			int32 Best = i;
 			for (int32 j = 0; j < EngineCatalog::Num(); ++j)
 			{
 				const FEngineModel& C = EngineCatalog::Get(j);
-				if (C.Kind == E.Kind && Brand == C.Brand && FMath::Abs(C.HP - E.HP) < FMath::Abs(EngineCatalog::Get(Best).HP - E.HP)) { Best = j; }
+				if (C.Kind == E.Kind && Brand == C.Brand && InRange(j) && FMath::Abs(C.HP - E.HP) < FMath::Abs(EngineCatalog::Get(Best).HP - E.HP)) { Best = j; }
 			}
 			return Best;
 		};
-		auto StepModel = [](int32 Cur, int32 Dir)
+		auto StepModel = [InRange](int32 Cur, int32 Dir)
 		{
-			// same brand and drive type, next power up/down
+			// same brand and drive type, next power up/down inside the hull's range
 			const FEngineModel& E = EngineCatalog::Get(Cur);
-			const int32 Next = EngineCatalog::Step(Cur, Dir);
-			const FEngineModel& N = EngineCatalog::Get(Next);
-			return FString(N.Brand) == E.Brand ? Next : Cur;
+			int32 Next = Cur;
+			for (int32 n = 0; n < EngineCatalog::Num(); ++n)
+			{
+				Next = EngineCatalog::Step(Next, Dir);
+				if (FString(EngineCatalog::Get(Next).Brand) != E.Brand) { return Cur; }
+				if (InRange(Next)) { return Next; }
+			}
+			return Cur;
 		};
 		// The drive type is fixed by the hull (an outboard hull has no engine bay, a sport cruiser takes a sterndrive ...).
 		Box->AddSlot().AutoHeight()[LabelledRow(LOCTEXT("DriveType", "Drive type"),

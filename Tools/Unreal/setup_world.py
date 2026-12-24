@@ -597,7 +597,7 @@ def add_lods(key):
         mesh = unreal.load_asset(key)
         opts = unreal.EditorScriptingMeshReductionOptions()
         steps = []
-        for pct, screen in ((1.0, 1.0), (0.53, 0.45), (0.13, 0.2), (0.027, 0.07)):
+        for pct, screen in ((1.0, 1.0), (0.5, 0.3), (0.15, 0.12), (0.03, 0.04)):
             st = unreal.EditorScriptingMeshReductionSettings()
             st.set_editor_property("percent_triangles", pct)
             st.set_editor_property("screen_size", screen)

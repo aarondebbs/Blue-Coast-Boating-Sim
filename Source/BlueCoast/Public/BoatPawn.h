@@ -110,6 +110,8 @@ public:
 	EEngineState GetEngineState() const { return EngineState; }
 	bool IsLanyardAttached() const { return bLanyardOn; }
 	/** 0 = trimmed fully in, 1 = top of the trim range, above 1 = tilted (up to TiltMax: trailer position). */
+	/** World positions of the propeller hubs (first prop of each engine): prop wash and rooster tail come from here. */
+	void GetPropHubs(TArray<FVector>& Out) const;
 	float GetTrimPos() const { return TrimPos; }
 	/** Engine height on the jack plate, inches (the fixed plate, or the hydraulic plate's current lift). */
 	float GetJackPlateIn() const;

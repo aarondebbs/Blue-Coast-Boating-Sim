@@ -166,9 +166,14 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 		const float Rooster = Plane * FMath::Clamp((Trim - 0.4f) / 0.6f, 0.0f, 1.0f) * Power;
 		const float Rate = (60.0f + 200.0f * Power + 260.0f * Rooster) * SizeScale;
 		const float Dir = Boat->GetGear() > 0 ? -1.0f : 1.0f; // wash goes aft in forward gear
+		// from each propeller (outboards hang aft of the transom on a jack plate, twins sit apart); hull stern if none
+		TArray<FVector> Hubs;
+		Boat->GetPropHubs(Hubs);
 		EmitRate(WashAccum, Rate, Dt, [&]()
 		{
-			const FVector Pos = Stern + Right * FMath::FRandRange(-0.15f, 0.15f) * Beam;
+			const FVector Pos = Hubs.Num() > 0
+				? Hubs[FMath::RandRange(0, Hubs.Num() - 1)] + Right * FMath::FRandRange(-12.0f, 12.0f) - Fwd * FMath::FRandRange(0.0f, 25.0f)
+				: Stern + Right * FMath::FRandRange(-0.15f, 0.15f) * Beam;
 			const FVector V = Vel * 0.3f
 				+ Fwd * Dir * FMath::FRandRange(150.0f, 300.0f + 500.0f * Power)
 				+ Right * FMath::FRandRange(-90.0f, 90.0f)
@@ -215,7 +220,14 @@ void UBoatSprayComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
 			{
 				continue;
 			}
-			const FVector Outlet = E->GetComponentLocation() - Fwd * 34.0f + Up * 16.0f - Right * 9.0f;
+			if (Boat->GetTrimAngleDeg() > 25.0f)
+			{
+				continue;   // tilted up: the water intake is out of the sea, the stream stops
+			}
+			// the user's motors carry the outlet as a socket (Tools/BoatFactory/export_outboards.py)
+			const FVector Outlet = E->DoesSocketExist(TEXT("SOCKET_Telltale"))
+				? E->GetSocketLocation(TEXT("SOCKET_Telltale")) - Right * 6.0f
+				: E->GetComponentLocation() - Fwd * 34.0f + Up * 16.0f - Right * 9.0f;
 			const float OutWz = Boat->GetWaterHeightAt(Outlet);
 			EmitRate(TellAccum, 70.0f, Dt, [&]()
 			{
