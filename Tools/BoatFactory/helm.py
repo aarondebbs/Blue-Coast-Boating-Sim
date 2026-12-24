@@ -62,29 +62,60 @@ def dial_png(path, label, maxv, unit, major, red_from=None, div=1):
 
 
 def mfd_png(path):
-    """Chart page with an engine data bar, our own UI."""
-    from PIL import Image, ImageDraw, ImageFont
+    """Chart page: a fractal coastline with depth contours and soundings, harbour breakwater, course line, own boat,
+    an engine data bar and soft keys legend. Our own UI."""
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter
+    import random
     W, H = 1280, 768
-    im = Image.new("RGB", (W, H), (8, 46, 92))
+    rnd = random.Random(7)
+
+    def coast(x0, amp, n=9):
+        pts = [(x0, 0)]
+        ys = [0, H]
+
+        def split(a, b, d):
+            if d == 0:
+                return [b]
+            m = ((a[0] + b[0]) / 2 + rnd.uniform(-1, 1) * amp / (2 ** (n - d) * 0.6 + 1), (a[1] + b[1]) / 2)
+            return split(a, m, d - 1) + split(m, b, d - 1)
+        pts += split((x0, 0), (x0 + 120, H), n)
+        return pts
+    base = coast(430, 260)
+    im = Image.new("RGB", (W, H), (10, 52, 104))
     d = ImageDraw.Draw(im)
-    for k in range(5):                                   # depth shading
-        d.rectangle([0, 0, W, int(H * (1 - k / 5))], fill=(8 + 10 * k, 46 + 18 * k, 92 + 22 * k))
-    d.polygon([(0, 0), (420, 0), (520, 160), (470, 360), (610, 768), (0, 768)], fill=(222, 200, 140))
-    d.line([(420, 0), (520, 160), (470, 360), (610, 768)], fill=(60, 60, 60), width=4)
-    for x in range(0, W, 160):
-        d.line([(x, 0), (x, H)], fill=(40, 90, 140), width=1)
-    for y in range(0, H, 160):
-        d.line([(0, y), (W, y)], fill=(40, 90, 140), width=1)
-    d.line([(760, 520), (980, 220)], fill=(255, 255, 255), width=3)            # course line
-    d.polygon([(760, 470), (785, 540), (735, 540)], fill=(255, 80, 20))       # own boat
-    d.rectangle([0, 0, W, 70], fill=(14, 14, 18))
-    f = ImageFont.truetype(FONT, 40)
-    fb = ImageFont.truetype(FONT, 46)
-    for i, (k, v) in enumerate((("SOG", "48.2 kn"), ("RPM", "4850"), ("TRIM", "36%"), ("DEPTH", "12.4 m"))):
-        d.text((24 + i * 320, 14), k, font=f, fill=(150, 150, 160))
-        d.text((24 + i * 320 + 120, 12), v, font=fb, fill=(255, 255, 255))
-    d.rectangle([0, H - 60, W, H], fill=(14, 14, 18))
-    d.text((24, H - 52), "LVANT  NAV", font=f, fill=(255, 95, 20))
+    # depth bands: offsets of the coastline, shallow = lighter
+    for k, col in ((300, (18, 74, 132)), (190, (34, 98, 158)), (110, (62, 132, 190)), (50, (110, 172, 214))):
+        d.polygon([(0, 0)] + [(x + k, y) for x, y in base] + [(0, H)], fill=col)
+        d.line([(x + k, y) for x, y in base], fill=(170, 200, 225), width=2)
+    d.polygon([(0, 0)] + base + [(0, H)], fill=(226, 206, 150))                       # land
+    d.line(base, fill=(70, 60, 40), width=4)
+    for _ in range(40):                                                                # inland detail
+        x, y = rnd.randint(20, 380), rnd.randint(90, 700)
+        d.rectangle([x, y, x + rnd.randint(8, 22), y + rnd.randint(8, 22)], fill=(200, 180, 130))
+    d.line([(470, 300), (640, 340), (700, 330)], fill=(90, 90, 90), width=10)          # breakwater
+    d.ellipse([694, 324, 706, 336], fill=(0, 200, 60))                                  # harbour light
+    f_s = ImageFont.truetype(FONT, 22)
+    for _ in range(26):                                                                # soundings
+        x, y = rnd.randint(620, 1250), rnd.randint(90, 700)
+        d.text((x, y), str(rnd.randint(4, 48)), font=f_s, fill=(200, 220, 240))
+    d.line([(760, 600), (900, 420), (1100, 200)], fill=(255, 255, 255), width=4)        # route
+    for p in ((900, 420), (1100, 200)):
+        d.ellipse([p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9], outline=(255, 255, 255), width=3)
+    d.polygon([(760, 560), (782, 625), (738, 625)], fill=(255, 90, 20), outline=(255, 255, 255))
+    im = im.filter(ImageFilter.SMOOTH)
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, W, 72], fill=(14, 14, 18))
+    f = ImageFont.truetype(FONT, 34)
+    fb = ImageFont.truetype(FONT, 44)
+    for i, (k, v) in enumerate((("SOG", "48.2kn"), ("RPM", "4850"), ("TRIM", "36%"), ("DEPTH", "12.4m"))):
+        d.text((22 + i * 318, 18), k, font=f, fill=(150, 150, 160))
+        d.text((22 + i * 318 + (92 if k != "DEPTH" else 118), 12), v, font=fb, fill=(255, 255, 255))
+    d.rectangle([0, H - 56, W, H], fill=(14, 14, 18))
+    d.text((22, H - 48), "LVANT NAV", font=f, fill=(255, 95, 20))
+    for i, t in enumerate(("CHART", "SONAR", "ENGINE", "ROUTE", "MENU")):
+        d.text((330 + i * 190, H - 46), t, font=ImageFont.truetype(FONT, 28), fill=(190, 190, 200))
+    d.text((W - 240, 90), "0.5 nm", font=f_s, fill=(255, 255, 255))
+    d.line([(W - 240, 120), (W - 120, 120)], fill=(255, 255, 255), width=3)
     im.save(path)
     return path
 
@@ -303,4 +334,4 @@ def build(x_face, y_helm, z_mid, tmp, tilt=math.radians(18)):
     """x_face: dash face; y_helm: helm centreline; z_mid: height of the gauge centres."""
     cluster((x_face - 0.03, y_helm, z_mid), tilt, tmp)
     mfd((x_face - 0.03, y_helm + 0.52, z_mid - 0.02), tilt, tmp)
-    switches((x_face - 0.05, y_helm, z_mid - 0.24), math.radians(40))
+    switches((x_face - 0.05, y_helm + 0.52, z_mid - 0.22), math.radians(40))   # under the MFD, clear of the wheel

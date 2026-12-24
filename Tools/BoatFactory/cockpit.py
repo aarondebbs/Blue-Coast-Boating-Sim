@@ -234,7 +234,12 @@ def logo(text, loc, size, mat, facing_aft=True):
 
 def dash(x1, w, floor_z, dark, trim, chrome):
     """Moulded dash across the front of the cockpit: lower body, padded top roll, gauge pod hood over the helm."""
-    rbox("DashBody", (x1 + 0.13, 0, floor_z + 0.42), (0.3, w + 0.1, 0.84), dark, 0.12)
+    vinyl = grain_mat("M_DashVinyl", (0.025, 0.025, 0.028), 500.0, 0.45, 0.5)
+    rbox("DashBody", (x1 + 0.13, 0, floor_z + 0.42), (0.3, w + 0.1, 0.84), vinyl, 0.12)
+    # a stitched seam line across the dash face, below the top roll
+    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.003, depth=w, location=(x1 - 0.022, 0, floor_z + 0.79),
+                                        rotation=(1.5708, 0, 0))
+    bpy.context.active_object.data.materials.append(grain_mat("M_Thread", (0.75, 0.68, 0.55), 900.0, 0.1, 0.6))
     rbox("DashTopRoll", (x1 - 0.06, 0, floor_z + 0.86), (0.16, w + 0.06, 0.1), trim, 0.45)
     rbox("GaugeHood", (x1 - 0.02, -w * 0.22, floor_z + 0.93), (0.22, w * 0.5, 0.06), trim, 0.45, (0, -0.25, 0))
 
@@ -268,7 +273,8 @@ def build(lines, floor_z, leather, trim, dark, chrome):
     bucket(xs, ys, floor_z, leather, trim, dark, chrome)
     console(xs + 0.05, floor_z, dark, chrome)
     bench(x0 + 0.38, w - 0.06, floor_z, leather, trim, dark)
-    wheel((xs + 0.5, -ys, floor_z + 0.86), dark, chrome)
+    # low and close, below the driver's sight line to the gauges (sport-boat style)
+    wheel((xs + 0.42, -ys, floor_z + 0.64), dark, chrome, radius=0.16, tilt=math.radians(32))
     dash(x1, w, floor_z, dark, trim, chrome)
     side_panels(x0, x1, w, floor_z, trim, dark, chrome)
     for yy in (-ys, ys):        # LVANT on the back of each bucket headrest
